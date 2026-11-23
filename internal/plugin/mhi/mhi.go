@@ -36,6 +36,7 @@ func (provider) Info() plugin.ProviderInfo {
 		CanLinkMeter:    true,
 		CanRegulate:     true,
 		CanLinkSensor:   true,
+		HeatHours:       plugin.HeatOn,
 		IntervalSeconds: 30,
 	}
 }
@@ -84,12 +85,12 @@ func (in *instance) Poll(ctx context.Context, dev plugin.Device) (plugin.Reading
 
 func metrics(st State) []plugin.Metric {
 	m := []plugin.Metric{
-		{Key: "power", Label: "Aan", Kind: plugin.MetricBool, Value: st.Power},
+		{Key: "power", Label: "Aan", Kind: plugin.MetricBool, Value: st.Power, Role: plugin.RoleOn},
 		{Key: "mode", Label: "Modus", Kind: plugin.MetricText, Value: optionLabel(modeOptions, st.Mode)},
-		{Key: "preset", Label: "Ingesteld", Kind: plugin.MetricNumber, Value: st.PresetC, Unit: "°C"},
+		{Key: "preset", Label: "Ingesteld", Kind: plugin.MetricNumber, Value: st.PresetC, Unit: "°C", Role: plugin.RoleSetpoint},
 	}
 	if st.IndoorC != nil {
-		m = append(m, plugin.Metric{Key: "indoor", Label: "Binnen (airco)", Kind: plugin.MetricNumber, Value: *st.IndoorC, Unit: "°C", Room: true})
+		m = append(m, plugin.Metric{Key: "indoor", Label: "Binnen (airco)", Kind: plugin.MetricNumber, Value: *st.IndoorC, Unit: "°C", Role: plugin.RoleRoom})
 	}
 	if st.OutdoorC != nil {
 		m = append(m, plugin.Metric{Key: "outdoor", Label: "Buiten (airco)", Kind: plugin.MetricNumber, Value: *st.OutdoorC, Unit: "°C"})

@@ -50,6 +50,7 @@ func (provider) Info() plugin.ProviderInfo {
 		CanLinkMeter:    true,
 		CanRegulate:     true,
 		CanLinkSensor:   true,
+		HeatHours:       plugin.HeatMeter,
 		IntervalSeconds: 30,
 	}
 }
@@ -206,6 +207,15 @@ func parseSchema(schemaJSON string) dpSchema {
 	return schema
 }
 
+// codeRoles: what common Tuya datapoint codes are (plugin.Metric.Role). The
+// datapoint numbers differ per model; the codes do not.
+var codeRoles = map[string]string{
+	"switch":       plugin.RoleOn,
+	"switch_1":     plugin.RoleOn,
+	"temp_set":     plugin.RoleSetpoint,
+	"temp_current": plugin.RoleRoom,
+}
+
 // codeLabels gives friendly Dutch labels for common Tuya datapoint codes.
 var codeLabels = map[string]string{
 	"switch":             "Aan",
@@ -243,7 +253,7 @@ func metricsFromDPS(dps map[string]any, schema dpSchema) []plugin.Metric {
 		if s, ok := schema[id]; ok {
 			m.Label = labelFor(s.Code)
 			m.Unit = s.Unit
-			m.Room = s.Code == "temp_current"
+			m.Role = codeRoles[s.Code]
 			m.Value = scaled(v, s.Scale)
 			if str, ok := v.(string); ok && s.Type == "enum" {
 				m.Value = enumLabel(str)

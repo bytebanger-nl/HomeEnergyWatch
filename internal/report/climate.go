@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"math"
 	"sort"
 	"time"
 
@@ -23,19 +24,24 @@ type Climate struct {
 	OutdoorStation string
 }
 
-// ClimateUsage is one climate device: how long it was on, its setpoint and
-// the room temperature, from the plugin's history (kept like the minute
-// data), and the electricity of the HomeWizard meter linked to it. The room
-// temperature comes from an external sensor (tado) or else the device's own
-// (an air conditioner's indoor sensor: unreliable, but better than none);
-// an air conditioner's outdoor sensor is never used.
+// ClimateUsage is one climate device: how long it heated, its setpoint, its
+// heating demand and the room temperature, from the plugin's history (kept
+// like the minute data), and the electricity of the HomeWizard meter linked
+// to it. The room temperature comes from an external sensor (tado) or else
+// the device's own (unreliable, but better than none); an air conditioner's
+// outdoor sensor is never used.
 type ClimateUsage struct {
 	Name   string
 	Plugin string // the plugin instance's name
-	// OnHours: hours switched on; nil when the device reports no on/off.
-	OnHours *float64
-	// Averages over the hours with data; nil when not reported.
-	RoomC, SetpointC *float64
+	// Hours it heated (or cooled), counted as its type says (HeatHours):
+	// the hours an air conditioner was on, the hours a radiator's meter drew
+	// power, the hours tado had heating demand; nil when it cannot be
+	// counted (e.g. a radiator without a meter).
+	Hours     *float64
+	HeatHours string
+	// SetpointC: the mean setpoint while it heated; DemandPct: tado's mean
+	// heating demand; RoomC: the mean room temperature. nil when not known.
+	RoomC, SetpointC, DemandPct *float64
 	// RoomOwn: RoomC is the device's own sensor, not an external one.
 	RoomOwn bool
 	// From: the first hour with plugin data in the period (zero: none);
@@ -50,26 +56,34 @@ type ClimateUsage struct {
 	SharedMeter bool
 }
 
-// metrics of the climate plugins, in order of preference: the room
-// temperature an air conditioner or radiator uses (plugin.RoomMetric: its
-// linked sensor, else its own), tado's own, or for history from before
-// RoomMetric an air conditioner's indoor sensor (ownRoomMetric)
-var (
-	roomMetrics     = []string{plugin.RoomMetric, "temp", ownRoomMetric}
-	setpointMetrics = []string{"preset", "target"} // the setpoint, averaged while on
-)
+// Metric keys of the history when a device's roles are not known (the
+// report on its own, without the gateway's last readings), and of history
+// from before the room temperature had a value of its own.
+var defaultRoles = map[string][]string{
+	plugin.RoleOn:       {"power"},
+	plugin.RoleSetpoint: {"preset", "target"},
+	plugin.RoleDemand:   {"heating"},
+	plugin.RoleRoom:     {"temp", ownRoomMetric},
+}
 
 const ownRoomMetric = "indoor"
+
+// a radiator heats while its meter draws more than this share of the most
+// it drew in the period, and at least meterMinW
+const (
+	meterHeatShare = 0.2
+	meterMinW      = 50
+)
 
 func (b *Builder) climate(ctx context.Context, r *Report) (*Climate, error) {
 	instances, err := b.Store.Plugins(ctx)
 	if err != nil {
 		return nil, err
 	}
-	pluginName := map[string]string{}
+	pluginName, pluginType := map[string]string{}, map[string]string{}
 	for _, p := range instances {
 		if p.Type != hwbattery.PluginType { // the battery has a section of its own
-			pluginName[p.ID] = p.Name
+			pluginName[p.ID], pluginType[p.ID] = p.Name, p.Type
 		}
 	}
 	devices, err := b.Store.AllPluginDevices(ctx)
@@ -98,7 +112,14 @@ func (b *Builder) climate(ctx context.Context, r *Report) (*Climate, error) {
 			continue
 		}
 		u := ClimateUsage{Name: pd.Name, Plugin: name}
-		if err := b.climateHistory(ctx, r, pd.ID, &u); err != nil {
+		if info, ok := plugin.Info(pluginType[pd.PluginID]); ok {
+			u.HeatHours = info.HeatHours
+		}
+		var roles map[string]string
+		if b.PluginRoles != nil {
+			roles = b.PluginRoles(pd.ID)
+		}
+		if err := b.climateHistory(ctx, r, pd.ID, meters[pd.ID], roles, &u); err != nil {
 			return nil, err
 		}
 		if m, ok := meters[pd.ID]; ok && b.Costs != nil {
@@ -132,9 +153,25 @@ func (b *Builder) climate(ctx context.Context, r *Report) (*Climate, error) {
 	return out, nil
 }
 
-// climateHistory fills the hours on and the mean temperatures from the
-// plugin device's samples, averaged per hour.
-func (b *Builder) climateHistory(ctx context.Context, r *Report, id string, u *ClimateUsage) error {
+// climateHistory fills the hours it heated, the mean setpoint while it
+// heated, the heating demand and the room temperature, per hour from the
+// plugin device's samples (and for HeatMeter from its meter's minutes).
+// roles are the metric keys of the device's roles (Manager.Roles); missing
+// ones fall back on defaultRoles.
+func (b *Builder) climateHistory(ctx context.Context, r *Report, id, meter string, roles map[string]string, u *ClimateUsage) error {
+	keys := func(role string) []string {
+		var out []string
+		if k := roles[role]; k != "" {
+			out = append(out, k)
+		}
+		return append(out, defaultRoles[role]...)
+	}
+	note := func(t time.Time) {
+		if u.From.IsZero() || t.Before(u.From) {
+			u.From = t
+		}
+	}
+	// series returns a metric per hour (unix -> mean), nil without samples
 	series := func(metric string) (map[int64]float64, error) {
 		ps, err := b.Store.PluginSeries(ctx, id, metric, r.From, r.To, time.Hour)
 		if err != nil || len(ps) == 0 {
@@ -143,69 +180,142 @@ func (b *Builder) climateHistory(ctx context.Context, r *Report, id string, u *C
 		m := make(map[int64]float64, len(ps))
 		for _, p := range ps {
 			m[p.T.Unix()] = p.Avg
-			if u.From.IsZero() || p.T.Before(u.From) {
-				u.From = p.T
-			}
+			note(p.T)
 		}
 		return m, nil
 	}
-	first := func(keys []string) (map[int64]float64, string, error) {
-		for _, k := range keys {
-			m, err := series(k)
+	// share returns per hour the part of the samples above min
+	share := func(metric string, min float64) (map[int64]float64, error) {
+		ps, err := b.Store.PluginShareAbove(ctx, id, metric, min, r.From, r.To, time.Hour)
+		if err != nil || len(ps) == 0 {
+			return nil, err
+		}
+		m := make(map[int64]float64, len(ps))
+		for _, p := range ps {
+			m[p.T.Unix()] = p.Avg
+		}
+		return m, nil
+	}
+	first := func(list []string, get func(string) (map[int64]float64, error)) (map[int64]float64, string, error) {
+		for _, k := range list {
+			m, err := get(k)
 			if err != nil || m != nil {
 				return m, k, err
 			}
 		}
 		return nil, "", nil
 	}
-	mean := func(m map[int64]float64, keep func(int64) bool) *float64 {
-		sum, n := 0.0, 0
-		for t, v := range m {
-			if keep == nil || keep(t) {
-				sum += v
-				n++
-			}
+	seriesOf := func(k string) (map[int64]float64, error) { return series(k) }
+
+	// the share of each hour it heated
+	var heating map[int64]float64
+	var err error
+	switch u.HeatHours {
+	case plugin.HeatOn:
+		heating, _, err = first(keys(plugin.RoleOn), func(k string) (map[int64]float64, error) { return share(k, 0.5) })
+	case plugin.HeatDemand:
+		heating, _, err = first(keys(plugin.RoleDemand), func(k string) (map[int64]float64, error) { return share(k, 0) })
+	case plugin.HeatMeter:
+		if meter != "" {
+			heating, err = b.meterHeating(ctx, r, meter)
 		}
-		if n == 0 {
-			return nil
-		}
-		avg := sum / float64(n)
-		return &avg
 	}
-	power, err := series("power")
 	if err != nil {
 		return err
 	}
-	if power != nil {
+	if heating != nil {
 		h := 0.0
-		for _, v := range power {
-			h += v // the share of the hour it was on
+		for _, v := range heating {
+			h += v
 		}
-		u.OnHours = &h
+		u.Hours = &h
 	}
-	room, roomKey, err := first(roomMetrics)
+
+	set, _, err := first(keys(plugin.RoleSetpoint), seriesOf)
 	if err != nil {
 		return err
 	}
-	set, _, err := first(setpointMetrics)
+	if heating != nil {
+		u.SetpointC = weightedMean(set, heating)
+	} else {
+		u.SetpointC = weightedMean(set, nil)
+	}
+	if u.HeatHours == plugin.HeatDemand {
+		demand, _, err := first(keys(plugin.RoleDemand), seriesOf)
+		if err != nil {
+			return err
+		}
+		u.DemandPct = weightedMean(demand, nil)
+	}
+
+	// the room: the device's room value (linked sensor, else its own), or
+	// its own sensor for history from before that value
+	room, roomKey, err := first(append([]string{plugin.RoomMetric}, keys(plugin.RoleRoom)...), seriesOf)
 	if err != nil {
 		return err
 	}
-	u.RoomC, u.RoomOwn = mean(room, nil), roomKey == ownRoomMetric
-	if roomKey == plugin.RoomMetric {
-		// mostly from the device's own sensor (no external one, or it was
-		// offline)
+	u.RoomC = weightedMean(room, nil)
+	switch {
+	case roomKey == plugin.RoomMetric:
 		own, err := series(plugin.RoomOwnMetric)
 		if err != nil {
 			return err
 		}
-		if share := mean(own, nil); share != nil && *share >= 0.5 {
-			u.RoomOwn = true
+		if s := weightedMean(own, nil); s != nil && *s >= 0.5 {
+			u.RoomOwn = true // mostly the device's own sensor
 		}
+	case roomKey != "" && roomKey != "temp":
+		u.RoomOwn = u.HeatHours != plugin.HeatDemand // a device's own sensor; tado is an external one
 	}
-	u.SetpointC = mean(set, func(t int64) bool { return power == nil || power[t] >= 0.5 })
 	if !u.From.IsZero() {
 		u.From = u.From.In(r.Loc)
 	}
 	return nil
+}
+
+// meterHeating returns per hour the part of the minutes in which a meter
+// drew power to heat: more than meterHeatShare of the most it drew in the
+// period, and at least meterMinW. nil without minute data.
+func (b *Builder) meterHeating(ctx context.Context, r *Report, meter string) (map[int64]float64, error) {
+	mins, err := b.Store.Minutes(ctx, meter, r.From, r.To)
+	if err != nil {
+		return nil, err
+	}
+	peak := 0.0
+	for _, m := range mins {
+		if m.RateAvg != nil {
+			peak = math.Max(peak, *m.RateAvg)
+		}
+	}
+	if peak == 0 {
+		return nil, nil
+	}
+	limit := math.Max(meterMinW, meterHeatShare*peak)
+	out := map[int64]float64{} // hour -> part of it heated
+	for _, m := range mins {
+		if m.RateAvg != nil && *m.RateAvg > limit {
+			h := r.From.Unix() + (m.Minute.Unix()-r.From.Unix())/3600*3600
+			out[h] += 1.0 / 60
+		}
+	}
+	return out, nil
+}
+
+// weightedMean is the mean of v per hour, weighted by w per hour (nil: all
+// hours count the same); nil when nothing counts.
+func weightedMean(v, w map[int64]float64) *float64 {
+	sum, n := 0.0, 0.0
+	for t, x := range v {
+		wt := 1.0
+		if w != nil {
+			wt = w[t]
+		}
+		sum += x * wt
+		n += wt
+	}
+	if n == 0 {
+		return nil
+	}
+	avg := sum / n
+	return &avg
 }

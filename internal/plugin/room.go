@@ -7,7 +7,7 @@ import (
 // RoomMetric is the room temperature of a device that can have an external
 // sensor (CanLinkSensor: an air conditioner, a Tuya radiator): the linked
 // sensor's (tado) while it is online and recent, else the device's own
-// (Metric.Room). Reports, automations, the dashboard and manual control all
+// (RoleRoom). Reports, automations, the dashboard and manual control all
 // read this one value. RoomOwnMetric is stored next to it in the history:
 // 1 when it came from the device's own sensor.
 const (
@@ -46,9 +46,37 @@ func (m *Manager) withRoom(v DeviceView, r Reading, now time.Time) Reading {
 // roomOf returns a reading's own room temperature (Metric.Room).
 func roomOf(r Reading) (float64, bool) {
 	for _, mt := range r.Metrics {
-		if mt.Room {
+		if mt.Role == RoleRoom {
 			return Number(mt.Value)
 		}
 	}
 	return 0, false
+}
+
+// Roles returns, for a device's last reading, the metric key of each role
+// (Metric.Role): e.g. a Tuya radiator's setpoint is "dp16". Empty when the
+// device has no reading yet.
+func (m *Manager) Roles(deviceID string) map[string]string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]string{}
+	if v, ok := m.latest[deviceID]; ok && v.Reading != nil {
+		for _, mt := range v.Reading.Metrics {
+			if mt.Role != "" {
+				if _, seen := out[mt.Role]; !seen {
+					out[mt.Role] = mt.Key
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Info returns the description of a plugin type.
+func Info(typ string) (ProviderInfo, bool) {
+	p, ok := provider(typ)
+	if !ok {
+		return ProviderInfo{}, false
+	}
+	return p.Info(), true
 }

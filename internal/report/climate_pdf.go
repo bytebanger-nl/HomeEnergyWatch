@@ -36,10 +36,10 @@ func (d *doc) climate() {
 			room += " ³"
 			own = true
 		}
-		rows = append(rows, []string{name, opt(u.OnHours, 0, " u"), room, opt(u.SetpointC, 1, " °C"), meter, cost})
+		rows = append(rows, []string{name, opt(u.Hours, 0, " u"), opt(u.DemandPct, 0, "%"), room, opt(u.SetpointC, 1, " °C"), meter, cost})
 	}
-	d.table([]col{{"Apparaat", 0.3, "L"}, {"Aan", 0.12, "R"}, {"Kamer", 0.14, "R"}, {"Ingesteld", 0.14, "R"}, {"Stroom", 0.16, "R"}, {"Kosten", 0.14, "R"}}, rows, nil)
-	note := "Aan: de uren dat het apparaat aan stond. Kamer: gemiddeld over de uren met metingen; ingesteld: gemiddeld terwijl het aan stond. Stroom en kosten: van de HomeWizard-meter die je aan het apparaat koppelde (onder Instellingen bij Plugins), geprijsd als bij Per apparaat."
+	d.table([]col{{"Apparaat", 0.25, "L"}, {"Verwarmd", 0.12, "R"}, {"Vraag", 0.09, "R"}, {"Kamer", 0.13, "R"}, {"Ingesteld", 0.13, "R"}, {"Stroom", 0.15, "R"}, {"Kosten", 0.13, "R"}}, rows, nil)
+	note := "Verwarmd: bij een airco de uren dat hij aan stond; bij een radiator de uren dat zijn meter stroom trok om te verwarmen (boven 20% van het hoogste vermogen in de periode, minstens 50 W; zonder meter onbekend); bij tado de uren met warmtevraag. Vraag: de gemiddelde warmtevraag van tado. Kamer: gemiddeld over de uren met metingen; ingesteld: gemiddeld over de uren dat het apparaat verwarmde. Stroom en kosten: van de HomeWizard-meter die je aan het apparaat koppelde (onder Instellingen bij Plugins), geprijsd als bij Per apparaat."
 	if c.OutdoorC != nil {
 		note += " Buiten was het gemiddeld " + num(*c.OutdoorC, 1) + " °C (KNMI, " + c.OutdoorStation + ")."
 	}

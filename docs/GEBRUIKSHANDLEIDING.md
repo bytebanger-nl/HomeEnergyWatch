@@ -680,7 +680,7 @@ kwartieren), gas, kosten en hun opbouw (met variabele en vaste kosten
 apart), water en verwarming (ista), elk met kosten per dag en hun opbouw,
 de vergelijking met eerdere jaren per maand, verbruik en kosten per
 apparaat (ook per radiator van ista), je thuisbatterij (geladen, ontladen,
-rendement en wat het verschuiven opleverde), je klimaatapparaten (uren aan,
+rendement en wat het verschuiven opleverde), je klimaatapparaten (de uren dat ze verwarmden: bij een radiator gemeten aan zijn stroom, bij tado aan de warmtevraag;
 de kamertemperatuur (van de gekoppelde sensor, of anders van het apparaat zelf), de
 buitentemperatuur van het KNMI en het
 verbruik van de gekoppelde meter), je wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de

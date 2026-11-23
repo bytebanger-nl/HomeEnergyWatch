@@ -45,7 +45,7 @@ func TestRoomTemperature(t *testing.T) {
 	if err := m.SetSensor(ctx, room.ID, ac.ID); !errors.Is(err, ErrNoSensor) {
 		t.Fatalf("onto a room sensor: %v", err)
 	}
-	own := Reading{Online: true, Metrics: []Metric{{Key: "indoor", Value: 25.0, Room: true}, {Key: "outdoor", Value: 30.0}}}
+	own := Reading{Online: true, Metrics: []Metric{{Key: "indoor", Value: 25.0, Role: RoleRoom}, {Key: "outdoor", Value: 30.0}}}
 	roomOfView := func() (float64, string) {
 		var v DeviceView
 		for _, x := range m.DeviceViews() {
@@ -81,7 +81,7 @@ func TestRoomTemperature(t *testing.T) {
 	seen := time.Now()
 	m.mu.Lock()
 	m.latest[room.ID] = DeviceView{ID: room.ID, Name: "Woonkamer", LastSeen: &seen,
-		Reading: &Reading{Online: true, Metrics: []Metric{{Key: "temp", Value: 19.5, Room: true}}}}
+		Reading: &Reading{Online: true, Metrics: []Metric{{Key: "temp", Value: 19.5, Role: RoleRoom}}}}
 	m.mu.Unlock()
 	if v, label := roomOfView(); v != 19.5 || label != "Kamer · Woonkamer" {
 		t.Fatalf("with the sensor: %v %q", v, label)

@@ -97,6 +97,10 @@ type Builder struct {
 	Scenarios  *costs.Scenarios  // optional
 	Ista       *ista.Service     // optional: heating
 	Compare    *compare.Service  // optional: the comparison with earlier years
+	// PluginRoles returns the metric key of each role of a plugin device
+	// (plugin.Manager.Roles), e.g. which datapoint is a Tuya radiator's
+	// setpoint (optional: without it the usual keys are tried)
+	PluginRoles func(deviceID string) map[string]string
 	// Weather gives the mean outdoor temperature (KNMI) of a period
 	// (optional; weather.Service)
 	Weather interface {

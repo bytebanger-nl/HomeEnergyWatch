@@ -144,11 +144,18 @@ internal/plugin/
   `plugin_device_sensors`). Alleen voor typen met `can_link_sensor` (MHI,
   Tuya), en alleen een apparaat van een type met `is_room_sensor` (tado). De
   manager voegt aan de meting van zo'n apparaat de afgeleide waarde `room`
-  (*Kamer*) toe (`plugin.RoomMetric`, `room.go`): de `Metric.Room` van de
-  gekoppelde sensor zolang die online is en niet ouder dan 30 minuten,
-  anders de eigen `Metric.Room` van het apparaat (MHI `indoor`, Tuya
+  (*Kamer*) toe (`plugin.RoomMetric`, `room.go`): de waarde met rol
+  `RoleRoom` van de gekoppelde sensor zolang die online is en niet ouder dan
+  30 minuten, anders die van het apparaat zelf (MHI `indoor`, Tuya
   `temp_current`). In de historie staat ernaast `room_own` (1 = eigen
-  sensor). Een buitentemperatuur krijgt nooit `Room`.
+  sensor). Een buitentemperatuur krijgt nooit een rol.
+- Rollen (`Metric.Role`): `on`, `setpoint`, `room`, `demand`. Een provider
+  zet ze op zijn meetwaarden (Tuya per datapuntcode: `switch`, `temp_set`,
+  `temp_current`); `Manager.Roles(id)` geeft per rol de sleutel uit de
+  laatste meting, waarmee het rapport de historie leest.
+  `ProviderInfo.HeatHours` zegt hoe de verwarmde uren tellen: `on` (MHI: aan
+  is aan), `meter` (Tuya: de gekoppelde meter boven 20% van zijn hoogste
+  vermogen, minstens 50 W) of `demand` (tado: warmtevraag > 0).
 - `PUT /api/plugins/devices/{id}/meter` — een tussenstekker of kWh-meter
   koppelen (`{meter: "<apparaat-id>"}`, leeg ontkoppelt). Eén meter per
   apparaat (unieke index op `plugin_device_meters.plugin_device_id`); één

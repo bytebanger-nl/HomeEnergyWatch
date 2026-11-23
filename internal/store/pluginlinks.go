@@ -186,3 +186,32 @@ func (s *Store) SetPluginSensor(ctx context.Context, pluginDeviceID, sensorID st
 		ON CONFLICT(plugin_device_id) DO UPDATE SET sensor_id = excluded.sensor_id`, pluginDeviceID, sensorID)
 	return err
 }
+
+// PluginShareAbove returns, per step of [from, to), the share (0..1) of a
+// plugin device's samples of one metric that were above min, e.g. the
+// part of each hour an air conditioner was on (min 0.5 on its 0/1 value).
+func (s *Store) PluginShareAbove(ctx context.Context, deviceID, metric string, min float64, from, to time.Time, step time.Duration) ([]PluginPoint, error) {
+	stepMs := max(step.Milliseconds(), 1000)
+	f := from.UnixMilli()
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT (ts - ?) / ? AS b, AVG(CASE WHEN value > ? THEN 1.0 ELSE 0.0 END)
+		 FROM plugin_samples WHERE device_id = ? AND metric = ? AND ts >= ? AND ts < ?
+		 GROUP BY b ORDER BY b`,
+		f, stepMs, min, deviceID, metric, f, to.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PluginPoint{}
+	for rows.Next() {
+		var b int64
+		var p PluginPoint
+		if err := rows.Scan(&b, &p.Avg); err != nil {
+			return nil, err
+		}
+		p.T = time.UnixMilli(f + b*stepMs).UTC()
+		p.Min, p.Max = p.Avg, p.Avg
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

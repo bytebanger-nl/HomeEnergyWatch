@@ -57,6 +57,7 @@ func (provider) Info() plugin.ProviderInfo {
 		CanAddManual:    false,
 		NeedsAuth:       true,
 		IsRoomSensor:    true,
+		HeatHours:       plugin.HeatDemand,
 		IntervalSeconds: intervalSeconds,
 	}
 }
@@ -195,12 +196,12 @@ func zoneMetrics(st zoneState) []plugin.Metric {
 	var m []plugin.Metric
 	if st.SensorDataPoints.InsideTemperature != nil && st.SensorDataPoints.InsideTemperature.Celsius != nil {
 		m = append(m, plugin.Metric{Key: "temp", Label: "Temperatuur", Kind: plugin.MetricNumber,
-			Value: round1(*st.SensorDataPoints.InsideTemperature.Celsius), Unit: "°C", Room: true})
+			Value: round1(*st.SensorDataPoints.InsideTemperature.Celsius), Unit: "°C", Role: plugin.RoleRoom})
 	}
 	on := st.Setting.Power == "ON"
 	if on && st.Setting.Temperature != nil && st.Setting.Temperature.Celsius != nil {
 		m = append(m, plugin.Metric{Key: "target", Label: "Ingesteld", Kind: plugin.MetricNumber,
-			Value: round1(*st.Setting.Temperature.Celsius), Unit: "°C"})
+			Value: round1(*st.Setting.Temperature.Celsius), Unit: "°C", Role: plugin.RoleSetpoint})
 	}
 	if st.SensorDataPoints.Humidity != nil && st.SensorDataPoints.Humidity.Percentage != nil {
 		m = append(m, plugin.Metric{Key: "humidity", Label: "Luchtvochtigheid", Kind: plugin.MetricNumber,
@@ -208,9 +209,9 @@ func zoneMetrics(st zoneState) []plugin.Metric {
 	}
 	if st.ActivityDataPoints.HeatingPower != nil && st.ActivityDataPoints.HeatingPower.Percentage != nil {
 		m = append(m, plugin.Metric{Key: "heating", Label: "Verwarming", Kind: plugin.MetricNumber,
-			Value: round1(*st.ActivityDataPoints.HeatingPower.Percentage), Unit: "%"})
+			Value: round1(*st.ActivityDataPoints.HeatingPower.Percentage), Unit: "%", Role: plugin.RoleDemand})
 	}
-	m = append(m, plugin.Metric{Key: "power", Label: "Aan", Kind: plugin.MetricBool, Value: on})
+	m = append(m, plugin.Metric{Key: "power", Label: "Aan", Kind: plugin.MetricBool, Value: on, Role: plugin.RoleOn})
 	m = append(m, plugin.Metric{Key: "mode", Label: "Stand", Kind: plugin.MetricText, Value: zoneMode(st)})
 	if hasOpenWindow(st.OpenWindow) {
 		m = append(m, plugin.Metric{Key: "window", Label: "Raam open", Kind: plugin.MetricBool, Value: true})

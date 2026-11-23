@@ -72,6 +72,9 @@ type ProviderInfo struct {
 	// and may be linked as that sensor.
 	CanLinkSensor bool `json:"can_link_sensor,omitempty"`
 	IsRoomSensor  bool `json:"is_room_sensor,omitempty"`
+	// HeatHours: how the hours it heated are counted (HeatOn, HeatMeter,
+	// HeatDemand); "" not at all.
+	HeatHours string `json:"heat_hours,omitempty"`
 	// IntervalSeconds is the suggested poll cadence for this provider. The
 	// manager clamps it to a sane range. Cloud providers (rate limits) use a
 	// large value; local ones a small one.
@@ -126,10 +129,26 @@ type Metric struct {
 	Kind  MetricKind `json:"kind"`
 	Value any        `json:"value"`
 	Unit  string     `json:"unit,omitempty"`
-	// Room marks the device's own room temperature (°C), which RoomMetric
-	// falls back on; never set on an outdoor temperature.
-	Room bool `json:"-"`
+	// Role says what the value is, for code that works on any provider
+	// (RoomMetric, reports): RoleOn, RoleSetpoint, RoleRoom (the device's own
+	// room temperature in °C; never an outdoor temperature) or RoleDemand.
+	Role string `json:"-"`
 }
+
+// Metric roles.
+const (
+	RoleOn       = "on"       // switched on (bool)
+	RoleSetpoint = "setpoint" // the temperature set (°C)
+	RoleRoom     = "room"     // the device's own room temperature (°C)
+	RoleDemand   = "demand"   // heating demand (%), tado
+)
+
+// How a type's heating (or cooling) hours are counted (ProviderInfo.HeatHours).
+const (
+	HeatOn     = "on"     // the hours it was on: on is running (air conditioner)
+	HeatMeter  = "meter"  // the hours its linked meter drew power: a thermostat that switches itself (radiator)
+	HeatDemand = "demand" // the hours with heating demand (tado)
+)
 
 // Reading is the generic state of one device at a moment in time.
 type Reading struct {

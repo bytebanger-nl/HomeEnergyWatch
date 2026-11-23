@@ -617,6 +617,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		Builder: &report.Builder{
 			Store: st, Costs: calc, WaterCosts: waterCalc, Scenarios: &costs.Scenarios{Store: st}, Ista: istaSvc,
 			Compare: comparer, Loc: loc, Version: version, Devices: reportDevices(mgr), Weather: weatherSvc,
+			PluginRoles: plugins.Roles,
 		},
 	}
 	go reports.Run(ctx)

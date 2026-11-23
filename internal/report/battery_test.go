@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
+	_ "github.com/bytebanger-nl/homeenergywatch/internal/plugin/mhi" // the plugin types, for how they count hours
+	_ "github.com/bytebanger-nl/homeenergywatch/internal/plugin/tado"
+	_ "github.com/bytebanger-nl/homeenergywatch/internal/plugin/tuya"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -96,7 +99,7 @@ func TestBatteryAndClimateSections(t *testing.T) {
 		t.Fatalf("climate %+v", r.Climate)
 	}
 	c := r.Climate.List[0]
-	if c.Name != "Woonkamer" || c.Plugin != "Airco" || c.OnHours == nil || !near(*c.OnHours, days*2) ||
+	if c.Name != "Woonkamer" || c.Plugin != "Airco" || c.Hours == nil || !near(*c.Hours, days*2) || c.DemandPct != nil ||
 		c.RoomC == nil || !near(*c.RoomC, 20) || !c.RoomOwn || !near(*c.SetpointC, 22) || !c.From.Equal(from) {
 		t.Fatalf("climate %+v", c) // without an external sensor, the air conditioner's own
 	}
@@ -116,4 +119,93 @@ type fakeOutdoor struct{}
 
 func (fakeOutdoor) MeanTemp(context.Context, time.Time, time.Time) (*float64, string, error) {
 	return fp(7.5), "De Bilt", nil
+}
+
+// A Tuya radiator heats when its meter draws power, whatever its switch
+// says: on with a low setpoint, or off with a high one. tado heats while it
+// has heating demand. Its datapoint keys come from the gateway's roles.
+func TestClimateHeatingHours(t *testing.T) {
+	fx := newFixture(t)
+	ctx := context.Background()
+	from, to := MonthPeriod(time.Date(2026, 10, 10, 0, 0, 0, 0, ams), ams)
+	for _, d := range []store.Device{{ID: "s1", Name: "Koelkast", Enabled: true}, {ID: "rm", Name: "Radiatormeter", Enabled: true}} {
+		if err := fx.st.SaveDevice(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []store.PluginInstance{{ID: "pt", Type: "tuya", Name: "Tuya", Enabled: true}, {ID: "pd", Type: "tado", Name: "tado", Enabled: true}} {
+		if err := fx.st.SavePlugin(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []store.PluginDevice{{ID: "rad", PluginID: "pt", Name: "Badkamer", Enabled: true}, {ID: "zone", PluginID: "pd", Name: "Woonkamer", Enabled: true}} {
+		if err := fx.st.SavePluginDevice(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fx.st.SetPluginMeter(ctx, "rad", "rm"); err != nil {
+		t.Fatal(err)
+	}
+	// the radiator is always switched on; it heats 06:00-07:30 (1500 W,
+	// setpoint 24) and idles the rest of the day (2 W, setpoint 16)
+	for m := from; m.Before(from.AddDate(0, 0, 2)); m = m.Add(time.Minute) {
+		lt := m.In(ams)
+		heat := lt.Hour() == 6 || (lt.Hour() == 7 && lt.Minute() < 30)
+		w := 2.0
+		if heat {
+			w = 1500
+		}
+		if err := fx.st.SaveMinute(ctx, store.Minute{DeviceID: "rm", Minute: m, Samples: 1, Last: m, RateAvg: fp(w), RateMin: fp(w), RateMax: fp(w)}); err != nil {
+			t.Fatal(err)
+		}
+		if lt.Minute()%10 != 0 {
+			continue
+		}
+		set := 16.0
+		if lt.Hour() == 6 || lt.Hour() == 7 {
+			set = 24
+		}
+		demand := 0.0
+		if lt.Hour() >= 17 && lt.Hour() < 20 {
+			demand = 40
+		}
+		if err := fx.st.AddPluginSamples(ctx, "rad", m, []store.PluginSample{{Metric: "dp1", Value: 1}, {Metric: "dp16", Value: set}, {Metric: "dp24", Value: 19}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.st.AddPluginSamples(ctx, "zone", m, []store.PluginSample{{Metric: "power", Value: 1}, {Metric: "temp", Value: 20.5}, {Metric: "target", Value: 20}, {Metric: "heating", Value: demand}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fx.b.PluginRoles = func(id string) map[string]string {
+		if id == "rad" {
+			return map[string]string{"on": "dp1", "setpoint": "dp16", "room": "dp24"}
+		}
+		return nil
+	}
+	r, err := fx.b.Build(ctx, Request{From: from, To: to, Sections: []string{SecClimate}})
+	if err != nil || r.Climate == nil || len(r.Climate.List) != 2 {
+		t.Fatalf("%v %+v", err, r.Climate)
+	}
+	rad, zone := r.Climate.List[0], r.Climate.List[1]
+	// two days of 1.5 h heating, though it was switched on all the time
+	if rad.Name != "Badkamer" || rad.Hours == nil || !near(*rad.Hours, 3) || rad.SetpointC == nil || !near(*rad.SetpointC, 24) ||
+		rad.RoomC == nil || !near(*rad.RoomC, 19) || !rad.RoomOwn || rad.DemandPct != nil {
+		t.Fatalf("radiator %+v", rad)
+	}
+	// tado: 3 hours of demand a day, the hours on do not count
+	if zone.Hours == nil || !near(*zone.Hours, 6) || zone.DemandPct == nil || !near(*zone.DemandPct, 40.0*3/24) ||
+		zone.RoomC == nil || !near(*zone.RoomC, 20.5) || zone.RoomOwn || !near(*zone.SetpointC, 20) {
+		t.Fatalf("tado %+v", zone)
+	}
+	// without a meter a radiator's heating hours are unknown
+	if err := fx.st.SetPluginMeter(ctx, "rad", ""); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = fx.b.Build(ctx, Request{From: from, To: to, Sections: []string{SecClimate}})
+	if r.Climate.List[0].Hours != nil {
+		t.Fatalf("radiator without a meter %+v", r.Climate.List[0])
+	}
+	if _, err := r.Bytes(); err != nil {
+		t.Fatal(err)
+	}
 }
