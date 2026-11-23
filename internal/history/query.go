@@ -230,13 +230,7 @@ func (r *Recorder) Energy(ctx context.Context, deviceID string, from, to time.Ti
 				continue
 			}
 			seen++
-			if q.Quality != QualityComplete {
-				b.Complete = false
-			}
-			add(&b.ImportKWh, q.ImportKWh)
-			add(&b.ExportKWh, q.ExportKWh)
-			add(&b.GasM3, q.GasM3)
-			add(&b.WaterM3, q.WaterM3)
+			b.addQuarter(q)
 		}
 		if seen < expected {
 			b.Complete = false
@@ -248,6 +242,18 @@ func (r *Recorder) Energy(ctx context.Context, deviceID string, from, to time.Ti
 		start = end
 	}
 	return out, nil
+}
+
+// addQuarter sums a quarter hour into the bucket; one that is not
+// complete makes the bucket incomplete.
+func (b *EnergyBucket) addQuarter(q store.Quarter) {
+	if q.Quality != QualityComplete {
+		b.Complete = false
+	}
+	add(&b.ImportKWh, q.ImportKWh)
+	add(&b.ExportKWh, q.ExportKWh)
+	add(&b.GasM3, q.GasM3)
+	add(&b.WaterM3, q.WaterM3)
 }
 
 func add(dst **float64, v *float64) {
@@ -295,4 +301,46 @@ func floorBucket(t time.Time, bucket string, loc *time.Location) time.Time {
 		return time.Date(lt.Year(), lt.Month(), 1, 0, 0, 0, 0, loc).UTC()
 	}
 	return t
+}
+
+// Span is a period [From, To).
+type Span struct{ From, To time.Time }
+
+// Totals sums the quarter hours of each span (spans in time order, not
+// overlapping). A total is Complete when every quarter hour of its span is
+// stored and complete; Start is the span's From. Unlike Energy the spans
+// need not be whole buckets, so a month cut at a contract start or at
+// today sums only its own days.
+func (r *Recorder) Totals(ctx context.Context, deviceID string, spans []Span) ([]EnergyBucket, error) {
+	out := make([]EnergyBucket, len(spans))
+	if len(spans) == 0 {
+		return out, nil
+	}
+	quarters, err := r.store.Quarters(ctx, deviceID, spans[0].From, spans[len(spans)-1].To)
+	if err != nil {
+		return nil, err
+	}
+	qi := 0
+	for i, sp := range spans {
+		b := EnergyBucket{Start: sp.From, Complete: sp.To.After(sp.From)}
+		seen := 0
+		for qi < len(quarters) && quarters[qi].Start.Before(sp.From) {
+			qi++
+		}
+		for ; qi < len(quarters) && quarters[qi].Start.Before(sp.To); qi++ {
+			seen++
+			b.addQuarter(quarters[qi])
+		}
+		if seen < int(sp.To.Sub(sp.From)/QuarterDuration) {
+			b.Complete = false
+		}
+		out[i] = b
+	}
+	return out, nil
+}
+
+// MeasuredFrom is where the quarter hours of a device start (see
+// store.MeasuredFrom); ok is false without any.
+func (r *Recorder) MeasuredFrom(ctx context.Context, deviceID string) (time.Time, bool, error) {
+	return r.store.MeasuredFrom(ctx, deviceID)
 }

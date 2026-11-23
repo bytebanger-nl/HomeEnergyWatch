@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
 	"github.com/bytebanger-nl/homeenergywatch/internal/ista"
@@ -29,6 +30,7 @@ const (
 	SecCosts       = "costs"
 	SecWater       = "water"
 	SecHeating     = "heating"
+	SecCompare     = "compare"
 	SecDevices     = "devices"
 	SecScenarios   = "scenarios"
 	SecGrid        = "grid"
@@ -50,6 +52,7 @@ var Sections = []SectionInfo{
 	{SecCosts, "Kosten", "Kosten per dag of maand, opbouw, betaalde marktprijs bij een dynamisch contract"},
 	{SecWater, "Water", "Verbruik, kosten, opbouw, nachtverbruik en waterbelasting"},
 	{SecHeating, "Verwarming", "Verbruik en kosten volgens ista, opbouw en prijzen; gepland volgt dit apart als ista nog niet alles gemeten heeft"},
+	{SecCompare, "Vergelijking eerdere jaren", "Per maand de lopende contractperiode naast dezelfde dagen in eerdere jaren: verbruik en kosten"},
 	{SecDevices, "Per apparaat", "Verbruik en kosten van stopcontacten, kWh-meters en de radiatoren van ista"},
 	{SecScenarios, "Wat-als", "Opgeslagen scenario's over dezelfde periode"},
 	{SecGrid, "Netkwaliteit", "Spanning per fase, dips, pieken en stroomuitval"},
@@ -89,6 +92,7 @@ type Builder struct {
 	WaterCosts *costs.Calculator // optional
 	Scenarios  *costs.Scenarios  // optional
 	Ista       *ista.Service     // optional: heating
+	Compare    *compare.Service  // optional: the comparison with earlier years
 	Devices    func() []Device
 	Loc        *time.Location
 	Now        func() time.Time
@@ -129,6 +133,7 @@ type Report struct {
 	Costs       *CostSection
 	Water       *Water
 	Heating     *Heating
+	Comparison  *Comparison
 	Devices     *Devices
 	Scenarios   *Scenarios
 	Grid        *Grid
@@ -459,6 +464,8 @@ func (b *Builder) Build(ctx context.Context, req Request) (*Report, error) {
 			}
 		case SecHeating:
 			r.Heating = heat
+		case SecCompare:
+			r.Comparison, err = b.comparison(ctx, r, req.DeferHeating)
 		case SecGrid:
 			if hasP1 {
 				r.Grid, err = b.grid(ctx, r, p1.ID)

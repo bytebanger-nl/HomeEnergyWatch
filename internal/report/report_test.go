@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
+	"github.com/bytebanger-nl/homeenergywatch/internal/history"
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
 	"github.com/bytebanger-nl/homeenergywatch/internal/mail"
 	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
@@ -112,6 +114,8 @@ func newFixture(t *testing.T) *fixture {
 			return []Device{{"p1", "Slimme meter", homewizard.KindP1}, {"s1", "Koelkast", homewizard.KindSocket}, {"w1", "Water", homewizard.KindWater}}
 		},
 	}
+	fx.b.Compare = &compare.Service{Recorder: history.NewRecorder(st, slog.New(slog.DiscardHandler), history.Config{Location: ams}),
+		Energy: fx.b.Costs, Water: fx.b.WaterCosts, Loc: ams}
 	return fx
 }
 

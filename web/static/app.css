@@ -357,6 +357,16 @@ table.data { width: 100%; border-collapse: collapse; font-size: 13px; margin-top
 table.data th, table.data td { padding: 5px 8px; border-bottom: 1px solid var(--grid); text-align: right; }
 table.data th:first-child, table.data td:first-child { text-align: left; }
 table.data th { color: var(--text-2); font-weight: 600; }
+.years-series { margin: 4px 0 8px; }
+.years-legend { margin-bottom: 6px; }
+.years-legend .legend-toggle { font: inherit; color: inherit; background: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.years-legend .legend-toggle[aria-pressed="false"] { opacity: 0.5; }
+.years-legend .legend-toggle[aria-pressed="false"] .key { background: none !important; border: 1.5px solid var(--muted); }
+.years-note { font-size: 13px; margin: 6px 0 0; }
+.years-table td.incomplete { color: var(--muted); }
+.years-table td.change-up { color: var(--critical); }
+.years-table td.change-down { color: var(--success-text); }
+.years-table tr.total th, .years-table tr.total td { font-weight: 600; border-top: 1px solid var(--axis); }
 .table-wrap { max-height: 320px; overflow: auto; }
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
 /* tiles next to each other share their rows (label, value, hint), so the

@@ -6,12 +6,15 @@
 // settlement period and today is not offered. A contract period is a contract from its start to its end, with
 // contracts that continue one another (a tariff change at the same
 // supplier) taken together; ‹ and › go to the previous or next one.
+// Vergelijk (compare.js) sets the running contract period, up to
+// yesterday, next to the same dates of every earlier year, per month.
 import { state, subscribe } from "./app.js";
 import { historyPanel } from "./history.js";
 import { costsPanel } from "./costs.js";
 import { heatingPanel, hasHeating, heatingRange, roomName } from "./heating.js";
 import { h, api, dates } from "./util.js";
 import { downloadReport } from "./reports.js";
+import { comparePanel } from "./compare.js";
 
 const PERIODS = [
   { id: "today", label: "Vandaag" },
@@ -21,10 +24,11 @@ const PERIODS = [
   { id: "year", label: "Jaar" },
   { id: "contract", label: "Contractperiode" },
   { id: "all", label: "Alles" },
+  { id: "compare", label: "Vergelijk" },
 ];
 // a saved view "weken" (heating, removed) falls back to Verbruik
 const VIEWS = [["verbruik", "Verbruik"], ["kosten", "Kosten"], ["net", "Net"]];
-const HEATING_PERIODS = new Set(["yesterday", "week", "month", "year", "contract", "all"]);
+const HEATING_PERIODS = new Set(["yesterday", "week", "month", "year", "contract", "all", "compare"]);
 const COST_KINDS = new Set(["p1", "socket", "kwh"]); // and water
 const NET_KINDS = new Set(["p1", "kwh"]);
 
@@ -160,6 +164,7 @@ export function renderUsage(view, opts = {}) {
   const notice = h("div", { class: "notice", hidden: true });
 
   const history = historyPanel();
+  const compare = comparePanel();
   const heating = heatingPanel(() => { if (ui.kind === "heating") draw(); });
   // stored ista data counts too: the account may have no devices added
   let istaData = false, istaChecked = false;
@@ -191,7 +196,7 @@ export function renderUsage(view, opts = {}) {
       periodRow,
       contractInfo,
       viewRow),
-    notice, history.node, costs.energy.node, costs.water.node, heating.node,
+    notice, history.node, costs.energy.node, costs.water.node, heating.node, compare.node,
   );
 
   const save = () => prefs.set({ kind: ui.kind, device: ui.device, period: ui.period, view: ui.view });
@@ -223,8 +228,10 @@ export function renderUsage(view, opts = {}) {
     }
     press(kindGroup, ui.kind);
     const heat = ui.kind === "heating";
-    heating.node.hidden = !heat;
-    pdf.hidden = heat;
+    const comparing = ui.period === "compare";
+    heating.node.hidden = !heat || comparing;
+    compare.node.hidden = !comparing;
+    pdf.hidden = heat || comparing;
     if (heat) {
       drawHeating();
       return;
@@ -235,7 +242,7 @@ export function renderUsage(view, opts = {}) {
     const list = devicesOf(ui.kind);
     if (!list.length) {
       deviceSelect.replaceChildren();
-      for (const n of [history.node, costs.energy.node, costs.water.node]) n.hidden = true;
+      for (const n of [history.node, costs.energy.node, costs.water.node, compare.node]) n.hidden = true;
       notice.hidden = false;
       notice.replaceChildren(h("h2", {}, state.loaded ? "Nog geen apparaten" : "Laden…"), h("p", {}, state.loaded ? "Voeg eerst een apparaat toe onder Apparaten." : ""));
       return;
@@ -246,8 +253,8 @@ export function renderUsage(view, opts = {}) {
     deviceSelect.replaceChildren(...list.map((d) => h("option", { value: d.id, selected: d.id === device.id },
       d.kind === "p1" ? `Hele aansluiting (${d.name})` : d.name)));
 
-    // the views this device has
-    const can = { verbruik: true, kosten: ui.kind === "water" || COST_KINDS.has(device.kind), net: ui.kind === "energy" && NET_KINDS.has(device.kind) };
+    // the views this device has (Vergelijk: usage and costs)
+    const can = { verbruik: true, kosten: ui.kind === "water" || COST_KINDS.has(device.kind), net: !comparing && ui.kind === "energy" && NET_KINDS.has(device.kind) };
     for (const b of viewGroup.querySelectorAll("button")) b.hidden = !can[b.dataset.id];
     const viewId = can[ui.view] ? ui.view : "verbruik";
     press(viewGroup, viewId);
@@ -265,6 +272,15 @@ export function renderUsage(view, opts = {}) {
     if (ui.period === "contract") ui.offset = Math.min(ui.offset, periods.length - 1);
     press(periodGroup, ui.period);
     periodSelect.value = ui.period;
+    if (comparing) {
+      label.textContent = "Tot en met gisteren";
+      prev.hidden = next.hidden = true;
+      drawContract(null);
+      notice.hidden = true;
+      for (const n of [history.node, costs.energy.node, costs.water.node]) n.hidden = true;
+      compare.load({ kind: ui.kind, view: viewId, device: device.id });
+      return;
+    }
     const firstYears = [...contracts.energy, ...contracts.water].map((c) => Number(c.start.slice(0, 4)));
     const firstYear = firstYears.length ? Math.min(...firstYears) : new Date().getFullYear() - 4;
     const p = period(ui.period, ui.offset, periods, firstYear);
@@ -305,7 +321,8 @@ export function renderUsage(view, opts = {}) {
     contractInfo.hidden = true;
     notice.hidden = true;
     for (const n of [history.node, costs.energy.node, costs.water.node]) n.hidden = true;
-    heating.show();
+    const comparing = ui.period === "compare";
+    heating.show(); // also for Vergelijk: the rooms and the address come from it
     const addr = heating.address();
     deviceSelect.setAttribute("aria-label", "Kamer");
     const rooms = addr?.rooms || [];
@@ -321,9 +338,9 @@ export function renderUsage(view, opts = {}) {
     if (ui.period === "contract") ui.offset = Math.min(ui.offset, Math.max(0, periods.length - 1));
     press(periodGroup, ui.period);
     periodSelect.value = ui.period;
-    const range = addr ? heatingRange(ui.period, ui.offset, addr) : null;
-    label.textContent = range?.label || "";
-    prev.hidden = next.hidden = ui.period === "all";
+    const range = addr && !comparing ? heatingRange(ui.period, ui.offset, addr) : null;
+    label.textContent = comparing ? "Afrekenperiode t/m laatst gemeten dag" : range?.label || "";
+    prev.hidden = next.hidden = ui.period === "all" || comparing;
     next.disabled = ui.offset === 0;
     prev.disabled = !range || (ui.period === "contract" ? ui.offset >= periods.length - 1 : range.from <= range.first);
     prev.setAttribute("aria-label", ui.period === "contract" ? "Vorige afrekenperiode" : "Vorige periode");
@@ -341,6 +358,10 @@ export function renderUsage(view, opts = {}) {
       verbruik: ui.period === "yesterday" ? "Verbruik per kamer van die dag, volgens ista." : ui.device ? "Wat de meter op deze radiator telde." : "Wat je verwarming gebruikte, per kamer, volgens ista.",
       kosten: "Volgens je verwarmingscontract en de afrekening van ista.",
     }[viewId];
+    if (comparing) {
+      compare.load({ kind: "heating", view: viewId, device: ui.device, cuid: addr?.cuid || "" });
+      return;
+    }
     if (!heating.ready()) return; // drawn again once the addresses are in
     heating.load({ room: ui.device, view: viewId, range });
   }

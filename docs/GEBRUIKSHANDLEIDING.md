@@ -155,7 +155,8 @@ gelden voor alles eronder.
    kWh-meter.
 3. **Periode**: *Vandaag*, *Gisteren*, *7 dagen*, *Maand*, *Jaar*,
    *Contractperiode* (een contract van begin tot eind) of *Alles*. Met ‹ en ›
-   ga je een periode terug of vooruit.
+   ga je een periode terug of vooruit. *Vergelijk* zet deze contractperiode
+   naast eerdere jaren (zie [Vergelijken met eerdere jaren](#vergelijken-met-eerdere-jaren)).
 4. **Weergave**: *Verbruik*, *Kosten* of *Net*.
 
 Met **PDF** naast de weergave maak je een rapport over de periode die je
@@ -177,6 +178,36 @@ grafiek (of tik erop) voor de waarden van dat moment.
 
 *Volledigheid* (of *Onvolledig* bij kosten) betekent dat niet elk kwartier
 compleet gemeten is, bijvoorbeeld omdat de gateway even uit stond.
+
+### Vergelijken met eerdere jaren
+
+![Het verbruik per maand van dit contract naast vorig jaar en het gemiddelde](img/handleiding/vk-eerdere-jaren.png)
+
+Met de periode **Vergelijk** zie je of je verbruik of je kosten hoger of
+lager liggen dan in eerdere jaren. Je ziet het begin van je huidige contract
+tot en met gisteren, per maand, naast **dezelfde dagen** in elk eerder jaar
+waarvan er gegevens zijn. Ben je een maand onderweg, dan vergelijk je die
+maand; ben je zes maanden onderweg, dan die zes. Een maand die nog loopt telt
+in elk jaar tot dezelfde dag (*november (deel)*), zodat je eerlijk vergelijkt.
+
+- Kies bij *Verbruik* wat je vergelijkt: *Stroom afname*, *Teruglevering*,
+  *Gas* of *Water*; bij *Kosten* het *Totaal*, *Stroom*, *Gas* of de *Vaste
+  kosten* (bij water *Totaal*, *Water* en *Vaste kosten*).
+- De grafiek toont dit jaar, vorig jaar en het gemiddelde van de jaren
+  daarvoor. Tik in de legenda op een jaar om het te tonen of te verbergen.
+- De tabel eronder heeft elk jaar en het verschil met vorig jaar: rood is
+  hoger, groen lager. *Tot nu toe* telt de maanden op.
+- Een * betekent dat die maand niet helemaal gemeten is; een – dat er geen
+  gegevens zijn. Maanden van voor je eerste metingen tellen niet mee in het
+  verschil, zodat een jaar dat later begon niet "lager" lijkt.
+
+De kosten zijn wat je toen echt betaalde, met het contract van toen. Duurdere
+stroom en meer verbruik tellen dus allebei mee: kijk bij *Verbruik* of je
+zuiniger bent geworden. Bij *Verwarming* vergelijk je de lopende
+afrekenperiode van ista, tot de laatste dag die ista gemeten heeft.
+
+Dezelfde vergelijking staat in het PDF-rapport, onder *Vergelijking eerdere
+jaren*.
 
 ### Net
 
@@ -628,8 +659,8 @@ vergelijking met de vorige periode en vorig jaar en de kosten per onderdeel
 met hun contract, stroom (met je dagprofiel, sluipverbruik en hoogste
 kwartieren), gas, kosten en hun opbouw (met variabele en vaste kosten
 apart), water en verwarming (ista), elk met kosten per dag en hun opbouw,
-verbruik en kosten per apparaat (ook per radiator van ista), je
-wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de
+de vergelijking met eerdere jaren per maand, verbruik en kosten per
+apparaat (ook per radiator van ista), je wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de
 prognose. De prognose gaat over wat je verder kiest: kies je stroom en gas,
 dan zie je geen prognose van water; kies je alleen verwarming, dan alleen
 die van verwarming. Kies je niets anders dan de prognose, dan staat alles

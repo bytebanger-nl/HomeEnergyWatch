@@ -23,8 +23,8 @@ Deze handleiding is de naslag: installeren, instellen en hoe het werkt.
   automatisch schakelen en bedienen, ook op basis van prijzen.
 - **Verbruik en Kosten:** één tabblad met bovenaan de keuzes *Energie* of
   *Water*, het apparaat, de periode (*Vandaag*, *Gisteren*, *7 dagen*,
-  *Maand*, *Jaar*, *Contractperiode*, *Alles*, met ‹ › terug en vooruit) en de
-  weergave:
+  *Maand*, *Jaar*, *Contractperiode*, *Alles*, met ‹ › terug en vooruit, of
+  *Vergelijk*) en de weergave:
   - **Verbruik:** vermogen per minuut (vandaag, gisteren, 7 dagen), stroom
     en gas per kwartier (een dag), dag, maand of jaar. Kwartierwaarden worden
     berekend uit de meterstanden (net als de vroegere Grip op
@@ -38,6 +38,35 @@ Deze handleiding is de naslag: installeren, instellen en hoe het werkt.
   Een **contractperiode** is een contract van begin tot eind; contracten die
   op elkaar aansluiten (een tariefwijziging bij dezelfde leverancier) tellen
   als één periode. Oude links naar Historie en Kosten openen dit tabblad.
+
+  **Vergelijk** zet het verbruik of de kosten van de lopende contractperiode
+  per maand naast dezelfde dagen in elk eerder jaar waarvan er gegevens zijn
+  (gemeten of geïmporteerd), tot 20 jaar terug. De periode loopt van het
+  begin van je huidige contract (aansluitende contracten tellen als één; een
+  contract van meer dan een jaar vanaf de laatste verjaardag ervan; zonder
+  contract vanaf 1 januari) tot en met gisteren, zodat elke maand een
+  afgeronde dag als laatste heeft. Een eerder jaar telt precies dezelfde
+  datums: de lopende maand dus ook tot dezelfde dag, en een eerste maand
+  die midden in de maand begint ook vanaf die dag. Zo'n maand heet *(deel)*.
+  De grafiek toont één reeks tegelijk (*Stroom afname*, *Teruglevering*,
+  *Gas* of *Water*; bij kosten *Totaal*, *Stroom*, *Gas* en *Vaste kosten*)
+  met standaard dit jaar, vorig jaar en *Gemiddeld* (het gemiddelde van de
+  jaren daarvoor, vanaf twee zulke jaren; per maand telt alleen een volledig
+  gemeten maand mee); oudere jaren zet je aan in de legenda. Bij water zijn
+  de kostenreeksen *Totaal*, *Water* en *Vaste kosten*. Een periode van 13
+  maanden (een contract dat midden in de maand begon, rond zijn verjaardag)
+  noemt de maand die twee keer voorkomt met het jaar erbij. De tabel eronder heeft elk jaar, het
+  verschil met vorig jaar in procenten (rood: hoger, groen: lager) en *Tot nu
+  toe* (de som van de bekende maanden; het verschil daarvan telt alleen de
+  maanden die beide jaren hebben). Een waarde met * is niet volledig gemeten of berekend; een maand
+  zonder gegevens staat als –, nooit als 0: ook niet de vaste kosten van een
+  maand van voor het begin van je metingen. Een maand die begint voordat je
+  metingen begonnen, telt niet mee in het verschil. De kosten zijn de werkelijke
+  kosten met het contract dat toen gold, zoals bij *Kosten*; kosten van een
+  tussenstekker of kWh-meter zijn zijn afname tegen je contractprijs. Bij
+  *Verwarming* loopt de periode vanaf het begin van de lopende afrekenperiode
+  van ista (nooit langer dan een jaar) tot de laatste dag die ista gemeten
+  heeft; met meer adressen het adres dat bij *Verwarming* gekozen is.
 - **Netkwaliteit:** spanning, stroom en vermogen per fase per minuut (P1- en
   kWh-meters), en de spanningsdips, -pieken en stroomstoringen die de slimme
   meter telt.
@@ -647,8 +676,8 @@ wachtwoord, **versleuteld** in de database (zie Beveiliging).
 Bij **Verbruik en Kosten → Verwarming**, met dezelfde keuzes als bij energie
 en water: de kamer (of alle kamers) op de plek van het apparaat, de periode
 (gisteren, 7 dagen, maand, jaar, *Contractperiode* = een afrekenperiode van
-ista van 1 juli t/m 30 juni, of alles; vandaag niet, ista heeft alleen
-dagstanden die achterlopen) en de weergave:
+ista van 1 juli t/m 30 juni, alles of *Vergelijk*; vandaag niet, ista heeft
+alleen dagstanden die achterlopen) en de weergave:
 
 - **Verbruik**: in *eenheden* (waarop je afrekent: tikken × factor van de
   radiator, min de korting voor de ligging) of in *tikken* (wat de meter
@@ -973,6 +1002,7 @@ de app zijn het altijd eens.
 | Kosten | kosten per dag of maand en hun opbouw (levering, energiebelasting, teruglevering, saldering), met de subtotalen *variabele kosten* (wat van je verbruik afhangt) en *vaste kosten*; bij een dynamisch contract de marktprijs die je gemiddeld betaalde (gewogen naar je verbruik) tegenover het gemiddelde, en de goedkoopste en duurste dag |
 | Water | verbruik, kosten per dag of maand en hun opbouw (levering, belasting, variabel en vast) met het contract, nachten waarin elk uur water liep (een mogelijk lek) en het verbruik van dit jaar tegenover de 300 m³-grens van de belasting |
 | Verwarming | ista, opgebouwd als stroom en water: verbruik per dag of maand, het gebouwgemiddelde, kosten per dag of maand en hun opbouw (eenheden × prijs per eenheid, vloeroppervlak × prijs per dm²), de prijzen per afrekenperiode en waar ze vandaan komen, en tot welke dag ista echt gemeten heeft; dagen die ista nog niet gemeten heeft tellen niet mee. Zonder het onderdeel *Per apparaat* staat hier ook het verbruik per kamer |
+| Vergelijking eerdere jaren | dezelfde vergelijking als *Vergelijk* in de app, tot het eind van het rapport (of tot vandaag): per maand de lopende contractperiode naast dezelfde dagen vorig jaar en het gemiddelde van de jaren daarvoor, met het verschil in procenten. Voor stroom en gas, water en verwarming (ista) het verbruik per reeks en de totale kosten |
 | Per apparaat | *Stroom*: verbruik, aandeel en kosten van de stopcontacten en kWh-meters, en wat niet apart gemeten is. *Verwarming (ista)*: per radiator de eenheden, het aandeel en de kosten (eenheden × prijs per eenheid); de vaste kosten (vloeroppervlak) horen bij de woning en staan apart, net zoals de vaste kosten van stroom en gas niet over de apparaten worden verdeeld |
 | Wat-als | de opgeslagen scenario's over dezelfde periode |
 | Netkwaliteit | de laagste en hoogste spanning per fase en de dips, pieken en stroomuitval die de meter telde |
@@ -1494,6 +1524,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `PUT /api/devices/{id}/power` `{"on"}` | Energy Socket schakelen: `202` met de status van de opdracht (zie [Bedienen](#bedienen)); `404` voor een onbekend apparaat, `400` als het niet geschakeld kan worden |
 | `GET /api/history/rate?device&from&to&points` | vermogen (W) of waterflow (L/min) |
 | `GET /api/history/energy?device&from&to&bucket` | energie per `quarter`/`hour`/`day`/`month` |
+| `GET /api/history/compare?kind&view&device&cuid&room` | *Vergelijk*: `kind` = `energy` (standaard), `water` of `heating`, `view` = `verbruik` of `kosten`; `device` (standaard de P1- of watermeter; de watermeter alleen met `kind=water`), bij `heating` `cuid` en `room`. Geeft `from`/`to` (de lopende periode t/m gisteren), `basis` (`contract`, `year` of `ista`), `series`, `months` (`month`, `year`, `partial`), `years` (nieuwste eerst, per maand `cells` met `values` per reeks en `complete`, en `total`), `average` (of `null`) en `change`/`change_total` (dit jaar t.o.v. vorig jaar in %) |
 | `GET /api/history/grid?device&from&to&points` | spanning, stroom en vermogen per fase (`phases`, `points`; alleen binnen de bewaartermijn van de minuutgegevens) en netgebeurtenissen (`events`: `sag`, `swell`, `power_fail`, `long_power_fail`) |
 | `POST /api/import?dry_run&device` (CSV als body) | historie importeren; `409` met `candidates` als het apparaat gekozen moet worden |
 | `GET /api/prices?from&to` | marktprijzen stroom (`prices`, `eur_mwh`) en gas (`gas`, `eur_m3`), met contract ook wat je betaalt (`all_in_ct`, `all_in_eur_m3`) en het contracttype van die periode (`contract`: `dynamic`/`fixed`); standaard vandaag en morgen |

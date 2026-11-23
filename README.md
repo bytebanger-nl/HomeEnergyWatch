@@ -67,6 +67,8 @@ Vermogen per minuut, stroom en gas per kwartier, dag, maand en jaar.
 Kwartierwaarden worden nauwkeurig berekend uit de meterstanden, met afname
 en teruglevering apart. **Importeer** je oude historie uit de HomeWizard-app
 (CSV); er wordt nooit iets overschreven of geschat.
+**Vergelijk** je lopende contractperiode per maand met dezelfde dagen in
+eerdere jaren: verbruik en kosten.
 
 ### 💶 Kosten, voorschot en "wat als"
 Contracten met begin- en einddatum, tariefwijzigingen, stroom en gas bij
@@ -122,7 +124,8 @@ week **mailen** via je eigen mailserver.
 ### Verbruik en Kosten
 
 Eén tabblad voor energie, water en verwarming: kies het apparaat, de periode
-(vandaag tot en met *alles*, of precies je contractperiode) en de weergave.
+(vandaag tot en met *alles*, of precies je contractperiode, of *Vergelijk*
+met eerdere jaren) en de weergave.
 
 <p align="center">
   <img src="docs/img/verbruik.png" alt="Stroom- en gasverbruik per maand over een jaar, met afname boven en teruglevering onder de nullijn" width="900">

@@ -19,6 +19,7 @@ import (
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
 	"github.com/bytebanger-nl/homeenergywatch/internal/backup"
+	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/control"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/forecast"
@@ -54,7 +55,9 @@ type Server struct {
 	Control *control.Service
 	ctlOnce sync.Once
 	// Ista serves heating data from mijn.ista.nl (optional).
-	Ista      *ista.Service
+	Ista *ista.Service
+	// Compare sets the running period next to earlier years (optional).
+	Compare   *compare.Service
 	Prices    *prices.Service // optional, electricity
 	GasPrices *prices.Service // optional
 	Contracts *costs.Contracts
@@ -133,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/history/rate", s.rateHistory)
 	mux.HandleFunc("GET /api/history/energy", s.energyHistory)
 	mux.HandleFunc("GET /api/history/grid", s.gridHistory)
+	mux.HandleFunc("GET /api/history/compare", s.compareYears)
 	mux.HandleFunc("POST /api/import", s.importCSV)
 	mux.HandleFunc("GET /api/prices", s.priceRange)
 	mux.HandleFunc("POST /api/prices/fetch", s.fetchPrices)

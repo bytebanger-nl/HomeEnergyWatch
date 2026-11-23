@@ -4,13 +4,17 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/gateway"
+	"github.com/bytebanger-nl/homeenergywatch/internal/history"
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
 	"github.com/bytebanger-nl/homeenergywatch/internal/ista"
 	"github.com/bytebanger-nl/homeenergywatch/internal/report"
@@ -110,12 +114,18 @@ func runReport(args []string) error {
 func newReportBuilder(st *store.Store, loc *time.Location, ver string, devices func() []report.Device) *report.Builder {
 	contracts := &costs.Contracts{Store: st}
 	waterContracts := &costs.Contracts{Store: st, Table: store.WaterContracts}
+	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc}
+	waterCalc := &costs.Calculator{Store: st, Contracts: waterContracts, Loc: loc}
+	istaSvc := &ista.Service{Store: st, Loc: loc} // reads the stored ista data, never syncs
+	// a recorder only for its queries: it records nothing here
+	rec := history.NewRecorder(st, slog.New(slog.NewTextHandler(io.Discard, nil)), history.Config{Location: loc})
 	return &report.Builder{
 		Store:      st,
-		Costs:      &costs.Calculator{Store: st, Contracts: contracts, Loc: loc},
-		WaterCosts: &costs.Calculator{Store: st, Contracts: waterContracts, Loc: loc},
+		Costs:      calc,
+		WaterCosts: waterCalc,
 		Scenarios:  &costs.Scenarios{Store: st},
-		Ista:       &ista.Service{Store: st, Loc: loc}, // reads the stored ista data, never syncs
+		Ista:       istaSvc,
+		Compare:    &compare.Service{Recorder: rec, Energy: calc, Water: waterCalc, Ista: istaSvc, Loc: loc},
 		Devices:    devices, Loc: loc, Version: ver,
 	}
 }

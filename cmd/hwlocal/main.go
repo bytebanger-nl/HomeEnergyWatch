@@ -23,6 +23,7 @@ import (
 	_ "time/tzdata" // time zone data for Windows and minimal containers
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
+	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/control"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/discovery"
@@ -603,11 +604,14 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 
 	// PDF reports, and the scheduled ones mailed through the user's SMTP
 	// server
+	// the comparison with earlier years: Vergelijk in the app and the report
+	comparer := &compare.Service{Recorder: rec, Energy: calc, Water: waterCalc, Ista: istaSvc, Loc: loc}
+
 	reports := &report.Scheduler{
 		Store: st, Sender: &mail.Sender{}, Log: log, Notices: notices,
 		Builder: &report.Builder{
 			Store: st, Costs: calc, WaterCosts: waterCalc, Scenarios: &costs.Scenarios{Store: st}, Ista: istaSvc,
-			Loc: loc, Version: version, Devices: reportDevices(mgr),
+			Compare: comparer, Loc: loc, Version: version, Devices: reportDevices(mgr),
 		},
 	}
 	go reports.Run(ctx)
@@ -639,6 +643,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		Manager: mgr, Recorder: rec, Hub: hub, Plugins: plugins, Control: ctl, Tiles: st, Outages: st, Notices: st, Log: log, Web: web.Files(),
 		Auth:           login,
 		Ista:           istaSvc,
+		Compare:        comparer,
 		AllowPublic:    cfg.allowPublic,
 		AllowTailscale: cfg.allowTailscale,
 		AllowedHosts:   allowedHosts(cfg),
