@@ -1052,9 +1052,11 @@ de app zijn het altijd eens.
 | Verwarming | ista, opgebouwd als stroom en water: verbruik per dag of maand, het gebouwgemiddelde, kosten per dag of maand en hun opbouw (eenheden × prijs per eenheid, vloeroppervlak × prijs per dm²), de prijzen per afrekenperiode en waar ze vandaan komen, en tot welke dag ista echt gemeten heeft; dagen die ista nog niet gemeten heeft tellen niet mee. Zonder het onderdeel *Per apparaat* staat hier ook het verbruik per kamer |
 | Vergelijking eerdere jaren | dezelfde vergelijking als *Vergelijk* in de app, tot het eind van het rapport (of tot vandaag): per maand de lopende contractperiode naast dezelfde dagen vorig jaar en het gemiddelde van de jaren daarvoor, met het verschil in procenten. Voor stroom en gas, water en verwarming (ista) het verbruik per reeks en de totale kosten |
 | Per apparaat | *Stroom*: verbruik, aandeel en kosten van de stopcontacten en kWh-meters, en wat niet apart gemeten is. *Verwarming (ista)*: per radiator de eenheden, het aandeel en de kosten (eenheden × prijs per eenheid); de vaste kosten (vloeroppervlak) horen bij de woning en staan apart, net zoals de vaste kosten van stroom en gas niet over de apparaten worden verdeeld |
+| Thuisbatterij | per batterij geladen en ontladen kWh (per dag of maand), het rendement, de laadtoestand (laagste, gemiddelde en hoogste, zolang de minuutdata bewaard is), en de *opbrengst*: elke ontladen kWh tegen de kWh-prijs van zijn kwartier min elke geladen kWh tegen die van zijn kwartier, met de gemiddelde prijs bij laden en bij ontladen. Die prijs is de prijs van stroom kopen (tarief of marktprijs met opslag, energiebelasting en btw, zoals de automatisering die gebruikt), zonder vaste kosten en saldering |
+| Klimaat | de apparaten van de plugins (airco, tado, radiatoren; niet de thuisbatterij): de uren dat ze aan stonden, de gemiddelde kamer- en buitentemperatuur, de gemiddelde ingestelde temperatuur terwijl ze aan stonden, en het verbruik en de kosten van de HomeWizard-meter die je eraan koppelde. De gegevens van de plugin worden bewaard als de minuutdata (`HWLOCAL_RETENTION_DAYS`); gaan ze niet tot het begin van de periode terug, dan zegt het rapport dat. Een meter die meer apparaten meet, telt voor allemaal samen |
 | Wat-als | de opgeslagen scenario's over dezelfde periode |
 | Netkwaliteit | de laagste en hoogste spanning per fase en de dips, pieken en stroomuitval die de meter telde |
-| Voorschot en prognose | als laatste: de stand van nu, elk in dezelfde vorm: betaald, kosten tot nu, verwachte kosten (met het variabele en het vaste deel), verwachte eindafrekening met bandbreedte en advies. Alleen van wat je verder kiest: stroom en gas bij *Stroom*, *Gas*, *Kosten*, *Samenvatting* of *Wat-als* (alleen *Gas*: alleen het gascontract, of het contract voor stroom en gas samen), water bij *Water*, verwarming (ista) bij *Verwarming*, stroom en verwarming bij *Per apparaat*. Kies je naast dit onderdeel niets dat daarover gaat (alleen *Netkwaliteit*, of niets), dan staat alles erin |
+| Voorschot en prognose | als laatste: de stand van nu, elk in dezelfde vorm: betaald, kosten tot nu, verwachte kosten (met het variabele en het vaste deel), verwachte eindafrekening met bandbreedte en advies. Alleen van wat je verder kiest: stroom en gas bij *Stroom*, *Gas*, *Kosten*, *Samenvatting* of *Wat-als* (alleen *Gas*: alleen het gascontract, of het contract voor stroom en gas samen), water bij *Water*, verwarming (ista) bij *Verwarming*, stroom en verwarming bij *Per apparaat*, stroom bij *Thuisbatterij* en *Klimaat*. Kies je naast dit onderdeel niets dat daarover gaat (alleen *Netkwaliteit*, of niets), dan staat alles erin |
 
 **Automatisch mailen**: een *maandrapport* gaat op de 2e van de maand om
 08:00 over de vorige maand, een *weekrapport* op maandag om 08:00 over de
@@ -1706,7 +1708,12 @@ sluit; hooguit vijf minuten per opdracht.
   telt alles via de proxy samen tot een ruimere grens (50 foute pogingen); de
   gateway weet niet dat de verbinding https is (het cookie krijgt dan geen
   `Secure`).
-- Rapporten: klimaatapparaten en de thuisbatterij staan er nog niet in. De PDF gebruikt het standaardlettertype van PDF (Helvetica):
+- Rapporten: de opbrengst van de thuisbatterij rekent elke kWh tegen de
+  prijs van stroom kopen, zonder saldering; met saldering (tot 2027) wordt
+  teruggeleverde stroom ook tegen de kWh-prijs verrekend, dus kan de
+  werkelijke opbrengst anders zijn. Van tuya-apparaten staat in *Klimaat*
+  alleen het verbruik van de gekoppelde meter (hun waarden hebben geen vaste
+  naam). De PDF gebruikt het standaardlettertype van PDF (Helvetica):
   tekens buiten West-Europees (Windows-1252), zoals emoji in een
   apparaatnaam, worden een vraagteken. Mail gaat alleen via een SMTP-server
   met gebruikersnaam en wachtwoord (geen inloggen via OAuth, dus geen

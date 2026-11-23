@@ -32,6 +32,8 @@ const (
 	SecHeating     = "heating"
 	SecCompare     = "compare"
 	SecDevices     = "devices"
+	SecBattery     = "battery"
+	SecClimate     = "climate"
 	SecScenarios   = "scenarios"
 	SecGrid        = "grid"
 	SecAdvance     = "advance"
@@ -54,6 +56,8 @@ var Sections = []SectionInfo{
 	{SecHeating, "Verwarming", "Verbruik en kosten volgens ista, opbouw en prijzen; gepland volgt dit apart als ista nog niet alles gemeten heeft"},
 	{SecCompare, "Vergelijking eerdere jaren", "Per maand de lopende contractperiode naast dezelfde dagen in eerdere jaren: verbruik en kosten"},
 	{SecDevices, "Per apparaat", "Verbruik en kosten van stopcontacten, kWh-meters en de radiatoren van ista"},
+	{SecBattery, "Thuisbatterij", "Geladen en ontladen, rendement, laadtoestand, en wat laden kostte tegenover wat ontladen opleverde"},
+	{SecClimate, "Klimaat", "Airco's, tado en radiatoren uit de plugins: uren aan, temperaturen en het stroomverbruik van de gekoppelde meter"},
 	{SecScenarios, "Wat-als", "Opgeslagen scenario's over dezelfde periode"},
 	{SecGrid, "Netkwaliteit", "Spanning per fase, dips, pieken en stroomuitval"},
 	{SecAdvance, "Voorschot en prognose", "Stand, prognose en advies (nu) van wat je verder kiest: stroom, gas, water, verwarming; anders alles"},
@@ -135,6 +139,8 @@ type Report struct {
 	Heating     *Heating
 	Comparison  *Comparison
 	Devices     *Devices
+	Battery     *Battery
+	Climate     *Climate
 	Scenarios   *Scenarios
 	Grid        *Grid
 	Advance     *Advance
@@ -452,6 +458,10 @@ func (b *Builder) Build(ctx context.Context, req Request) (*Report, error) {
 			}
 		case SecDevices:
 			r.Devices, err = b.devices(ctx, r, energy, heat)
+		case SecBattery:
+			r.Battery, err = b.battery(ctx, r)
+		case SecClimate:
+			r.Climate, err = b.climate(ctx, r)
 		case SecAdvance:
 			r.Advance, err = b.advance(ctx, advanceParts(req.Sections), p1.ID, hasP1, wm.ID, hasWater)
 		case SecScenarios:
@@ -809,7 +819,7 @@ func advanceParts(sections []string) forecastParts {
 	var p forecastParts
 	for _, s := range sections {
 		switch s {
-		case SecElectricity:
+		case SecElectricity, SecBattery, SecClimate:
 			p.electricity = true
 		case SecGas:
 			p.gas = true

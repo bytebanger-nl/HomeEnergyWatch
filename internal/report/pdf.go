@@ -159,6 +159,8 @@ func (r *Report) PDF(w io.Writer) error {
 		{r.HeatingDeferred, d.heatingDeferred},
 		{r.Comparison != nil, d.compareSection},
 		{r.Devices != nil, d.devices},
+		{r.Battery != nil, d.battery},
+		{r.Climate != nil, d.climate},
 		{r.Scenarios != nil, d.scenarios},
 		{r.Grid != nil, d.grid},
 		{r.Advance != nil, d.advance},

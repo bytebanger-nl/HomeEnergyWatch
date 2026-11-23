@@ -673,7 +673,9 @@ met hun contract, stroom (met je dagprofiel, sluipverbruik en hoogste
 kwartieren), gas, kosten en hun opbouw (met variabele en vaste kosten
 apart), water en verwarming (ista), elk met kosten per dag en hun opbouw,
 de vergelijking met eerdere jaren per maand, verbruik en kosten per
-apparaat (ook per radiator van ista), je wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de
+apparaat (ook per radiator van ista), je thuisbatterij (geladen, ontladen,
+rendement en wat het verschuiven opleverde), je klimaatapparaten (uren aan,
+temperaturen en het verbruik van de gekoppelde meter), je wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de
 prognose. De prognose gaat over wat je verder kiest: kies je stroom en gas,
 dan zie je geen prognose van water; kies je alleen verwarming, dan alleen
 die van verwarming. Kies je niets anders dan de prognose, dan staat alles

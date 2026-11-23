@@ -114,7 +114,8 @@ en problemen, zoals een rapport dat niet gemaild kon worden.
 ### 📄 Rapporten
 Een PDF met grafieken over elke periode: verbruik, dagprofiel en
 sluipverbruik, kosten en hun opbouw, water en verwarming, per apparaat
-(ook per radiator), scenario's, netkwaliteit en voorschot. Download hem in de app of laat hem elke maand of
+(ook per radiator), thuisbatterij, airco en tado, scenario's, netkwaliteit
+en voorschot. Download hem in de app of laat hem elke maand of
 week **mailen** via je eigen mailserver.
 
 </td>
