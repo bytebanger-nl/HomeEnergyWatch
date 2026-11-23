@@ -194,12 +194,19 @@ onderbrekingen); pas na **Importeren** wordt er iets opgeslagen.
   Andersom vervangt een import een kwartier dat de gateway maar deels heeft
   gemeten (of waarin een teller terugliep): dat is een schatting, de export
   heeft de echte waarde. Het overzicht toont die als "vervangen".
-- **Niets geschat:** alleen twee standen precies 15 minuten na elkaar geven
-  een kwartier. Verbruik tijdens een onderbreking staat in het overzicht als
-  *niet toe te rekenen*.
+- **Gaten overbrugd:** twee standen precies 15 minuten na elkaar geven een
+  volledig kwartier. Ontbreken er standen ertussen (uitval van de meter, het
+  dubbele wintertijduur), dan ligt het verbruik in dat gat toch vast: het
+  verschil tussen de stand ervoor en erna. Dat wordt gelijk over de
+  kwartieren van het gat verdeeld, net als de gateway doet na een storing
+  (zie *Gaten in de metingen* onder [Kosten en contracten](#kosten-en-contracten)). Die kwartieren
+  tellen als *geschat*; het overzicht toont hoeveel bij *Onderbroken*. Alleen
+  een gat van meer dan 31 dagen of een teller die terugliep wordt niet
+  verdeeld; dat verbruik staat als *niet toe te rekenen*. Een export die je
+  eerder importeerde opnieuw importeren vult zo de gaten van toen aan.
 - **Wintertijd:** het dubbele uur (bijv. 25 oktober 02:00–02:45) wordt op
   volgorde opgelost: eerst zomertijd, dan wintertijd. Bevat een bestand dat uur
-  maar één keer (zoals de waterexport), dan ontstaat daar een gat.
+  maar één keer (zoals de waterexport), dan wordt dat gat overbrugd.
 - **Watermeter-uitval:** standen van precies 0 tussen echte standen zijn
   meetuitval, geen nieuwe meter; ze tellen als onderbreking.
 - Voor geïmporteerde dagen toont de vermogensgrafiek het gemiddelde per
@@ -316,6 +323,16 @@ dagen, maand), per maand (jaar, contractperiode) of per jaar (alles),
 berekend uit de kwartierhistorie, de
 opgeslagen marktprijzen en je contracten. Geïmporteerde historie telt
 gewoon mee.
+
+**Gaten in de metingen.** Stond de gateway uit of was een meter offline,
+dan ligt het verbruik in dat gat toch vast: het verschil tussen de
+meterstand ervoor en erna. Zodra er weer metingen zijn, verdeelt de gateway
+dat verschil gelijk over de kwartieren van het gat (tot 31 dagen; niet als
+de teller terugliep). Die kwartieren tellen als *geschat*: totalen en
+waterkosten kloppen, maar bij dynamische stroomprijzen is de verdeling over
+de uren een schatting. Een import van de HomeWizard-app doet hetzelfde met
+de gaten in een export. Vereist dat de minuutdata van vóór het gat er nog
+is (`HWLOCAL_RETENTION_DAYS`).
 
 **Contracten** voer je in met een begindatum (elke dag, bijvoorbeeld
 7 september) en optioneel een einddatum; zonder einddatum loopt een contract

@@ -54,7 +54,9 @@ func TestComputeQuartersComplete(t *testing.T) {
 
 func TestComputeQuartersGapIsPartial(t *testing.T) {
 	from := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
-	// no data between 10:12 and 10:24: the 10:15 boundary cannot be interpolated
+	// no data between 10:12 and 10:24: the 10:15 boundary is estimated
+	// across the gap, so both quarters are partial; the counter rises
+	// linearly, so the estimate is the real 0.25 kWh each
 	minutes := linearMinutes(from.Add(-5*time.Minute), 40, func(i int) bool { return i >= 17 && i < 29 })
 	qs := ComputeQuarters("d", minutes, from, from.Add(30*time.Minute), 5*time.Minute)
 	if len(qs) != 2 {
@@ -64,8 +66,52 @@ func TestComputeQuartersGapIsPartial(t *testing.T) {
 		if q.Quality != QualityPartial {
 			t.Errorf("%v: quality %s, want partial", q.Start, q.Quality)
 		}
-		if *q.ImportKWh >= 0.25 {
-			t.Errorf("%v: partial import %v should be below a full quarter", q.Start, *q.ImportKWh)
+		if !near(*q.ImportKWh, 0.25) {
+			t.Errorf("%v: import %v, want 0.25", q.Start, *q.ImportKWh)
+		}
+	}
+}
+
+// A longer gap (the gateway or the meter was offline) is bridged: what the
+// meter counted during it is spread evenly over its quarters, all partial,
+// and nothing is lost.
+func TestComputeQuartersBridgesLongGap(t *testing.T) {
+	from := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
+	before := store.Minute{DeviceID: "d", Minute: from.Add(-time.Minute), Last: from.Add(-time.Minute), Samples: 1, WaterM3: f(100)}
+	at := from.Add(5 * time.Hour)
+	after := store.Minute{DeviceID: "d", Minute: at, Last: at, Samples: 1, WaterM3: f(102)}
+	qs := ComputeQuarters("d", []store.Minute{before, after}, from, at, 5*time.Minute)
+	if len(qs) != 20 {
+		t.Fatalf("got %d quarters, want 20", len(qs))
+	}
+	sum := 0.0
+	for _, q := range qs {
+		if q.Quality != QualityPartial || q.WaterM3 == nil {
+			t.Fatalf("%v: quality %s water %v, want partial with a value", q.Start, q.Quality, q.WaterM3)
+		}
+		sum += *q.WaterM3
+	}
+	// [from, at) holds all but the minute before from of the 2 m³
+	if want := 2 * 300.0 / 301; !near(sum, want) {
+		t.Errorf("sum %v, want %v", sum, want)
+	}
+}
+
+func TestComputeQuartersNoBridge(t *testing.T) {
+	from := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		gap   time.Duration
+		after float64
+	}{
+		"too long":     {MaxBridge + time.Hour, 102},
+		"counter down": {5 * time.Hour, 1},
+	} {
+		before := store.Minute{DeviceID: "d", Minute: from, Last: from, Samples: 1, WaterM3: f(100)}
+		at := from.Add(c.gap)
+		after := store.Minute{DeviceID: "d", Minute: at, Last: at, Samples: 1, WaterM3: f(c.after)}
+		qs := ComputeQuarters("d", []store.Minute{before, after}, from.Add(time.Hour), from.Add(2*time.Hour), 5*time.Minute)
+		if len(qs) != 0 {
+			t.Errorf("%s: got %d quarters inside the gap, want none", name, len(qs))
 		}
 	}
 }
@@ -219,5 +265,54 @@ func TestRepairPartial(t *testing.T) {
 	}
 	if !changed.Equal(from) {
 		t.Errorf("OnQuarters got %v, want %v", changed, from)
+	}
+}
+
+// After an outage the recorder looks back to the last reading before it,
+// however long ago, and bridges the gap once readings resume.
+func TestRecorderBridgesOutage(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	rec := NewRecorder(st, slog.New(slog.NewTextHandler(io.Discard, nil)), Config{Location: time.UTC})
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Minute)
+	save := func(at time.Time, m3 float64) {
+		if err := st.SaveMinute(ctx, store.Minute{DeviceID: "w", Minute: at, Samples: 1, Last: at, WaterM3: f(m3)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gapStart, gapEnd := now.Add(-5*time.Hour), now.Add(-40*time.Minute)
+	for m := gapStart.Add(-30 * time.Minute); !m.After(gapStart); m = m.Add(time.Minute) {
+		save(m, 10)
+	}
+	for m := gapEnd; m.Before(now); m = m.Add(time.Minute) {
+		save(m, 12)
+	}
+	rec.aggregate(ctx, []string{"w"}, time.Hour)
+	qs, err := st.Quarters(ctx, "w", gapStart.Add(-time.Hour), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := 0.0
+	n := 0
+	for _, q := range qs {
+		if q.WaterM3 != nil {
+			sum += *q.WaterM3
+		}
+		if q.Start.After(gapStart) && q.Start.Add(QuarterDuration).Before(gapEnd) {
+			n++
+			if q.Quality != QualityPartial {
+				t.Errorf("%v: quality %s, want partial", q.Start, q.Quality)
+			}
+		}
+	}
+	if n < 15 {
+		t.Errorf("%d quarters inside the gap, want it bridged", n)
+	}
+	if !near(sum, 2) {
+		t.Errorf("sum %v m³, want the 2 m³ counted during the outage", sum)
 	}
 }

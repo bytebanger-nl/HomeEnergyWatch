@@ -410,6 +410,15 @@ function unattributedText(kind, u) {
   return parts.join(", ");
 }
 
+/** The "Onderbroken" cell: interruptions, empty readings and the quarters estimated across them. */
+function gapText(gaps, file) {
+  const parts = [];
+  if (gaps) parts.push(`${gaps}×`);
+  if (file.glitches) parts.push(`${file.glitches} lege standen`);
+  if (file.bridged) parts.push(`${file.bridged.toLocaleString("nl-NL")} kwartieren geschat`);
+  return parts.join(", ");
+}
+
 // Import of CSV exports from the HomeWizard Energy app: preview first, then import.
 // Socket and kWh-meter exports do not say which device they came from: the
 // gateway matches them on the meter reading, and with several candidates a
@@ -498,7 +507,7 @@ export function importCard() {
       const gaps = (file.gaps || 0) + (file.resets || 0);
       return [f.name, KIND_LABEL[file.kind] || file.kind, deviceCell(item, done), period,
         r.added.toLocaleString("nl-NL") + (r.replaced ? ` + ${r.replaced.toLocaleString("nl-NL")} vervangen` : ""), r.skipped.toLocaleString("nl-NL"),
-        gaps ? `${gaps}×${file.glitches ? ` (${file.glitches} lege standen)` : ""}` : "–",
+        gapText(gaps, file) || "–",
         unattributedText(file.kind, file.unattributed) || "–"];
     });
     preview.replaceChildren(h("table", { class: "data" },
@@ -509,5 +518,5 @@ export function importCard() {
   return h("section", { class: "card" },
     h("p", { class: "secondary" }, "Voeg je bestaande historie toe met de CSV-export uit de HomeWizard Energy-app (per kwartier): stroom en gas van de P1-meter, de watermeter en stroom van Energy Sockets en kWh-meters. Je kunt meerdere bestanden tegelijk kiezen; bij sockets en kWh-meters kiest de gateway het apparaat op de tellerstand."),
     h("div", { class: "row" }, input, go), status, preview,
-    h("p", { class: "muted" }, "Tijdens een onderbreking in het bestand is wel verbruik gemeten, maar niet wanneer precies; dat deel wordt niet over kwartieren verdeeld en staat hierboven als 'niet toe te rekenen'."));
+    h("p", { class: "muted" }, "Tijdens een onderbreking in het bestand is wel verbruik gemeten, maar niet wanneer precies: het verschil tussen de standen voor en na het gat wordt gelijk over de kwartieren ervan verdeeld (geschat). Alleen een gat van meer dan 31 dagen of een teller die terugliep wordt niet verdeeld; dat staat hierboven als 'niet toe te rekenen'."));
 }

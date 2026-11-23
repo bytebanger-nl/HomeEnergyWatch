@@ -76,6 +76,18 @@ func (s *Store) Minutes(ctx context.Context, deviceID string, from, to time.Time
 	return out, rows.Err()
 }
 
+// LastMinuteBefore returns the start of the last minute aggregate of a
+// device before t; ok is false when there is none.
+func (s *Store) LastMinuteBefore(ctx context.Context, deviceID string, t time.Time) (minute time.Time, ok bool, err error) {
+	var m sql.NullInt64
+	err = s.db.QueryRowContext(ctx, `SELECT max(minute) FROM minute_samples WHERE device_id = ? AND minute < ?`,
+		deviceID, t.Unix()).Scan(&m)
+	if err != nil || !m.Valid {
+		return time.Time{}, false, err
+	}
+	return time.Unix(m.Int64, 0).UTC(), true, nil
+}
+
 // Quarter is the energy of one device in one quarter hour.
 type Quarter struct {
 	DeviceID  string

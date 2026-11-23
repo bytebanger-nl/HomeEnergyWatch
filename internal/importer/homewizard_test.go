@@ -93,21 +93,33 @@ func TestGasAcrossDST(t *testing.T) {
 	}
 }
 
-func TestWaterDropoutsAreGaps(t *testing.T) {
+func TestWaterDropoutsAreBridged(t *testing.T) {
 	res := parse(t, "time,water usage dl\n"+
 		"2026-05-20 03:00,4142213\n"+
 		"2026-05-20 03:15,0\n"+
 		"2026-05-20 03:30,0\n"+
 		"2026-05-20 03:45,4142550\n"+
 		"2026-05-20 04:00,4142600\n")
-	if res.Kind != KindWater || res.Glitches != 2 || res.Resets != 0 {
+	if res.Kind != KindWater || res.Glitches != 2 || res.Resets != 0 || res.Bridged != 3 {
 		t.Fatalf("result = %+v", res)
 	}
-	if len(res.Quarters) != 1 || !near(*res.Quarters[0].WaterM3, 0.005) { // 50 dl
+	// the 337 dl of the dropout spread over its three quarters, estimated;
+	// the quarter after it measured
+	want := []struct {
+		quality string
+		m3      float64
+	}{{"partial", 0.0337 / 3}, {"partial", 0.0337 / 3}, {"partial", 0.0337 / 3}, {"complete", 0.005}}
+	if len(res.Quarters) != len(want) {
 		t.Fatalf("quarters = %+v", res.Quarters)
 	}
-	if !near(res.Unattributed["water_m3"], 0.0337) { // 337 dl during the dropout
-		t.Errorf("unattributed = %v", res.Unattributed)
+	for i, w := range want {
+		q := res.Quarters[i]
+		if q.Quality != w.quality || !near(*q.WaterM3, w.m3) || q.Source != store.SourceImport {
+			t.Errorf("quarter %d (%v): %s %v, want %s %v", i, q.Start, q.Quality, *q.WaterM3, w.quality, w.m3)
+		}
+	}
+	if len(res.Unattributed) != 0 {
+		t.Errorf("unattributed = %v, want nothing", res.Unattributed)
 	}
 }
 
@@ -115,11 +127,27 @@ func TestResetAndGap(t *testing.T) {
 	res := parse(t, "time,Total gas used\n"+
 		"2026-06-01 10:00,5.0\n"+
 		"2026-06-01 10:15,5.1\n"+
-		"2026-06-01 10:45,5.3\n"+ // 30 minutes: gap
+		"2026-06-01 10:45,5.3\n"+ // 30 minutes: gap, bridged
 		"2026-06-01 11:00,0.2\n"+ // new meter: reset
 		"2026-06-01 11:15,0.3\n")
-	if res.Gaps != 1 || res.Resets != 1 || len(res.Quarters) != 2 {
-		t.Fatalf("gaps %d resets %d quarters %d", res.Gaps, res.Resets, len(res.Quarters))
+	if res.Gaps != 1 || res.Resets != 1 || res.Bridged != 2 || len(res.Quarters) != 4 {
+		t.Fatalf("gaps %d resets %d bridged %d quarters %d", res.Gaps, res.Resets, res.Bridged, len(res.Quarters))
+	}
+	for _, q := range res.Quarters[1:3] {
+		if q.Quality != "partial" || !near(*q.GasM3, 0.1) {
+			t.Errorf("%v: %s %v, want partial 0.1", q.Start, q.Quality, *q.GasM3)
+		}
+	}
+}
+
+// A counter that went down across a gap (a new meter) is not bridged.
+func TestNoBridgeAcrossReset(t *testing.T) {
+	res := parse(t, "time,Total gas used\n"+
+		"2026-06-01 10:00,5.0\n"+
+		"2026-06-01 11:00,0.2\n"+
+		"2026-06-01 11:15,0.3\n")
+	if res.Bridged != 0 || len(res.Quarters) != 1 {
+		t.Fatalf("bridged %d quarters %+v", res.Bridged, res.Quarters)
 	}
 }
 

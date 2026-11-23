@@ -265,18 +265,41 @@ func (r *Recorder) aggregate(ctx context.Context, ids []string, lookback time.Du
 		return
 	}
 	for _, id := range ids {
-		minutes, err := r.store.Minutes(ctx, id, from.Add(-r.maxGap), to.Add(r.maxGap+time.Minute))
+		minutes, devFrom, err := r.windowMinutes(ctx, id, from, to)
 		if err != nil {
 			r.log.Error("read minutes", "device", id, "err", err)
 			continue
 		}
-		quarters := ComputeQuarters(id, minutes, from, to, r.maxGap)
+		quarters := ComputeQuarters(id, minutes, devFrom, to, r.maxGap)
 		if err := r.store.SaveQuarters(ctx, quarters); err != nil {
 			r.log.Error("save quarters", "device", id, "err", err)
 			continue
 		}
 		r.quartersChanged(quarters)
 	}
+}
+
+// windowMinutes returns the minutes to compute the quarters in [from, to)
+// from, and where to start. When the readings in the window come after a
+// gap that started before it (the gateway or the device was offline), the
+// window is widened back to the last reading before the gap, so the gap is
+// bridged (see MaxBridge) once readings resume, however long ago it began.
+func (r *Recorder) windowMinutes(ctx context.Context, id string, from, to time.Time) ([]store.Minute, time.Time, error) {
+	lo, hi := from.Add(-r.maxGap), to.Add(r.maxGap+time.Minute)
+	minutes, err := r.store.Minutes(ctx, id, lo, hi)
+	if err != nil || len(minutes) == 0 {
+		return minutes, from, err
+	}
+	prev, ok, err := r.store.LastMinuteBefore(ctx, id, lo)
+	if err != nil || !ok {
+		return minutes, from, err
+	}
+	if gap := minutes[0].Last.Sub(prev); gap <= r.maxGap || gap > MaxBridge {
+		return minutes, from, nil
+	}
+	devFrom := prev.Truncate(QuarterDuration)
+	minutes, err = r.store.Minutes(ctx, id, devFrom.Add(-r.maxGap), hi)
+	return minutes, devFrom, err
 }
 
 // repairPartial recomputes the stored partial quarters from their minutes and

@@ -177,7 +177,10 @@ Onder elke grafiek opent **Toon als tabel** de getallen. Beweeg over een
 grafiek (of tik erop) voor de waarden van dat moment.
 
 *Volledigheid* (of *Onvolledig* bij kosten) betekent dat niet elk kwartier
-compleet gemeten is, bijvoorbeeld omdat de gateway even uit stond.
+compleet gemeten is, bijvoorbeeld omdat de gateway even uit stond. Wat de
+meter in zo'n gat telde, gaat niet verloren: de app verdeelt het verschil
+tussen de meterstand voor en na het gat gelijk over die kwartieren. Het
+totaal klopt dan, alleen de verdeling binnen het gat is geschat.
 
 ### Vergelijken met eerdere jaren
 
@@ -617,7 +620,10 @@ maak je een eigen tegel voor het [dashboard](#eigen-tegels-klimaat-apparaten).
 **Historie importeren**: exporteer in de HomeWizard Energy-app je gegevens
 per 15 minuten (CSV) en kies hier de bestanden. Je ziet eerst een overzicht;
 pas na *Importeren* wordt er iets opgeslagen. Wat er al is, wordt nooit
-overschreven, dus hetzelfde bestand twee keer importeren kan geen kwaad. Bij
+overschreven, dus hetzelfde bestand twee keer importeren kan geen kwaad.
+Ontbreken er in het bestand stukken, dan verdeelt de app het verbruik van
+dat gat over de kwartieren ervan (geschat); een export die je al eerder
+importeerde, vult zo alsnog de gaten aan. Bij
 tussenstekkers en kWh-meters kiest de gateway zelf het apparaat aan de hand
 van de tellerstand, of vraagt hij het je.
 

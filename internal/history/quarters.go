@@ -10,6 +10,13 @@
 // the quarter (Coverage tells how many of its minutes had readings). It is
 // "partial" when a boundary had to be estimated, and "anomalous" when a
 // counter went backwards.
+//
+// A boundary inside a longer gap (the gateway or the meter was offline, or
+// an export misses rows) is interpolated linearly between the readings
+// around the gap, up to MaxBridge: what the meter counted during the gap is
+// then spread evenly over its quarters instead of being lost. Those quarters
+// are "partial" (estimated), but their sum is the meter's own difference.
+// The importer bridges gaps in an export through the same function.
 package history
 
 import (
@@ -27,6 +34,10 @@ const (
 	QualityPartial   = "partial"
 	QualityAnomalous = "anomalous"
 )
+
+// MaxBridge is the longest gap between two readings that is bridged by
+// spreading the counter difference evenly over it (see the package doc).
+const MaxBridge = 31 * 24 * time.Hour
 
 // point is a counter value at a moment.
 type point struct {
@@ -60,7 +71,9 @@ func points(minutes []store.Minute, sel func(m *store.Minute) *float64) []point 
 }
 
 // valueAt returns the counter value at t. exact reports whether it was
-// interpolated between readings at most maxGap apart (or read exactly at t).
+// interpolated between readings at most maxGap apart (or read exactly at t);
+// between readings further apart (at most MaxBridge, the counter not going
+// down) it is interpolated too, but not exact.
 func valueAt(pts []point, t time.Time, maxGap time.Duration) (value float64, at time.Time, exact, ok bool) {
 	var before, after *point
 	for i := range pts {
@@ -75,9 +88,12 @@ func valueAt(pts []point, t time.Time, maxGap time.Duration) (value float64, at 
 	if before != nil && before.at.Equal(t) {
 		return before.value, t, true, true
 	}
-	if before != nil && after != nil && after.at.Sub(before.at) <= maxGap {
-		frac := float64(t.Sub(before.at)) / float64(after.at.Sub(before.at))
-		return before.value + frac*(after.value-before.value), t, true, true
+	if before != nil && after != nil {
+		gap := after.at.Sub(before.at)
+		if gap <= maxGap || (gap <= MaxBridge && after.value >= before.value) {
+			frac := float64(t.Sub(before.at)) / float64(gap)
+			return before.value + frac*(after.value-before.value), t, gap <= maxGap, true
+		}
 	}
 	return 0, time.Time{}, false, false
 }

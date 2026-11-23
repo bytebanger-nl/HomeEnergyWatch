@@ -13,7 +13,11 @@
 //
 // Each row holds cumulative meter readings at that moment. Two adjacent rows
 // exactly 15 minutes apart give the energy of the quarter starting at the
-// first row. Nothing is interpolated across gaps. Rules follow the import
+// first row (quality complete). Across a gap (missing or empty rows) the
+// meter's difference is spread evenly over the quarters of the gap, like the
+// gateway does after an outage (history.ComputeQuarters, up to
+// history.MaxBridge): those quarters are partial (estimated), and nothing
+// the meter counted is lost. Rules follow the import
 // contract of Grip op Energie (HOMEWIZARD_P1_CSV_CONTRACT v1), extended with
 // gas and water.
 package importer
@@ -24,10 +28,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/history"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -63,6 +69,7 @@ type Result struct {
 	// Counts of quarters per outcome.
 	Valid     int  `json:"valid"`
 	Gaps      int  `json:"gaps"`       // intervals not exactly 15 minutes apart, or missing readings
+	Bridged   int  `json:"bridged"`    // quarters in gaps, estimated from the readings around them
 	Resets    int  `json:"resets"`     // counter went down
 	Glitches  int  `json:"glitches"`   // readings of 0 between real readings (treated as missing)
 	BadTimes  int  `json:"bad_times"`  // rows with a time that does not exist (spring DST)
@@ -406,7 +413,47 @@ func quarters(deviceID string, rs []reading, res *Result) []store.Quarter {
 			res.Gaps++
 		}
 	}
+	bridged := bridge(deviceID, rs)
+	res.Bridged = len(bridged)
+	out = append(out, bridged...)
+	slices.SortFunc(out, func(a, b store.Quarter) int { return a.Start.Compare(b.Start) })
 	return out
+}
+
+// bridge returns the quarters in the gaps between readings (more than a
+// quarter apart, both on a quarter boundary), with the counters' difference
+// spread over them by the same rule as the gateway's own quarters. A counter
+// that went down across a gap is not bridged.
+func bridge(deviceID string, rs []reading) []store.Quarter {
+	var out []store.Quarter
+	var prev *reading
+	for i := range rs {
+		cur := &rs[i]
+		if cur.at.IsZero() || !hasAny(*cur) {
+			continue
+		}
+		if prev != nil {
+			gap := cur.at.Sub(prev.at)
+			if gap > 15*time.Minute && gap <= history.MaxBridge && prev.at.Minute()%15 == 0 && cur.at.Minute()%15 == 0 {
+				mins := []store.Minute{prev.minute(deviceID), cur.minute(deviceID)}
+				for _, q := range history.ComputeQuarters(deviceID, mins, prev.at, cur.at, 15*time.Minute) {
+					if q.Quality != history.QualityPartial {
+						continue
+					}
+					q.Coverage, q.Source = 0, store.SourceImport
+					out = append(out, q)
+				}
+			}
+		}
+		prev = cur
+	}
+	return out
+}
+
+// minute is the reading as a minute aggregate, for history.ComputeQuarters.
+func (r reading) minute(deviceID string) store.Minute {
+	return store.Minute{DeviceID: deviceID, Minute: r.at, Last: r.at, ImportKWh: r.imp, ExportKWh: r.exp,
+		GasM3: r.gas, WaterM3: r.water, ImportLowKWh: r.impLow, ExportLowKWh: r.expLow}
 }
 
 // lowDelta returns the low-tariff part of a quarter's total from the T1
