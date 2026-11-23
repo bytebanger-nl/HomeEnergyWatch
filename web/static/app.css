@@ -537,7 +537,9 @@ table.data th { color: var(--text-2); font-weight: 600; }
 .plugin-tile-body { display: flex; flex-direction: column; gap: 4px; }
 .plugin-tile-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 26px; }
 .plugin-usage { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-.plugin-tile-actions { display: flex; gap: 16px; margin-top: 8px; }
+/* the links wrap onto a next line instead of running out of the tile */
+.plugin-tile-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+.plugin-tile-actions .btn-link { white-space: nowrap; text-align: left; }
 .plugin-meter-editor, .plugin-history { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .checkbox-row { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .rule-window { gap: 6px; }
