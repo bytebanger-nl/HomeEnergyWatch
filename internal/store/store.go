@@ -470,6 +470,13 @@ var migrations = []string{
 		temp_c  REAL NOT NULL,
 		PRIMARY KEY (station, day)
 	) WITHOUT ROWID;`,
+
+	// 29: the external room temperature sensor of a plugin device (an air
+	// conditioner's tado room), used before the device's own sensor
+	`CREATE TABLE plugin_device_sensors (
+		plugin_device_id TEXT PRIMARY KEY REFERENCES plugin_devices(id) ON DELETE CASCADE,
+		sensor_id        TEXT NOT NULL REFERENCES plugin_devices(id) ON DELETE CASCADE
+	);`,
 }
 
 // migrate brings the schema up to date. Before changing an existing

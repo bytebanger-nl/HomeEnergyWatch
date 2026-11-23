@@ -65,6 +65,13 @@ type ProviderInfo struct {
 	// target (rules.ActionRegulate). Not for thermostats such as tado,
 	// which regulate the central heating themselves.
 	CanRegulate bool `json:"can_regulate,omitempty"`
+	// CanLinkSensor: a device of this type may get an external room
+	// temperature sensor (another plugin's device with IsRoomSensor), which
+	// goes before its own sensor (an air conditioner measures its own air).
+	// IsRoomSensor: devices of this type measure a room themselves (tado)
+	// and may be linked as that sensor.
+	CanLinkSensor bool `json:"can_link_sensor,omitempty"`
+	IsRoomSensor  bool `json:"is_room_sensor,omitempty"`
 	// IntervalSeconds is the suggested poll cadence for this provider. The
 	// manager clamps it to a sane range. Cloud providers (rate limits) use a
 	// large value; local ones a small one.
@@ -119,6 +126,9 @@ type Metric struct {
 	Kind  MetricKind `json:"kind"`
 	Value any        `json:"value"`
 	Unit  string     `json:"unit,omitempty"`
+	// Room marks the device's own room temperature (°C), which RoomMetric
+	// falls back on; never set on an outdoor temperature.
+	Room bool `json:"-"`
 }
 
 // Reading is the generic state of one device at a moment in time.

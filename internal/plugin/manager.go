@@ -56,6 +56,11 @@ type DeviceView struct {
 	// may measure several devices. CanLinkMeter: the type allows one.
 	Meter        string `json:"meter,omitempty"`
 	CanLinkMeter bool   `json:"can_link_meter,omitempty"`
+	// Sensor is the plugin device (tado) whose room temperature this
+	// device uses (RoomMetric). CanLinkSensor and IsRoomSensor: ProviderInfo.
+	Sensor        string `json:"sensor,omitempty"`
+	CanLinkSensor bool   `json:"can_link_sensor,omitempty"`
+	IsRoomSensor  bool   `json:"is_room_sensor,omitempty"`
 	// CanRegulate: the type allows a regulate action (ProviderInfo).
 	CanRegulate bool `json:"can_regulate,omitempty"`
 	// Controls are what can be set on this device; only present when the
@@ -106,13 +111,14 @@ type Manager struct {
 	log     *slog.Logger
 	dataDir string // per-instance tokens etc. live here
 
-	mu     sync.Mutex
-	live   map[string]*liveInstance // by plugin id
-	latest map[string]DeviceView    // by device id
-	gen    uint64                   // last generation handed out by Load
-	meters map[string]string        // plugin device id -> linked HomeWizard meter
-	fails  map[string]int           // device id -> consecutive failed polls (settle)
-	online map[string]bool          // device id -> last logged online state (settle)
+	mu      sync.Mutex
+	live    map[string]*liveInstance // by plugin id
+	latest  map[string]DeviceView    // by device id
+	gen     uint64                   // last generation handed out by Load
+	meters  map[string]string        // plugin device id -> linked HomeWizard meter
+	sensors map[string]string        // plugin device id -> linked room sensor (plugin device)
+	fails   map[string]int           // device id -> consecutive failed polls (settle)
+	online  map[string]bool          // device id -> last logged online state (settle)
 	// failedAt: device id -> first failed poll of the current run (settle)
 	failedAt map[string]time.Time
 
@@ -167,6 +173,10 @@ func (m *Manager) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	sensors, err := m.store.PluginSensors(ctx)
+	if err != nil {
+		return err
+	}
 	byPlugin := map[string][]store.PluginDevice{}
 	for _, d := range devices {
 		byPlugin[d.PluginID] = append(byPlugin[d.PluginID], d)
@@ -175,6 +185,7 @@ func (m *Manager) Load(ctx context.Context) error {
 	m.mu.Lock()
 	old := m.live
 	m.meters = meters
+	m.sensors = sensors
 	m.live = map[string]*liveInstance{}
 	m.gen++
 	for _, rec := range instances {
@@ -297,6 +308,14 @@ func (m *Manager) record(ctx context.Context, deviceID string, t time.Time, r Re
 	for _, mt := range r.Metrics {
 		if v, ok := Number(mt.Value); ok {
 			samples = append(samples, store.PluginSample{Metric: mt.Key, Value: v})
+		}
+		if mt.Key == RoomMetric {
+			// which sensor the room temperature came from, for reports
+			own := 0.0
+			if mt.Label == roomOwnLabel {
+				own = 1
+			}
+			samples = append(samples, store.PluginSample{Metric: RoomOwnMetric, Value: own})
 		}
 	}
 	if err := m.store.AddPluginSamples(ctx, deviceID, t, samples); err != nil && ctx.Err() == nil {
@@ -462,6 +481,7 @@ func (m *Manager) pollBatch(ctx context.Context, b batchTarget) {
 			continue
 		}
 		m.decorate(li, &view, d)
+		r = m.withRoom(view, r, seen)
 		prev, hadPrev := m.latest[d.ID]
 		fresh := m.settle(&view, r, seen, prev, hadPrev)
 		m.latest[d.ID] = view
@@ -472,6 +492,18 @@ func (m *Manager) pollBatch(ctx context.Context, b batchTarget) {
 		}
 		m.hub.Publish(gateway.Event{Type: "plugin", Data: view})
 	}
+}
+
+// canLinkSensor reports whether devices of a plugin type can have an
+// external room sensor; isRoomSensor whether they can be one.
+func canLinkSensor(typ string) bool {
+	p, ok := provider(typ)
+	return ok && p.Info().CanLinkSensor
+}
+
+func isRoomSensor(typ string) bool {
+	p, ok := provider(typ)
+	return ok && p.Info().IsRoomSensor
 }
 
 // canLinkMeter reports whether devices of a plugin type can have a meter.
@@ -510,6 +542,7 @@ func (m *Manager) pollOne(ctx context.Context, t pollTarget) {
 		return
 	}
 	m.decorate(li, &view, t.dev)
+	r = m.withRoom(view, r, seen)
 	prev, hadPrev := m.latest[t.dev.ID]
 	fresh := m.settle(&view, r, seen, prev, hadPrev)
 	m.latest[t.dev.ID] = view

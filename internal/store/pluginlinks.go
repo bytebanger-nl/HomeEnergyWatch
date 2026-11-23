@@ -155,3 +155,34 @@ func (s *Store) ClimateMeters(ctx context.Context, excludeTypes ...string) ([]st
 	}
 	return out, rows.Err()
 }
+
+// PluginSensors returns, per plugin device id, the plugin device linked to
+// it as its external room temperature sensor.
+func (s *Store) PluginSensors(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT plugin_device_id, sensor_id FROM plugin_device_sensors`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var pd, sensor string
+		if err := rows.Scan(&pd, &sensor); err != nil {
+			return nil, err
+		}
+		out[pd] = sensor
+	}
+	return out, rows.Err()
+}
+
+// SetPluginSensor links a room sensor to a plugin device, replacing any
+// other; an empty sensorID removes the link.
+func (s *Store) SetPluginSensor(ctx context.Context, pluginDeviceID, sensorID string) error {
+	if sensorID == "" {
+		_, err := s.db.ExecContext(ctx, "DELETE FROM plugin_device_sensors WHERE plugin_device_id = ?", pluginDeviceID)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO plugin_device_sensors (plugin_device_id, sensor_id) VALUES (?, ?)
+		ON CONFLICT(plugin_device_id) DO UPDATE SET sensor_id = excluded.sensor_id`, pluginDeviceID, sensorID)
+	return err
+}

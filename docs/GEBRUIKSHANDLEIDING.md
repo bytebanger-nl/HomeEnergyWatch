@@ -559,6 +559,11 @@ Tuya-apparaat, ista-radiator of thuisbatterij.
   hem dan. De tegel toont dan het vermogen, het verbruik en de kosten van
   vandaag. Zitten meerdere apparaten op één groep, kies dan bij elk dezelfde
   meter.
+- **Temperatuursensor koppelen** (airco en radiator): kies de kamer van tado
+  die deze ruimte meet. De tegel toont dan *Kamer · Woonkamer*, en rapporten,
+  automatiseringen en het dashboard gebruiken die temperatuur. Zonder sensor
+  is het *Kamer · eigen sensor*: de airco of radiator meet dan zelf, vlak bij
+  het apparaat en dus minder betrouwbaar.
 - **Historie**: een meetwaarde van de afgelopen 24 uur, naast het vermogen van
   de gekoppelde meter.
 
@@ -676,7 +681,7 @@ apart), water en verwarming (ista), elk met kosten per dag en hun opbouw,
 de vergelijking met eerdere jaren per maand, verbruik en kosten per
 apparaat (ook per radiator van ista), je thuisbatterij (geladen, ontladen,
 rendement en wat het verschuiven opleverde), je klimaatapparaten (uren aan,
-de kamertemperatuur (van tado, of anders van de airco zelf), de
+de kamertemperatuur (van de gekoppelde sensor, of anders van het apparaat zelf), de
 buitentemperatuur van het KNMI en het
 verbruik van de gekoppelde meter), je wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de
 prognose. De prognose gaat over wat je verder kiest: kies je stroom en gas,

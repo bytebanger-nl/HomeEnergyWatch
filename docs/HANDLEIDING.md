@@ -574,6 +574,17 @@ Beheer ze onder **Instellingen → Plugins**:
    gekoppelde meter. Gas per kamer of radiator kan niet: de P1-meter meet
    alleen het hele huis.
 
+   **Temperatuursensor koppelen** (airco en Tuya-radiator): kies op de tegel
+   de kamer van tado die de temperatuur van die ruimte meet. Een airco meet
+   zijn eigen lucht en is daardoor niet betrouwbaar. Het apparaat krijgt dan
+   de waarde **Kamer · Woonkamer** van die sensor; zonder sensor, of als die
+   een half uur niets meldt, is het **Kamer · eigen sensor**: de binnensensor
+   van de airco of de temperatuur van de radiator. Rapporten, nieuwe
+   automatiseringen, het dashboard en de bediening gebruiken die ene waarde
+   *Kamer*. De eigen meetwaarden heten bij de airco *Binnen (airco)* en
+   *Buiten (airco)*; de buitensensor van de airco meet zijn eigen
+   uitgeblazen lucht en komt nooit in een berekening.
+
 5. **Bedienen** (airco, tado en Tuya): zet onder Instellingen → Plugins bij
    de plugin **Bediening toestaan** aan. De tegel krijgt dan knoppen: aan/uit,
    modus, temperatuur, ventilator, de flap boven/onder en links/rechts en
@@ -969,7 +980,7 @@ airco aan en regelen tot de kamer 19 °C is, bij uitzetten airco uit.
 
 Voorbeelden staan klaar. Bij Meldingen: *Droger of wasmachine klaar*, *Veel
 stroom vandaag*, *Veel gas vandaag*, *Water loopt lang*, *Binnen te koud*,
-*Vorst buiten*, *Negatieve stroomprijs*, *Apparaat offline* en (met tado en
+*Negatieve stroomprijs*, *Apparaat offline* en (met tado en
 airco of een Tuya-radiator) *CV en airco tegelijk*. Bij Automatisering:
 *Verwarmen: eerst CV, dan airco*, *Airco: snel opwarmen, dan op
 temperatuur houden*, *Goedkoopst verwarmen: airco of CV*,
@@ -1068,7 +1079,7 @@ de app zijn het altijd eens.
 | Vergelijking eerdere jaren | dezelfde vergelijking als *Vergelijk* in de app, tot het eind van het rapport (of tot vandaag): per maand de lopende contractperiode naast dezelfde dagen vorig jaar en het gemiddelde van de jaren daarvoor, met het verschil in procenten. Voor stroom en gas, water en verwarming (ista) het verbruik per reeks en de totale kosten |
 | Per apparaat | *Stroom*: verbruik, aandeel en kosten van de stopcontacten en kWh-meters, en wat niet apart gemeten is. *Verwarming (ista)*: per radiator de eenheden, het aandeel en de kosten (eenheden × prijs per eenheid); de vaste kosten (vloeroppervlak) horen bij de woning en staan apart, net zoals de vaste kosten van stroom en gas niet over de apparaten worden verdeeld |
 | Thuisbatterij | per batterij geladen en ontladen kWh (per dag of maand), het rendement, de laadtoestand (laagste, gemiddelde en hoogste, zolang de minuutdata bewaard is), en de *opbrengst*: elke ontladen kWh tegen de kWh-prijs van zijn kwartier min elke geladen kWh tegen die van zijn kwartier, met de gemiddelde prijs bij laden en bij ontladen. Die prijs is de prijs van stroom kopen (tarief of marktprijs met opslag, energiebelasting en btw, zoals de automatisering die gebruikt), zonder vaste kosten en saldering |
-| Klimaat | de apparaten van de plugins (airco, tado, radiatoren; niet de thuisbatterij): de uren dat ze aan stonden, de gemiddelde kamertemperatuur (van tado; bij een airco van zijn eigen binnensensor, met een voetnoot, want die meet vlak bij het apparaat), de gemiddelde ingestelde temperatuur terwijl ze aan stonden, de gemiddelde buitentemperatuur van het KNMI, en het verbruik en de kosten van de HomeWizard-meter die je eraan koppelde. De gegevens van de plugin worden bewaard als de minuutdata (`HWLOCAL_RETENTION_DAYS`); gaan ze niet tot het begin van de periode terug, dan zegt het rapport dat. Een meter die meer apparaten meet, telt voor allemaal samen |
+| Klimaat | de apparaten van de plugins (airco, tado, radiatoren; niet de thuisbatterij): de uren dat ze aan stonden, de gemiddelde kamertemperatuur (de waarde *Kamer*: de gekoppelde temperatuursensor, anders de eigen sensor, dan met een voetnoot; bij tado zijn eigen meting), de gemiddelde ingestelde temperatuur terwijl ze aan stonden, de gemiddelde buitentemperatuur van het KNMI, en het verbruik en de kosten van de HomeWizard-meter die je eraan koppelde. De gegevens van de plugin worden bewaard als de minuutdata (`HWLOCAL_RETENTION_DAYS`); gaan ze niet tot het begin van de periode terug, dan zegt het rapport dat. Een meter die meer apparaten meet, telt voor allemaal samen |
 | Wat-als | de opgeslagen scenario's over dezelfde periode |
 | Netkwaliteit | de laagste en hoogste spanning per fase en de dips, pieken en stroomuitval die de meter telde |
 | Voorschot en prognose | als laatste: de stand van nu, elk in dezelfde vorm: betaald, kosten tot nu, verwachte kosten (met het variabele en het vaste deel), verwachte eindafrekening met bandbreedte en advies. Alleen van wat je verder kiest: stroom en gas bij *Stroom*, *Gas*, *Kosten*, *Samenvatting* of *Wat-als* (alleen *Gas*: alleen het gascontract, of het contract voor stroom en gas samen), water bij *Water*, verwarming (ista) bij *Verwarming*, stroom en verwarming bij *Per apparaat*, stroom bij *Thuisbatterij* en *Klimaat*. Kies je naast dit onderdeel niets dat daarover gaat (alleen *Netkwaliteit*, of niets), dan staat alles erin |

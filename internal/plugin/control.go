@@ -71,6 +71,10 @@ func (m *Manager) decorate(li *liveInstance, v *DeviceView, d store.PluginDevice
 	if v.CanLinkMeter {
 		v.Meter = m.meters[d.ID]
 	}
+	v.CanLinkSensor, v.IsRoomSensor = canLinkSensor(li.rec.Type), isRoomSensor(li.rec.Type)
+	if v.CanLinkSensor {
+		v.Sensor = m.sensors[d.ID]
+	}
 	v.TabID = d.TabID
 	v.Controls = nil
 	v.CanControl, v.Control = false, false

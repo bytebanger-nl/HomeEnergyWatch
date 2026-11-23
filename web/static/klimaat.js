@@ -100,6 +100,11 @@ function dashboardPreset(d) {
   return [{ type: "value", device: d.id, metric: "" }];
 }
 
+/** Plugin devices that measure a room themselves (tado): the external sensors an air conditioner or radiator can use. */
+function sensorCandidates(self) {
+  return [...state.plugins.values()].filter((p) => p.is_room_sensor && p.id !== self);
+}
+
 /** Sockets and kWh meters: the HomeWizard devices that can measure a plugin device. */
 function meterCandidates() {
   return [...state.devices.values()].filter((d) => d.kind === "socket" || d.kind === "kwh");
@@ -114,11 +119,12 @@ function pluginTile(initial) {
   const editor = h("div", { class: "plugin-meter-editor", hidden: true });
   const historyBox = h("div", { class: "plugin-history", hidden: true });
   const meterBtn = h("button", { class: "btn-link", type: "button", onclick: () => toggleEditor() }, "Meter koppelen");
+  const sensorBtn = h("button", { class: "btn-link", type: "button", onclick: () => toggleSensorEditor() }, "Temperatuursensor koppelen");
   const historyBtn = h("button", { class: "btn-link", type: "button", onclick: () => toggleHistory() }, "Historie");
   const dashBox = h("div", { class: "dash-editor plugin-dash", hidden: true });
   const dashBtn = h("button", { class: "btn-link", type: "button",
     onclick: () => { if (dashBox.hidden) openDashboardEditor(dashBox, dashboardPreset(d)); else { dashBox.hidden = true; dashBox.replaceChildren(); } } }, "Op dashboard");
-  const actions = h("div", { class: "plugin-tile-actions" }, meterBtn, historyBtn, dashBtn);
+  const actions = h("div", { class: "plugin-tile-actions" }, meterBtn, sensorBtn, historyBtn, dashBtn);
   const controls = controlPanel();
   // how often it did not respond (shared with Apparaten); loaded again when it goes offline or comes back
   const outages = outageLine(initial.id);
@@ -144,6 +150,8 @@ function pluginTile(initial) {
       statusPill(online ? "online" : "offline"));
     body.replaceChildren(...metricRows(d.reading));
     controls.draw(d);
+    sensorBtn.textContent = d.sensor ? "Temperatuursensor wijzigen" : "Temperatuursensor koppelen";
+    sensorBtn.hidden = !d.can_link_sensor || (sensorCandidates(d.id).length === 0 && !d.sensor);
     seen.textContent = d.last_seen ? "bijgewerkt " + ago(d.last_seen) : "";
     const key = d.meter || "";
     if (key !== meterKey) {
@@ -209,6 +217,35 @@ function pluginTile(initial) {
     } finally {
       if (n === costSeq) costTimer = setTimeout(loadCosts, COST_REFRESH_MS);
     }
+  }
+
+  // choose the external room sensor (a tado room); without one the device's own sensor counts
+  function toggleSensorEditor() {
+    if (!editor.hidden) { editor.hidden = true; return; }
+    const candidates = sensorCandidates(d.id);
+    const sel = h("select", { class: "select", "aria-label": "Temperatuursensor" },
+      h("option", { value: "" }, "Geen (eigen sensor van het apparaat)"),
+      ...candidates.map((p) => h("option", { value: p.id }, `${p.name || p.address} (${p.plugin_name})`)));
+    sel.value = d.sensor && candidates.some((p) => p.id === d.sensor) ? d.sensor : "";
+    const msg = h("div", { class: "muted small" });
+    const save = h("button", { class: "btn", type: "button" }, "Opslaan");
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        await api("PUT", `/api/plugins/devices/${encodeURIComponent(d.id)}/sensor`, { sensor: sel.value });
+        editor.hidden = true; // the "plugins" event brings the new link
+      } catch (e) {
+        msg.textContent = e.message;
+      } finally {
+        save.disabled = false;
+      }
+    });
+    editor.replaceChildren(
+      h("div", { class: "muted small" }, "Welke sensor meet de kamer van dit apparaat? Een airco meet zijn eigen lucht en is daardoor niet betrouwbaar. De gekoppelde sensor geeft de waarde Kamer, die rapporten, automatiseringen en het dashboard gebruiken; zonder sensor (of als hij een half uur niets meldt) is dat de eigen sensor van het apparaat."),
+      sel,
+      h("div", { class: "row" }, save, h("button", { class: "btn-ghost", type: "button", onclick: () => { editor.hidden = true; } }, "Annuleren")),
+      msg);
+    editor.hidden = false;
   }
 
   // choose the meter (one per device; one meter may measure several devices)

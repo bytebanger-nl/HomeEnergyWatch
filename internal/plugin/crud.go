@@ -258,6 +258,42 @@ func (m *Manager) SetMeter(ctx context.Context, id, meter string) error {
 	return nil
 }
 
+// ErrNoSensor: the device's type cannot have a room sensor, or the chosen
+// device cannot be one.
+var ErrNoSensor = errors.New("plugin: no room sensor for this device")
+
+// SetSensor links a room sensor (a plugin device with IsRoomSensor, e.g. a
+// tado room) to a plugin device whose type allows one; "" removes it.
+func (m *Manager) SetSensor(ctx context.Context, id, sensor string) error {
+	m.mu.Lock()
+	typ, sensorTyp := "", ""
+	for _, li := range m.live {
+		for _, d := range li.devices {
+			if d.ID == id {
+				typ = li.rec.Type
+			}
+			if d.ID == sensor {
+				sensorTyp = li.rec.Type
+			}
+		}
+	}
+	m.mu.Unlock()
+	if typ == "" {
+		return store.ErrNotFound
+	}
+	if !canLinkSensor(typ) || sensor == id || (sensor != "" && !isRoomSensor(sensorTyp)) {
+		return ErrNoSensor
+	}
+	if err := m.store.SetPluginSensor(ctx, id, sensor); err != nil {
+		return err
+	}
+	if err := m.Load(ctx); err != nil {
+		return err
+	}
+	m.broadcast()
+	return nil
+}
+
 // DeleteDevice removes one device.
 func (m *Manager) DeleteDevice(ctx context.Context, id string) error {
 	if err := m.store.DeletePluginDevice(ctx, id); err != nil {

@@ -93,9 +93,10 @@ de kamer daarom eerst op tot 18 °C, ook als er nog geen automatisering is.
    (sim)*) en het IP-adres `127.0.0.1:18551`, en klik *Toevoegen*.
 3. Vink **Bediening toestaan** aan en bevestig.
 
-Controleer op het tabblad **Klimaat Plugins** of beide apparaten *Online*
-zijn, en of de *Kamer* van de airco gelijk is aan de *Temperatuur* van
-tado.
+Koppel op de tegel van de airco met **Temperatuursensor koppelen** de kamer
+van tado. Controleer op het tabblad **Klimaat Plugins** of beide apparaten
+*Online* zijn, en of de *Kamer* van de airco gelijk is aan de *Temperatuur*
+van tado. In de simulatie meet de airco dezelfde kamer als *Binnen (airco)*.
 
 ## 4. De automatisering maken
 

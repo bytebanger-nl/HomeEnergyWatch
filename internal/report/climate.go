@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
+	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 	"github.com/bytebanger-nl/homeenergywatch/internal/plugin/hwbattery"
 )
 
@@ -50,10 +51,11 @@ type ClimateUsage struct {
 }
 
 // metrics of the climate plugins, in order of preference: the room
-// temperature of tado (an external sensor), else an air conditioner's own
-// indoor sensor (ownRoomMetric)
+// temperature an air conditioner or radiator uses (plugin.RoomMetric: its
+// linked sensor, else its own), tado's own, or for history from before
+// RoomMetric an air conditioner's indoor sensor (ownRoomMetric)
 var (
-	roomMetrics     = []string{"temp", ownRoomMetric}
+	roomMetrics     = []string{plugin.RoomMetric, "temp", ownRoomMetric}
 	setpointMetrics = []string{"preset", "target"} // the setpoint, averaged while on
 )
 
@@ -190,6 +192,17 @@ func (b *Builder) climateHistory(ctx context.Context, r *Report, id string, u *C
 		return err
 	}
 	u.RoomC, u.RoomOwn = mean(room, nil), roomKey == ownRoomMetric
+	if roomKey == plugin.RoomMetric {
+		// mostly from the device's own sensor (no external one, or it was
+		// offline)
+		own, err := series(plugin.RoomOwnMetric)
+		if err != nil {
+			return err
+		}
+		if share := mean(own, nil); share != nil && *share >= 0.5 {
+			u.RoomOwn = true
+		}
+	}
 	u.SetpointC = mean(set, func(t int64) bool { return power == nil || power[t] >= 0.5 })
 	if !u.From.IsZero() {
 		u.From = u.From.In(r.Loc)

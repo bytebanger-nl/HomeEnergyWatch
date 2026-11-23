@@ -56,6 +56,7 @@ func (provider) Info() plugin.ProviderInfo {
 		CanScan:         true,
 		CanAddManual:    false,
 		NeedsAuth:       true,
+		IsRoomSensor:    true,
 		IntervalSeconds: intervalSeconds,
 	}
 }
@@ -194,7 +195,7 @@ func zoneMetrics(st zoneState) []plugin.Metric {
 	var m []plugin.Metric
 	if st.SensorDataPoints.InsideTemperature != nil && st.SensorDataPoints.InsideTemperature.Celsius != nil {
 		m = append(m, plugin.Metric{Key: "temp", Label: "Temperatuur", Kind: plugin.MetricNumber,
-			Value: round1(*st.SensorDataPoints.InsideTemperature.Celsius), Unit: "°C"})
+			Value: round1(*st.SensorDataPoints.InsideTemperature.Celsius), Unit: "°C", Room: true})
 	}
 	on := st.Setting.Power == "ON"
 	if on && st.Setting.Temperature != nil && st.Setting.Temperature.Celsius != nil {

@@ -29,6 +29,7 @@ func (s *Server) routePlugins(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/plugins/devices/{id}", s.updatePluginDevice)
 	mux.HandleFunc("DELETE /api/plugins/devices/{id}", s.deletePluginDevice)
 	mux.HandleFunc("PUT /api/plugins/devices/{id}/meter", s.setPluginMeter)
+	mux.HandleFunc("PUT /api/plugins/devices/{id}/sensor", s.setPluginSensor)
 	mux.HandleFunc("GET /api/plugins/devices/{id}/history", s.pluginHistory)
 	mux.HandleFunc("POST /api/plugins/devices/{id}/control", s.pluginControl)
 	mux.HandleFunc("PUT /api/plugins/devices/{id}/tab", s.setPluginDeviceTab)
@@ -159,6 +160,23 @@ func (s *Server) setPluginMeter(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.Plugins.SetMeter(r.Context(), r.PathValue("id"), body.Meter); err != nil {
+		pluginError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setPluginSensor links an external room temperature sensor (a plugin
+// device that measures a room, e.g. a tado room) to a plugin device:
+// {"sensor": "<plugin device id>"}; an empty sensor removes the link.
+func (s *Server) setPluginSensor(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Sensor string `json:"sensor"`
+	}
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if err := s.Plugins.SetSensor(r.Context(), r.PathValue("id"), body.Sensor); err != nil {
 		pluginError(w, err)
 		return
 	}
@@ -349,6 +367,8 @@ func pluginError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "dit apparaat heeft die bediening niet")
 	case errors.Is(err, plugin.ErrNoMeter):
 		writeError(w, http.StatusBadRequest, "aan dit soort apparaat kun je geen meter koppelen")
+	case errors.Is(err, plugin.ErrNoSensor):
+		writeError(w, http.StatusBadRequest, "alleen een kamer van tado kan als temperatuursensor aan een airco of radiator gekoppeld worden")
 	case errors.Is(err, plugin.ErrTabs):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, plugin.ErrDisabled), errors.Is(err, plugin.ErrValue), errors.Is(err, control.ErrInvalid):

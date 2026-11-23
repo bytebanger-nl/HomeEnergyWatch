@@ -35,6 +35,7 @@ func (provider) Info() plugin.ProviderInfo {
 		CanAddManual:    true,
 		CanLinkMeter:    true,
 		CanRegulate:     true,
+		CanLinkSensor:   true,
 		IntervalSeconds: 30,
 	}
 }
@@ -88,10 +89,10 @@ func metrics(st State) []plugin.Metric {
 		{Key: "preset", Label: "Ingesteld", Kind: plugin.MetricNumber, Value: st.PresetC, Unit: "°C"},
 	}
 	if st.IndoorC != nil {
-		m = append(m, plugin.Metric{Key: "indoor", Label: "Kamer", Kind: plugin.MetricNumber, Value: *st.IndoorC, Unit: "°C"})
+		m = append(m, plugin.Metric{Key: "indoor", Label: "Binnen (airco)", Kind: plugin.MetricNumber, Value: *st.IndoorC, Unit: "°C", Room: true})
 	}
 	if st.OutdoorC != nil {
-		m = append(m, plugin.Metric{Key: "outdoor", Label: "Buiten", Kind: plugin.MetricNumber, Value: *st.OutdoorC, Unit: "°C"})
+		m = append(m, plugin.Metric{Key: "outdoor", Label: "Buiten (airco)", Kind: plugin.MetricNumber, Value: *st.OutdoorC, Unit: "°C"})
 	}
 	if st.Fan != "" {
 		m = append(m, plugin.Metric{Key: "fan", Label: "Ventilator", Kind: plugin.MetricText, Value: optionLabel(fanOptions, st.Fan)})

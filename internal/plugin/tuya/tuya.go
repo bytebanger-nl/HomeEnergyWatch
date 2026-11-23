@@ -49,6 +49,7 @@ func (provider) Info() plugin.ProviderInfo {
 		CanAddManual:    true,
 		CanLinkMeter:    true,
 		CanRegulate:     true,
+		CanLinkSensor:   true,
 		IntervalSeconds: 30,
 	}
 }
@@ -242,6 +243,7 @@ func metricsFromDPS(dps map[string]any, schema dpSchema) []plugin.Metric {
 		if s, ok := schema[id]; ok {
 			m.Label = labelFor(s.Code)
 			m.Unit = s.Unit
+			m.Room = s.Code == "temp_current"
 			m.Value = scaled(v, s.Scale)
 			if str, ok := v.(string); ok && s.Type == "enum" {
 				m.Value = enumLabel(str)

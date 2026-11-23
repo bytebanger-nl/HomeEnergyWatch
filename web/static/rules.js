@@ -134,15 +134,6 @@ const ALERT_TEMPLATES = [
     hint: "Meldt als de temperatuur binnen een kwartier onder 17 °C blijft.",
   },
   {
-    label: "Vorst buiten",
-    available: () => outdoorMetric(),
-    rule: () => {
-      const [d, m] = outdoorMetric();
-      return { name: "Het vriest buiten", for_s: 1800, conditions: [{ device: PLUGIN + d.id, metric: m.key, op: "<", value: 0 }] };
-    },
-    hint: "Meldt als de buitentemperatuur een half uur onder 0 °C blijft.",
-  },
-  {
     label: "Negatieve stroomprijs",
     rule: () => ({ name: "Stroom is negatief geprijsd", for_s: 0, conditions: [{ device: PRICE, metric: "price", op: "<", value: 0 }] }),
     hint: "Meldt als de kale marktprijs onder nul gaat: een goed moment voor de wasmachine.",
@@ -215,8 +206,9 @@ const AUTOMATION_TEMPLATES = [
     label: "Airco: snel opwarmen, dan op temperatuur houden",
     available: () => regulable().some((d) => d.plugin_type === "mhi") && roomTemp(),
     rule: () => {
-      const ac = PLUGIN + regulable().find((d) => d.plugin_type === "mhi").id;
-      const room = roomTemp();
+      const acDev = regulable().find((d) => d.plugin_type === "mhi");
+      const ac = PLUGIN + acDev.id;
+      const room = roomTemp(acDev);
       return {
         name: "Airco: snel naar 19", for_s: 0,
         conditions: [
@@ -332,9 +324,9 @@ function findMetric(test) {
   }
   return null;
 }
-/** A room temperature: tado "temp" or the air conditioner's "indoor". */
-const indoorMetric = () => findMetric((d, m) => m.unit === "°C" && (m.key === "temp" || m.key === "indoor"));
-const outdoorMetric = () => findMetric((d, m) => m.unit === "°C" && m.key === "outdoor");
+/** A room temperature: the "Kamer" of an air conditioner or radiator (its linked sensor, else its own), or tado's.
+ * Never an air conditioner's outdoor sensor: it measures the unit's own exhaust air. */
+const indoorMetric = () => findMetric((d, m) => m.unit === "°C" && m.key === "room") || findMetric((d, m) => m.unit === "°C" && d.plugin_type === "tado" && m.key === "temp");
 const windowMetric = () => findMetric((d, m) => m.key === "window" && m.kind === "bool");
 /** The on/off metric of a Tuya device (the "switch" datapoint, labelled "Aan"). */
 function tuyaPower(d) {
@@ -347,8 +339,12 @@ function tuyaHeater() {
 /** Plugin devices whose temperature a regulate action may step: an air conditioner or an
  * electric radiator, never a thermostat such as tado (it regulates the central heating itself). */
 const regulable = () => controllable().filter((d) => d.can_regulate && d.controls.some((c) => c.kind === "setpoint" && !c.hidden));
-/** The room temperature of tado, else any room temperature. */
-const roomTemp = () => findMetric((d, m) => d.plugin_type === "tado" && m.key === "temp") || indoorMetric();
+/** The room temperature for device d (its "Kamer": the linked sensor, else its own), else tado's, else any. */
+function roomTemp(d) {
+  const own = d?.reading?.metrics?.find((m) => m.key === "room");
+  if (own) return [d, own];
+  return findMetric((x, m) => x.plugin_type === "tado" && m.key === "temp") || indoorMetric();
+}
 
 // ---------- describing ----------
 
@@ -1093,7 +1089,7 @@ function waitPart(w, actions) {
 function defaultRegulate() {
   const d = regulable()[0];
   const c = d?.controls.find((x) => x.kind === "setpoint" && !x.hidden);
-  const room = roomTemp();
+  const room = roomTemp(d);
   return {
     type: "regulate", device: d ? PLUGIN + d.id : "", key: c?.key || "",
     sensor: room ? { device: PLUGIN + room[0].id, metric: room[1].key } : { device: "", metric: "" },

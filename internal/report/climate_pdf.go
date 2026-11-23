@@ -50,7 +50,7 @@ func (d *doc) climate() {
 		note += " ² Deze meter meet ook een ander apparaat in de lijst; het verbruik is van allemaal samen."
 	}
 	if own {
-		note += " ³ Van de eigen sensor van de airco, die vlak bij het apparaat meet en dus minder betrouwbaar is dan een losse sensor zoals tado."
+		note += " ³ Meestal van de eigen sensor van het apparaat, die vlak bij het apparaat meet en minder betrouwbaar is dan een losse sensor; koppel een kamer van tado als temperatuursensor (Klimaat, bij het apparaat)."
 	}
 	if c.Incomplete {
 		note += " Niet alle kosten konden worden berekend."

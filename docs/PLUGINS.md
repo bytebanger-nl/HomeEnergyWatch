@@ -139,6 +139,16 @@ internal/plugin/
   gaat voor. De apparaatweergave heeft `can_control` (bediening toegestaan
   voor de instantie) en `control` (aan voor dit apparaat).
 - `DELETE /api/plugins/devices/{id}` — apparaat verwijderen.
+- `PUT /api/plugins/devices/{id}/sensor` — een externe kamertemperatuursensor
+  koppelen (`{sensor: "<plugin-apparaat-id>"}`, leeg ontkoppelt; tabel
+  `plugin_device_sensors`). Alleen voor typen met `can_link_sensor` (MHI,
+  Tuya), en alleen een apparaat van een type met `is_room_sensor` (tado). De
+  manager voegt aan de meting van zo'n apparaat de afgeleide waarde `room`
+  (*Kamer*) toe (`plugin.RoomMetric`, `room.go`): de `Metric.Room` van de
+  gekoppelde sensor zolang die online is en niet ouder dan 30 minuten,
+  anders de eigen `Metric.Room` van het apparaat (MHI `indoor`, Tuya
+  `temp_current`). In de historie staat ernaast `room_own` (1 = eigen
+  sensor). Een buitentemperatuur krijgt nooit `Room`.
 - `PUT /api/plugins/devices/{id}/meter` — een tussenstekker of kWh-meter
   koppelen (`{meter: "<apparaat-id>"}`, leeg ontkoppelt). Eén meter per
   apparaat (unieke index op `plugin_device_meters.plugin_device_id`); één
