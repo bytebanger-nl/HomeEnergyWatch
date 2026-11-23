@@ -11,12 +11,15 @@
 // "partial" when a boundary had to be estimated, and "anomalous" when a
 // counter went backwards.
 //
-// A boundary inside a longer gap (the gateway or the meter was offline, or
-// an export misses rows) is interpolated linearly between the readings
-// around the gap, up to MaxBridge: what the meter counted during the gap is
-// then spread evenly over its quarters instead of being lost. Those quarters
-// are "partial" (estimated), but their sum is the meter's own difference.
-// The importer bridges gaps in an export through the same function.
+// For water only, a boundary inside a longer gap (the gateway or the meter
+// was offline, or an export misses rows) is interpolated linearly between
+// the readings around the gap, up to MaxBridge: what the meter counted
+// during the gap is then spread evenly over its quarters instead of being
+// lost. Those quarters are "partial" (estimated), but their sum is the
+// meter's own difference. Water has one price per m³, so its costs do not
+// depend on that spread; electricity and gas (prices per hour or day) are
+// never bridged. The importer bridges gaps in an export through the same
+// function.
 package history
 
 import (
@@ -35,8 +38,8 @@ const (
 	QualityAnomalous = "anomalous"
 )
 
-// MaxBridge is the longest gap between two readings that is bridged by
-// spreading the counter difference evenly over it (see the package doc).
+// MaxBridge is the longest gap between two water readings that is bridged
+// by spreading the counter difference evenly over it (see the package doc).
 const MaxBridge = 31 * 24 * time.Hour
 
 // point is a counter value at a moment.
@@ -52,6 +55,10 @@ var counterSelectors = []func(m *store.Minute) *float64{
 	func(m *store.Minute) *float64 { return m.GasM3 },
 	func(m *store.Minute) *float64 { return m.WaterM3 },
 }
+
+// waterCounter is the index of the water counter in counterSelectors: the
+// only counter whose gaps are bridged.
+const waterCounter = 3
 
 // lowSelectors pick the meter's low-tariff counters for import and export
 // (the first two counterSelectors).
@@ -71,10 +78,10 @@ func points(minutes []store.Minute, sel func(m *store.Minute) *float64) []point 
 }
 
 // valueAt returns the counter value at t. exact reports whether it was
-// interpolated between readings at most maxGap apart (or read exactly at t);
-// between readings further apart (at most MaxBridge, the counter not going
-// down) it is interpolated too, but not exact.
-func valueAt(pts []point, t time.Time, maxGap time.Duration) (value float64, at time.Time, exact, ok bool) {
+// interpolated between readings at most maxGap apart (or read exactly at t).
+// With bridge, between readings further apart (at most MaxBridge, the
+// counter not going down) it is interpolated too, but not exact.
+func valueAt(pts []point, t time.Time, maxGap time.Duration, bridge bool) (value float64, at time.Time, exact, ok bool) {
 	var before, after *point
 	for i := range pts {
 		p := &pts[i]
@@ -90,7 +97,7 @@ func valueAt(pts []point, t time.Time, maxGap time.Duration) (value float64, at 
 	}
 	if before != nil && after != nil {
 		gap := after.at.Sub(before.at)
-		if gap <= maxGap || (gap <= MaxBridge && after.value >= before.value) {
+		if gap <= maxGap || (bridge && gap <= MaxBridge && after.value >= before.value) {
 			frac := float64(t.Sub(before.at)) / float64(gap)
 			return before.value + frac*(after.value-before.value), t, gap <= maxGap, true
 		}
@@ -100,8 +107,8 @@ func valueAt(pts []point, t time.Time, maxGap time.Duration) (value float64, at 
 
 // boundary returns the counter value at a quarter boundary, falling back to
 // the first (start) or last (end) reading inside the quarter.
-func boundary(pts []point, t, other time.Time, isStart bool, maxGap time.Duration) (float64, time.Time, bool, bool) {
-	if v, at, exact, ok := valueAt(pts, t, maxGap); ok {
+func boundary(pts []point, t, other time.Time, isStart bool, maxGap time.Duration, bridge bool) (float64, time.Time, bool, bool) {
+	if v, at, exact, ok := valueAt(pts, t, maxGap, bridge); ok {
 		return v, at, exact, true
 	}
 	if isStart {
@@ -151,8 +158,8 @@ func lowPart(pts []point, start, end, at0, at1 time.Time, total float64, maxGap 
 	if len(pts) == 0 {
 		return nil
 	}
-	v0, l0, _, ok0 := boundary(pts, start, end, true, maxGap)
-	v1, l1, _, ok1 := boundary(pts, end, start, false, maxGap)
+	v0, l0, _, ok0 := boundary(pts, start, end, true, maxGap, false)
+	v1, l1, _, ok1 := boundary(pts, end, start, false, maxGap, false)
 	if !ok0 || !ok1 || !l0.Equal(at0) || !l1.Equal(at1) {
 		return nil
 	}
@@ -195,8 +202,9 @@ func ComputeQuarters(deviceID string, minutes []store.Minute, from, to time.Time
 			if len(pts) == 0 {
 				continue
 			}
-			v0, at0, exact0, ok0 := boundary(pts, start, end, true, maxGap)
-			v1, at1, exact1, ok1 := boundary(pts, end, start, false, maxGap)
+			bridge := i == waterCounter
+			v0, at0, exact0, ok0 := boundary(pts, start, end, true, maxGap, bridge)
+			v1, at1, exact1, ok1 := boundary(pts, end, start, false, maxGap, bridge)
 			if !ok0 || !ok1 || !at1.After(at0) {
 				continue
 			}

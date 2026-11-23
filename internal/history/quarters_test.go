@@ -54,9 +54,8 @@ func TestComputeQuartersComplete(t *testing.T) {
 
 func TestComputeQuartersGapIsPartial(t *testing.T) {
 	from := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
-	// no data between 10:12 and 10:24: the 10:15 boundary is estimated
-	// across the gap, so both quarters are partial; the counter rises
-	// linearly, so the estimate is the real 0.25 kWh each
+	// no data between 10:12 and 10:24: the 10:15 boundary cannot be
+	// interpolated, and electricity is never bridged
 	minutes := linearMinutes(from.Add(-5*time.Minute), 40, func(i int) bool { return i >= 17 && i < 29 })
 	qs := ComputeQuarters("d", minutes, from, from.Add(30*time.Minute), 5*time.Minute)
 	if len(qs) != 2 {
@@ -66,15 +65,15 @@ func TestComputeQuartersGapIsPartial(t *testing.T) {
 		if q.Quality != QualityPartial {
 			t.Errorf("%v: quality %s, want partial", q.Start, q.Quality)
 		}
-		if !near(*q.ImportKWh, 0.25) {
-			t.Errorf("%v: import %v, want 0.25", q.Start, *q.ImportKWh)
+		if *q.ImportKWh >= 0.25 {
+			t.Errorf("%v: partial import %v should be below a full quarter", q.Start, *q.ImportKWh)
 		}
 	}
 }
 
-// A longer gap (the gateway or the meter was offline) is bridged: what the
-// meter counted during it is spread evenly over its quarters, all partial,
-// and nothing is lost.
+// A longer gap in the water readings (the gateway or the meter was offline)
+// is bridged: what the meter counted during it is spread evenly over its
+// quarters, all partial, and nothing is lost.
 func TestComputeQuartersBridgesLongGap(t *testing.T) {
 	from := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
 	before := store.Minute{DeviceID: "d", Minute: from.Add(-time.Minute), Last: from.Add(-time.Minute), Samples: 1, WaterM3: f(100)}
@@ -97,18 +96,25 @@ func TestComputeQuartersBridgesLongGap(t *testing.T) {
 	}
 }
 
+// Only water is bridged: electricity and gas are priced per hour or day, so
+// spreading their gaps would make up costs. A water gap that is too long or
+// in which the counter went down is not bridged either.
 func TestComputeQuartersNoBridge(t *testing.T) {
 	from := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
+	water := func(v float64) store.Minute { return store.Minute{WaterM3: f(v)} }
 	for name, c := range map[string]struct {
-		gap   time.Duration
-		after float64
+		gap           time.Duration
+		before, after store.Minute
 	}{
-		"too long":     {MaxBridge + time.Hour, 102},
-		"counter down": {5 * time.Hour, 1},
+		"water too long":     {MaxBridge + time.Hour, water(100), water(102)},
+		"water counter down": {5 * time.Hour, water(100), water(1)},
+		"electricity":        {5 * time.Hour, store.Minute{ImportKWh: f(100), ExportKWh: f(5)}, store.Minute{ImportKWh: f(102), ExportKWh: f(6)}},
+		"gas":                {5 * time.Hour, store.Minute{GasM3: f(100)}, store.Minute{GasM3: f(102)}},
 	} {
-		before := store.Minute{DeviceID: "d", Minute: from, Last: from, Samples: 1, WaterM3: f(100)}
+		before, after := c.before, c.after
 		at := from.Add(c.gap)
-		after := store.Minute{DeviceID: "d", Minute: at, Last: at, Samples: 1, WaterM3: f(c.after)}
+		before.DeviceID, before.Minute, before.Last, before.Samples = "d", from, from, 1
+		after.DeviceID, after.Minute, after.Last, after.Samples = "d", at, at, 1
 		qs := ComputeQuarters("d", []store.Minute{before, after}, from.Add(time.Hour), from.Add(2*time.Hour), 5*time.Minute)
 		if len(qs) != 0 {
 			t.Errorf("%s: got %d quarters inside the gap, want none", name, len(qs))

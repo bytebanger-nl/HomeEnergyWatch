@@ -66,9 +66,9 @@ met verloop, verbruik en kosten van vandaag. Energy Sockets schakel je met
 Vermogen per minuut, stroom en gas per kwartier, dag, maand en jaar.
 Kwartierwaarden worden nauwkeurig berekend uit de meterstanden, met afname
 en teruglevering apart. **Importeer** je oude historie uit de HomeWizard-app
-(CSV); er wordt nooit iets overschreven. Een gat in de metingen (een
+(CSV); er wordt nooit iets overschreven. Een gat in de watermeting (een
 storing, uitval van de meter) wordt overbrugd met de meterstanden ervoor en
-erna, zodat er geen verbruik verloren gaat.
+erna, zodat er geen water verloren gaat.
 **Vergelijk** je lopende contractperiode per maand met dezelfde dagen in
 eerdere jaren: verbruik en kosten.
 

@@ -518,5 +518,5 @@ export function importCard() {
   return h("section", { class: "card" },
     h("p", { class: "secondary" }, "Voeg je bestaande historie toe met de CSV-export uit de HomeWizard Energy-app (per kwartier): stroom en gas van de P1-meter, de watermeter en stroom van Energy Sockets en kWh-meters. Je kunt meerdere bestanden tegelijk kiezen; bij sockets en kWh-meters kiest de gateway het apparaat op de tellerstand."),
     h("div", { class: "row" }, input, go), status, preview,
-    h("p", { class: "muted" }, "Tijdens een onderbreking in het bestand is wel verbruik gemeten, maar niet wanneer precies: het verschil tussen de standen voor en na het gat wordt gelijk over de kwartieren ervan verdeeld (geschat). Alleen een gat van meer dan 31 dagen of een teller die terugliep wordt niet verdeeld; dat staat hierboven als 'niet toe te rekenen'."));
+    h("p", { class: "muted" }, "Tijdens een onderbreking in het bestand is wel verbruik gemeten, maar niet wanneer precies. Bij water wordt het verschil tussen de standen voor en na het gat gelijk over de kwartieren ervan verdeeld (geschat). Stroom en gas worden niet verdeeld (hun prijs verschilt per uur of dag), net als een watergat van meer dan 31 dagen of met een teller die terugliep; dat staat hierboven als 'niet toe te rekenen'."));
 }

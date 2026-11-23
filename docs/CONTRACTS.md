@@ -110,7 +110,7 @@ vult het alleen aan bij een gelijk totaal.
 Ontbrekende gegevens tellen nooit als 0 maar worden per periode gemeld.
 Elk verwacht kwartier is precies één van: compleet gemeten, gedeeltelijk
 gemeten (waarde telt mee maar is geschat; ook een kwartier in een
-overbrugd gat, zie hieronder), afwijkend (een meterstand ging
+overbrugd watergat, zie hieronder), afwijkend (een meterstand ging
 terug, bijv. een reset: geen verbruik geteld) of ontbrekend (niet
 meegeteld). Daarnaast: kwartieren met verbruik maar zonder prijs en dagen
 zonder contract. Een periode is alleen `complete` als geen van deze
@@ -220,10 +220,12 @@ de saldering van af en worden dus ook opnieuw berekend.
 - `rules_2027`: de regels van 2027 gelden ook voor eerdere jaren (`rulesYear`
   in `quarter()`): geen salderen, teruglevering zonder btw en niet onder 0.
 - Ontbrekende metingen worden niet geschat; ze tellen voor werkelijk en
-  scenario gelijk mee en worden gemeld. Een gat tussen twee bekende
-  meterstanden (tot 31 dagen, `history.MaxBridge`) ontbreekt niet: de
-  recorder en de import verdelen het verschil gelijk over de kwartieren
-  ertussen, die dan gedeeltelijk gemeten (geschat) zijn.
+  scenario gelijk mee en worden gemeld. Alleen bij water ontbreekt een gat
+  tussen twee bekende meterstanden (tot 31 dagen, `history.MaxBridge`) niet:
+  de recorder en de import verdelen het verschil gelijk over de kwartieren
+  ertussen, die dan gedeeltelijk gemeten (geschat) zijn. Water heeft één prijs
+  per m³, dus de kosten hangen niet van die verdeling af; stroom en gas
+  worden nooit overbrugd.
 
 ## Water (gebouwd)
 

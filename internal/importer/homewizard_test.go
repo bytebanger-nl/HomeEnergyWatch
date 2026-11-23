@@ -127,25 +127,31 @@ func TestResetAndGap(t *testing.T) {
 	res := parse(t, "time,Total gas used\n"+
 		"2026-06-01 10:00,5.0\n"+
 		"2026-06-01 10:15,5.1\n"+
-		"2026-06-01 10:45,5.3\n"+ // 30 minutes: gap, bridged
+		"2026-06-01 10:45,5.3\n"+ // 30 minutes: gap, gas is not bridged
 		"2026-06-01 11:00,0.2\n"+ // new meter: reset
 		"2026-06-01 11:15,0.3\n")
-	if res.Gaps != 1 || res.Resets != 1 || res.Bridged != 2 || len(res.Quarters) != 4 {
+	if res.Gaps != 1 || res.Resets != 1 || res.Bridged != 0 || len(res.Quarters) != 2 {
 		t.Fatalf("gaps %d resets %d bridged %d quarters %d", res.Gaps, res.Resets, res.Bridged, len(res.Quarters))
 	}
-	for _, q := range res.Quarters[1:3] {
-		if q.Quality != "partial" || !near(*q.GasM3, 0.1) {
-			t.Errorf("%v: %s %v, want partial 0.1", q.Start, q.Quality, *q.GasM3)
-		}
+}
+
+// Electricity is never bridged: its price differs per quarter or hour.
+func TestNoBridgeElectricity(t *testing.T) {
+	res := parse(t, "time,Import T1 kWh,Import T2 kWh,Export T1 kWh,Export T2 kWh,L1 max W,L2 max W,L3 max W\n"+
+		"2026-06-01 10:00,100,200,0,0,,,\n"+
+		"2026-06-01 11:00,101,200,0,0,,,\n"+
+		"2026-06-01 11:15,101.5,200,0,0,,,\n")
+	if res.Bridged != 0 || len(res.Quarters) != 1 {
+		t.Fatalf("bridged %d quarters %+v", res.Bridged, res.Quarters)
 	}
 }
 
 // A counter that went down across a gap (a new meter) is not bridged.
 func TestNoBridgeAcrossReset(t *testing.T) {
-	res := parse(t, "time,Total gas used\n"+
-		"2026-06-01 10:00,5.0\n"+
-		"2026-06-01 11:00,0.2\n"+
-		"2026-06-01 11:15,0.3\n")
+	res := parse(t, "time,water usage dl\n"+
+		"2026-06-01 10:00,50000\n"+
+		"2026-06-01 11:00,2000\n"+
+		"2026-06-01 11:15,3000\n")
 	if res.Bridged != 0 || len(res.Quarters) != 1 {
 		t.Fatalf("bridged %d quarters %+v", res.Bridged, res.Quarters)
 	}

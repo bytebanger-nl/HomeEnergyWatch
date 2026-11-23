@@ -13,11 +13,11 @@
 //
 // Each row holds cumulative meter readings at that moment. Two adjacent rows
 // exactly 15 minutes apart give the energy of the quarter starting at the
-// first row (quality complete). Across a gap (missing or empty rows) the
-// meter's difference is spread evenly over the quarters of the gap, like the
-// gateway does after an outage (history.ComputeQuarters, up to
-// history.MaxBridge): those quarters are partial (estimated), and nothing
-// the meter counted is lost. Rules follow the import
+// first row (quality complete). Across a gap (missing or empty rows) in a
+// water export the meter's difference is spread evenly over the quarters of
+// the gap, like the gateway does after an outage (history.ComputeQuarters,
+// up to history.MaxBridge): those quarters are partial (estimated), and no
+// water is lost. Electricity and gas are never bridged. Rules follow the import
 // contract of Grip op Energie (HOMEWIZARD_P1_CSV_CONTRACT v1), extended with
 // gas and water.
 package importer
@@ -422,8 +422,8 @@ func quarters(deviceID string, rs []reading, res *Result) []store.Quarter {
 
 // bridge returns the quarters in the gaps between readings (more than a
 // quarter apart, both on a quarter boundary), with the counters' difference
-// spread over them by the same rule as the gateway's own quarters. A counter
-// that went down across a gap is not bridged.
+// spread over them by the same rule as the gateway's own quarters: only
+// water, and not when its counter went down across the gap.
 func bridge(deviceID string, rs []reading) []store.Quarter {
 	var out []store.Quarter
 	var prev *reading

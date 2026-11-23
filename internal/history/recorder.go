@@ -282,8 +282,9 @@ func (r *Recorder) aggregate(ctx context.Context, ids []string, lookback time.Du
 // windowMinutes returns the minutes to compute the quarters in [from, to)
 // from, and where to start. When the readings in the window come after a
 // gap that started before it (the gateway or the device was offline), the
-// window is widened back to the last reading before the gap, so the gap is
-// bridged (see MaxBridge) once readings resume, however long ago it began.
+// window is widened back to the last reading before the gap, so a water gap
+// is bridged (see MaxBridge) once readings resume, however long ago it
+// began; other counters are not bridged.
 func (r *Recorder) windowMinutes(ctx context.Context, id string, from, to time.Time) ([]store.Minute, time.Time, error) {
 	lo, hi := from.Add(-r.maxGap), to.Add(r.maxGap+time.Minute)
 	minutes, err := r.store.Minutes(ctx, id, lo, hi)
@@ -385,7 +386,7 @@ func (r *Recorder) countersAt(ctx context.Context, deviceID string, t time.Time,
 	for i, sel := range counterSelectors {
 		key := counterKeys[i]
 		pts := points(minutes, sel)
-		if v, _, _, ok := boundary(pts, t, current.Time.Add(time.Minute), true, r.maxGap); ok {
+		if v, _, _, ok := boundary(pts, t, current.Time.Add(time.Minute), true, r.maxGap, false); ok {
 			out[key] = v
 		} else if v, ok := current.Value(key); ok {
 			out[key] = v
