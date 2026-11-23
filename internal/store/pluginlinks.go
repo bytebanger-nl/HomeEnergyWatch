@@ -215,3 +215,41 @@ func (s *Store) PluginShareAbove(ctx context.Context, deviceID, metric string, m
 	}
 	return out, rows.Err()
 }
+
+// PluginShareWith is PluginShareAbove for the samples of metric above min
+// that were taken together with a sample of withMetric (the same reading)
+// whose value is with; with nil counts those without such a sample. E.g.
+// the part of each hour an air conditioner was on and heating.
+func (s *Store) PluginShareWith(ctx context.Context, deviceID, metric string, min float64, withMetric string, with *float64, from, to time.Time, step time.Duration) ([]PluginPoint, error) {
+	stepMs := max(step.Milliseconds(), 1000)
+	f := from.UnixMilli()
+	cond := "w.value IS NULL"
+	args := []any{f, stepMs, min}
+	if with != nil {
+		cond = "w.value = ?"
+		args = append(args, *with)
+	}
+	args = append(args, withMetric, deviceID, metric, f, to.UnixMilli())
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT (a.ts - ?) / ? AS b, AVG(CASE WHEN a.value > ? AND `+cond+` THEN 1.0 ELSE 0.0 END)
+		 FROM plugin_samples a
+		 LEFT JOIN plugin_samples w ON w.device_id = a.device_id AND w.ts = a.ts AND w.metric = ?
+		 WHERE a.device_id = ? AND a.metric = ? AND a.ts >= ? AND a.ts < ?
+		 GROUP BY b ORDER BY b`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PluginPoint{}
+	for rows.Next() {
+		var b int64
+		var p PluginPoint
+		if err := rows.Scan(&b, &p.Avg); err != nil {
+			return nil, err
+		}
+		p.T = time.UnixMilli(f + b*stepMs).UTC()
+		p.Min, p.Max = p.Avg, p.Avg
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

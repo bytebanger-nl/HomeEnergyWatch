@@ -119,3 +119,23 @@ func viewHas(views []DeviceView, id string, ok func(DeviceView) bool) bool {
 	}
 	return false
 }
+
+// A mode is text and not kept itself; whether it heats or cools is.
+func TestModeKeptInHistory(t *testing.T) {
+	m := newTestManager(t)
+	ctx := context.Background()
+	ai, _ := m.AddInstance(ctx, "testac", "Airco", nil)
+	ac, _ := m.AddDevice(ctx, ai.ID, Candidate{Address: "1.2.3.4"}, "Airco")
+	now := time.Now().UTC().Truncate(time.Minute)
+	for i, mode := range []string{ModeHeat, ModeCool, ""} {
+		m.record(ctx, ac.ID, now.Add(time.Duration(i-3)*time.Minute), Reading{Online: true, Metrics: []Metric{
+			{Key: "mode", Kind: MetricText, Value: "x", Role: RoleMode, Mode: mode}}})
+	}
+	pts, _, err := m.Series(ctx, ac.ID, ModeMetric, now.Add(-time.Hour), now, 60)
+	if err != nil || len(pts) != 3 || pts[0].Avg != 1 || pts[1].Avg != -1 || pts[2].Avg != 0 {
+		t.Fatalf("%+v %v", pts, err)
+	}
+	if pts, _, _ := m.Series(ctx, ac.ID, "mode", now.Add(-time.Hour), now, 60); len(pts) != 0 {
+		t.Fatalf("text kept %+v", pts)
+	}
+}

@@ -63,6 +63,8 @@ var (
 		{Value: "AUTO", Label: "Automatisch"}, {Value: "COOL", Label: "Koelen"}, {Value: "HEAT", Label: "Verwarmen"},
 		{Value: "FAN", Label: "Ventileren"}, {Value: "DRY", Label: "Ontvochtigen"},
 	}
+	// modeKind: which modes heat or cool (plugin.Metric.Mode)
+	modeKind   = map[string]string{"HEAT": plugin.ModeHeat, "COOL": plugin.ModeCool}
 	fanOptions = []plugin.Option{
 		{Value: "AUTO", Label: "Automatisch"}, {Value: "QUIET", Label: "Stil"}, {Value: "LOW", Label: "Laag"},
 		{Value: "MEDIUM", Label: "Midden"}, {Value: "HIGH", Label: "Hoog"},

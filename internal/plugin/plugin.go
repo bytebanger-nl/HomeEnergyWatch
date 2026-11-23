@@ -133,7 +133,16 @@ type Metric struct {
 	// (RoomMetric, reports): RoleOn, RoleSetpoint, RoleRoom (the device's own
 	// room temperature in °C; never an outdoor temperature) or RoleDemand.
 	Role string `json:"-"`
+	// Mode: for a RoleMode value, whether that mode heats (ModeHeat) or
+	// cools (ModeCool); "" for other modes (fan, dry, auto).
+	Mode string `json:"-"`
 }
+
+// What a mode does (Metric.Mode).
+const (
+	ModeHeat = "heat"
+	ModeCool = "cool"
+)
 
 // Metric roles.
 const (
@@ -141,6 +150,7 @@ const (
 	RoleSetpoint = "setpoint" // the temperature set (°C)
 	RoleRoom     = "room"     // the device's own room temperature (°C)
 	RoleDemand   = "demand"   // heating demand (%), tado
+	RoleMode     = "mode"     // the operating mode (text; Metric.Mode says if it heats or cools)
 )
 
 // How a type's heating (or cooling) hours are counted (ProviderInfo.HeatHours).

@@ -64,7 +64,15 @@ func TestBatteryAndClimateSections(t *testing.T) {
 				preset = 16 // not counted: off
 			}
 			at := time.Date(d.Year(), d.Month(), d.Day(), h, 10, 0, 0, ams)
-			if err := fx.st.AddPluginSamples(ctx, "ac", at, []store.PluginSample{{Metric: "power", Value: on}, {Metric: "indoor", Value: 20}, {Metric: "preset", Value: preset}, {Metric: "outdoor", Value: 9}}); err != nil {
+			smp := []store.PluginSample{{Metric: "power", Value: on}, {Metric: "indoor", Value: 20}, {Metric: "preset", Value: preset}, {Metric: "outdoor", Value: 9}}
+			if !d.Equal(from) { // the first day from before the mode was kept
+				mode := 1.0 // heating at 18:00, cooling at 19:00
+				if h == 19 {
+					mode = -1
+				}
+				smp = append(smp, store.PluginSample{Metric: "mode_heat_cool", Value: mode})
+			}
+			if err := fx.st.AddPluginSamples(ctx, "ac", at, smp); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -99,7 +107,8 @@ func TestBatteryAndClimateSections(t *testing.T) {
 		t.Fatalf("climate %+v", r.Climate)
 	}
 	c := r.Climate.List[0]
-	if c.Name != "Woonkamer" || c.Plugin != "Airco" || c.Hours == nil || !near(*c.Hours, days*2) || c.DemandPct != nil ||
+	if c.Name != "Woonkamer" || c.Plugin != "Airco" || c.Hours == nil || !near(*c.Hours, days-1) || c.DemandPct != nil ||
+		c.CoolHours == nil || !near(*c.CoolHours, days-1) || c.UnknownHours == nil || !near(*c.UnknownHours, 2) ||
 		c.RoomC == nil || !near(*c.RoomC, 20) || !c.RoomOwn || !near(*c.SetpointC, 22) || !c.From.Equal(from) {
 		t.Fatalf("climate %+v", c) // without an external sensor, the air conditioner's own
 	}

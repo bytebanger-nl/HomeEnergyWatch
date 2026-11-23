@@ -86,7 +86,7 @@ func (in *instance) Poll(ctx context.Context, dev plugin.Device) (plugin.Reading
 func metrics(st State) []plugin.Metric {
 	m := []plugin.Metric{
 		{Key: "power", Label: "Aan", Kind: plugin.MetricBool, Value: st.Power, Role: plugin.RoleOn},
-		{Key: "mode", Label: "Modus", Kind: plugin.MetricText, Value: optionLabel(modeOptions, st.Mode)},
+		{Key: "mode", Label: "Modus", Kind: plugin.MetricText, Value: optionLabel(modeOptions, st.Mode), Role: plugin.RoleMode, Mode: modeKind[st.Mode]},
 		{Key: "preset", Label: "Ingesteld", Kind: plugin.MetricNumber, Value: st.PresetC, Unit: "°C", Role: plugin.RoleSetpoint},
 	}
 	if st.IndoorC != nil {

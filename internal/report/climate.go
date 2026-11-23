@@ -39,6 +39,10 @@ type ClimateUsage struct {
 	// counted (e.g. a radiator without a meter).
 	Hours     *float64
 	HeatHours string
+	// An air conditioner: CoolHours, the hours it was on in a cooling mode;
+	// UnknownHours, the hours it was on before its mode was kept in the
+	// history (counted neither as heating nor as cooling).
+	CoolHours, UnknownHours *float64
 	// SetpointC: the mean setpoint while it heated; DemandPct: tado's mean
 	// heating demand; RoomC: the mean room temperature. nil when not known.
 	RoomC, SetpointC, DemandPct *float64
@@ -72,7 +76,7 @@ const ownRoomMetric = "indoor"
 // it drew in the period, and at least meterMinW
 const (
 	meterHeatShare = 0.2
-	meterMinW      = 50
+	meterMinW      = 10
 )
 
 func (b *Builder) climate(ctx context.Context, r *Report) (*Climate, error) {
@@ -208,11 +212,38 @@ func (b *Builder) climateHistory(ctx context.Context, r *Report, id, meter strin
 	seriesOf := func(k string) (map[int64]float64, error) { return series(k) }
 
 	// the share of each hour it heated
-	var heating map[int64]float64
+	var heating, setWeight map[int64]float64
 	var err error
 	switch u.HeatHours {
 	case plugin.HeatOn:
-		heating, _, err = first(keys(plugin.RoleOn), func(k string) (map[int64]float64, error) { return share(k, 0.5) })
+		// on, split by its mode: heating, cooling, or not known
+		var onKey string
+		if _, onKey, err = first(keys(plugin.RoleOn), func(k string) (map[int64]float64, error) { return share(k, 0.5) }); err != nil || onKey == "" {
+			break
+		}
+		heat, cool := 1.0, -1.0
+		var unknown, cooling map[int64]float64
+		if heating, err = b.shareWith(ctx, r, id, onKey, plugin.ModeMetric, &heat); err != nil {
+			break
+		}
+		if cooling, err = b.shareWith(ctx, r, id, onKey, plugin.ModeMetric, &cool); err != nil {
+			break
+		}
+		if unknown, err = b.shareWith(ctx, r, id, onKey, plugin.ModeMetric, nil); err != nil {
+			break
+		}
+		u.CoolHours = sum(cooling)
+		if h := sum(unknown); h != nil && *h > 0 {
+			u.UnknownHours = h
+		}
+		// the setpoint while it heated, or was on in an unknown mode
+		setWeight = map[int64]float64{}
+		for t, v := range heating {
+			setWeight[t] += v
+		}
+		for t, v := range unknown {
+			setWeight[t] += v
+		}
 	case plugin.HeatDemand:
 		heating, _, err = first(keys(plugin.RoleDemand), func(k string) (map[int64]float64, error) { return share(k, 0) })
 	case plugin.HeatMeter:
@@ -223,23 +254,16 @@ func (b *Builder) climateHistory(ctx context.Context, r *Report, id, meter strin
 	if err != nil {
 		return err
 	}
-	if heating != nil {
-		h := 0.0
-		for _, v := range heating {
-			h += v
-		}
-		u.Hours = &h
+	u.Hours = sum(heating)
+	if setWeight == nil {
+		setWeight = heating
 	}
 
 	set, _, err := first(keys(plugin.RoleSetpoint), seriesOf)
 	if err != nil {
 		return err
 	}
-	if heating != nil {
-		u.SetpointC = weightedMean(set, heating)
-	} else {
-		u.SetpointC = weightedMean(set, nil)
-	}
+	u.SetpointC = weightedMean(set, setWeight)
 	if u.HeatHours == plugin.HeatDemand {
 		demand, _, err := first(keys(plugin.RoleDemand), seriesOf)
 		if err != nil {
@@ -299,6 +323,32 @@ func (b *Builder) meterHeating(ctx context.Context, r *Report, meter string) (ma
 		}
 	}
 	return out, nil
+}
+
+// shareWith returns per hour the part of the samples of metric (above 0.5:
+// on) taken with withMetric at value with (nil: without it).
+func (b *Builder) shareWith(ctx context.Context, r *Report, id, metric, withMetric string, with *float64) (map[int64]float64, error) {
+	ps, err := b.Store.PluginShareWith(ctx, id, metric, 0.5, withMetric, with, r.From, r.To, time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[int64]float64, len(ps))
+	for _, p := range ps {
+		m[p.T.Unix()] = p.Avg
+	}
+	return m, nil
+}
+
+// sum adds the hours of a map of parts per hour; nil for a nil map.
+func sum(m map[int64]float64) *float64 {
+	if m == nil {
+		return nil
+	}
+	h := 0.0
+	for _, v := range m {
+		h += v
+	}
+	return &h
 }
 
 // weightedMean is the mean of v per hour, weighted by w per hour (nil: all

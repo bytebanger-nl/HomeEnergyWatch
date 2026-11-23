@@ -15,6 +15,11 @@ const (
 	RoomOwnMetric = "room_own"
 )
 
+// ModeMetric is stored in the history next to a RoleMode value, which is
+// text and not stored itself: 1 when the mode heats, -1 when it cools, 0
+// otherwise. Reports split an air conditioner's hours on with it.
+const ModeMetric = "mode_heat_cool"
+
 // roomOwnLabel is the label of a room temperature of the device's own sensor.
 const roomOwnLabel = "Kamer · eigen sensor"
 

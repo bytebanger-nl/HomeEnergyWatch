@@ -309,6 +309,16 @@ func (m *Manager) record(ctx context.Context, deviceID string, t time.Time, r Re
 		if v, ok := Number(mt.Value); ok {
 			samples = append(samples, store.PluginSample{Metric: mt.Key, Value: v})
 		}
+		if mt.Role == RoleMode {
+			v := 0.0
+			switch mt.Mode {
+			case ModeHeat:
+				v = 1
+			case ModeCool:
+				v = -1
+			}
+			samples = append(samples, store.PluginSample{Metric: ModeMetric, Value: v})
+		}
 		if mt.Key == RoomMetric {
 			// which sensor the room temperature came from, for reports
 			own := 0.0

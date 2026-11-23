@@ -149,13 +149,16 @@ internal/plugin/
   30 minuten, anders die van het apparaat zelf (MHI `indoor`, Tuya
   `temp_current`). In de historie staat ernaast `room_own` (1 = eigen
   sensor). Een buitentemperatuur krijgt nooit een rol.
-- Rollen (`Metric.Role`): `on`, `setpoint`, `room`, `demand`. Een provider
+- Rollen (`Metric.Role`): `on`, `setpoint`, `room`, `demand`, `mode` (met
+  `Metric.Mode` `heat`/`cool`; de stand is tekst en wordt zelf niet bewaard,
+  daarom staat `mode_heat_cool` in de historie: 1 verwarmen, −1 koelen, 0
+  anders). Een provider
   zet ze op zijn meetwaarden (Tuya per datapuntcode: `switch`, `temp_set`,
   `temp_current`); `Manager.Roles(id)` geeft per rol de sleutel uit de
   laatste meting, waarmee het rapport de historie leest.
   `ProviderInfo.HeatHours` zegt hoe de verwarmde uren tellen: `on` (MHI: aan
   is aan), `meter` (Tuya: de gekoppelde meter boven 20% van zijn hoogste
-  vermogen, minstens 50 W) of `demand` (tado: warmtevraag > 0).
+  vermogen, minstens 10 W) of `demand` (tado: warmtevraag > 0).
 - `PUT /api/plugins/devices/{id}/meter` — een tussenstekker of kWh-meter
   koppelen (`{meter: "<apparaat-id>"}`, leeg ontkoppelt). Eén meter per
   apparaat (unieke index op `plugin_device_meters.plugin_device_id`); één
