@@ -181,6 +181,19 @@ de saldering van af en worden dus ook opnieuw berekend.
   (alleen dagen die in beide bruikbaar zijn), als er minstens 60 zulke dagen
   zijn (gas: ook 30 in oktober t/m april) en de vorige periode daarin genoeg
   verbruik had.
+- Weer (`weather`, standaard aan; `costs/weather.go`, `internal/weather`):
+  bij gas met bron `previous` en graaddagen van `Calculator.Weather` (KNMI,
+  gewogen graaddagen, normalen = gemiddelde per kalenderdag over de laatste
+  20 hele jaren, ±7 dagen gladgestreken) wordt gas per dag = a + b ×
+  graaddagen gefit op de bruikbare dagen van de vorige periode (minstens 60,
+  spreiding van de graaddagen minstens 3, b > 0; a < 0 → door nul). Een dag
+  die dezelfde dag een jaar eerder volgt, krijgt factor (a + b × graaddagen
+  van die dag) / (a + b × graaddagen een jaar eerder), begrensd op 0,2–5;
+  graaddagen van een dag zijn gemeten als bekend, anders normaal. De trend
+  van gas deelt dan door het weergecorrigeerde gas van de vergeleken dagen.
+  `weather_gas` in `Method.Percentages` is het effect op het gas van de rest
+  van de periode, `Method.Weather` de fit en de graaddagen. Zonder fit of
+  graaddagen: zoals zonder weer.
 - Dynamische prijzen: opgeslagen prijzen waar bekend; anders het gemiddelde
   per uur van dezelfde maand vorig jaar (minimaal 20 dagen), of anders van de
   laatste 30 dagen.

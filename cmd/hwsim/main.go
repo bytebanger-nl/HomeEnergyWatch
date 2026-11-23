@@ -129,6 +129,7 @@ func main() {
 	priceMux := http.NewServeMux()
 	priceMux.HandleFunc("/api/DayAheadPrices", nordPoolHandler)
 	priceMux.HandleFunc("/v1/prices", energyZeroHandler)
+	priceMux.HandleFunc("/klimatologie/daggegevens", knmiHandler)
 	startTuyaRadiator(priceMux, *base+80)
 	priceURL := fmt.Sprintf("http://127.0.0.1:%d", *base+80)
 	newTadoSim(rm, *tadoSchedule).register(priceMux, priceURL)
@@ -146,6 +147,7 @@ func main() {
 	log.Printf("ROOM     %.1f °C, outdoor %.1f °C, speed %gx, schedule %.1f °C", *roomStart, *outdoor, *speed, *tadoSchedule)
 	go rm.logEvery(15 * time.Second)
 	log.Printf("fake Nord Pool and EnergyZero prices  http://127.0.0.1:%d (set HWLOCAL_NORDPOOL_URL and HWLOCAL_ENERGYZERO_URL to this URL)", *base+80)
+	log.Printf("fake KNMI daily temperatures  http://127.0.0.1:%d (set HWLOCAL_KNMI_URL to this URL)", *base+80)
 	log.Printf("test CA written to %s (set HWLOCAL_DEVICE_CA to this file)", *caOut)
 	var hosts []string
 	for _, d := range devices {

@@ -47,6 +47,7 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tlsconfig"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tsserve"
+	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 	"github.com/bytebanger-nl/homeenergywatch/internal/webpush"
 	"github.com/bytebanger-nl/homeenergywatch/web"
 )
@@ -459,7 +460,15 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	// changes drop the cache from the first affected day
 	contracts := &costs.Contracts{Store: st}
 	forecastSettings := &forecast.Service{Store: st}
-	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings}
+	// degree days of a KNMI station for the gas forecast
+	weatherSvc := &weather.Service{
+		Store: st, Source: &weather.KNMI{BaseURL: os.Getenv("HWLOCAL_KNMI_URL")}, Log: log, Loc: loc,
+		Station: func(ctx context.Context) int { set, _ := forecastSettings.Load(ctx); return set.Station() },
+		Enabled: func(ctx context.Context) bool { set, _ := forecastSettings.Load(ctx); return set.WeatherOn() },
+	}
+	forecastSettings.OnChange = weatherSvc.Kick
+	go weatherSvc.Run(ctx)
+	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings, Weather: weatherSvc}
 	contracts.OnChange = calc.InvalidateDate
 	waterContracts := &costs.Contracts{Store: st, Table: store.WaterContracts}
 	waterCalc := &costs.Calculator{Store: st, Contracts: waterContracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings}
@@ -636,6 +645,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		WaterCosts:     waterCalc,
 		Scenarios:      &costs.Scenarios{Store: st},
 		Forecast:       forecastSettings,
+		Weather:        weatherSvc,
 		Entsoe: &entsoeSetting{
 			path: filepath.Join(dataDir, entsoeTokenFile), names: cfg.priceSources,
 			fromEnv: tokenFromEnv, token: cfg.entsoeToken, svc: priceSvc, log: log,

@@ -24,6 +24,13 @@ var percentLabels = map[string]string{
 	"trend_export":      "trend teruglevering",
 	"trend_gas":         "trend gas",
 	"trend_water":       "trend water",
+	"weather_gas":       "weer gas",
+}
+
+// signed reports whether a percentage is a change (+/−) that can be
+// switched off: a trend or the weather correction.
+func signed(key string) bool {
+	return strings.HasPrefix(key, "trend_") || strings.HasPrefix(key, "weather_")
 }
 
 // percentagesText lists the percentages a forecast used, the two minimums
@@ -36,9 +43,9 @@ func percentagesText(list []forecast.Used) string {
 		}
 		var value string
 		switch {
-		case strings.HasPrefix(u.Key, "trend_") && u.Source == forecast.SourceSetting:
+		case signed(u.Key) && u.Source == forecast.SourceSetting:
 			value = "uit"
-		case strings.HasPrefix(u.Key, "trend_"):
+		case signed(u.Key):
 			sign := "+"
 			if u.Pct < 0 {
 				sign = "-"

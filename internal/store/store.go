@@ -461,6 +461,15 @@ var migrations = []string{
 	// 27: whether a manual action (an automation started by hand, from the
 	// dashboard) is switched on
 	`ALTER TABLE rules ADD COLUMN active INTEGER NOT NULL DEFAULT 0;`,
+
+	// 28: the daily mean temperature of a KNMI weather station (°C), for
+	// degree days
+	`CREATE TABLE weather_days (
+		station INTEGER NOT NULL,
+		day     TEXT NOT NULL,
+		temp_c  REAL NOT NULL,
+		PRIMARY KEY (station, day)
+	) WITHOUT ROWID;`,
 }
 
 // migrate brings the schema up to date. Before changing an existing

@@ -13,6 +13,7 @@ import (
 	"math"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
+	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 )
 
 // Settings are the user's own values; nil is automatic.
@@ -27,6 +28,11 @@ type Settings struct {
 	// Trend: correct the rest of the period by how this period's usage so
 	// far compares to the same days of the previous period.
 	Trend *bool `json:"trend,omitempty"`
+	// Weather: let the gas forecast follow degree days (the weather of the
+	// days that passed, normal weather for the days to come) instead of
+	// copying last year's weather; WeatherStation is the KNMI station.
+	Weather        *bool `json:"weather,omitempty"`
+	WeatherStation *int  `json:"weather_station,omitempty"`
 	// The uncertainty (±) of usage that follows the previous period, per
 	// kind; automatic: computed from how the months of this period differ
 	// from the same months of the previous period.
@@ -48,6 +54,8 @@ type Values struct {
 	DayMinPct         float64 `json:"day_min_pct"`
 	PeriodMinPct      float64 `json:"period_min_pct"`
 	Trend             bool    `json:"trend"`
+	Weather           bool    `json:"weather"`
+	WeatherStation    int     `json:"weather_station"`
 	ElectricityPct    float64 `json:"electricity_pct"`
 	GasPct            float64 `json:"gas_pct"`
 	WaterPct          float64 `json:"water_pct"`
@@ -63,6 +71,8 @@ var Defaults = Values{
 	DayMinPct:         92,
 	PeriodMinPct:      90,
 	Trend:             true,
+	Weather:           true,
+	WeatherStation:    weather.DefaultStation,
 	ElectricityPct:    8,
 	GasPct:            8,
 	WaterPct:          8,
@@ -145,8 +155,27 @@ func (s Settings) TrendOn() bool {
 	return Defaults.Trend
 }
 
+// WeatherOn reports whether the gas forecast follows degree days.
+func (s Settings) WeatherOn() bool {
+	if s.Weather != nil {
+		return *s.Weather
+	}
+	return Defaults.Weather
+}
+
+// Station returns the KNMI station of the degree days.
+func (s Settings) Station() int {
+	if s.WeatherStation != nil {
+		return *s.WeatherStation
+	}
+	return Defaults.WeatherStation
+}
+
 // Check refuses values out of range.
 func (s Settings) Check() error {
+	if s.WeatherStation != nil && weather.StationName(*s.WeatherStation) == "" {
+		return fmt.Errorf("onbekend weerstation %d", *s.WeatherStation)
+	}
 	check := func(name string, v *float64, lo, hi float64) error {
 		if v != nil && (math.IsNaN(*v) || *v < lo || *v > hi) {
 			return fmt.Errorf("%s moet tussen %g en %g%% liggen", name, lo, hi)
@@ -182,6 +211,8 @@ const settingKey = "forecast"
 // Service loads and saves the settings. A nil Service has no settings.
 type Service struct {
 	Store *store.Store
+	// OnChange is called after the settings were saved (optional).
+	OnChange func()
 }
 
 // Load returns the settings; empty (all automatic) when none are stored.
@@ -203,12 +234,18 @@ func (s *Service) Save(ctx context.Context, set Settings) error {
 	if err := set.Check(); err != nil {
 		return err
 	}
+	var err error
 	if set == (Settings{}) {
-		return s.Store.SaveSetting(ctx, settingKey, "")
+		err = s.Store.SaveSetting(ctx, settingKey, "")
+	} else {
+		var b []byte
+		if b, err = json.Marshal(set); err != nil {
+			return err
+		}
+		err = s.Store.SaveSetting(ctx, settingKey, string(b))
 	}
-	b, err := json.Marshal(set)
-	if err != nil {
-		return err
+	if err == nil && s.OnChange != nil {
+		s.OnChange()
 	}
-	return s.Store.SaveSetting(ctx, settingKey, string(b))
+	return err
 }

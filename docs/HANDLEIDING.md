@@ -449,6 +449,34 @@ gelden de bekende marktprijzen (ook van vandaag en morgen), en daarna het
 gemiddelde per uur van dezelfde maand vorig jaar of anders van de laatste 30
 dagen.
 
+**Gas volgt het weer.** Volgt gas de vorige periode, dan houdt de prognose
+rekening met het weer, in graaddagen: per dag 18 °C min de gemiddelde
+buitentemperatuur (nooit onder nul), gewogen per maand zoals de energiesector
+dat doet (november t/m februari 1,1; maart en oktober 1,0; april t/m
+september 0,8). De temperaturen komen van een KNMI-weerstation (standaard De
+Bilt; kies onder *Prognose (geavanceerd)* het station het dichtst bij je
+huis). De gateway haalt ze op bij het KNMI (daggegevens.knmi.nl, geen
+account nodig): bij de eerste start de laatste 21 jaar, daarna elke 6 uur
+de nieuwe dagen. Uit de gemeten dagen van de vorige periode volgt hoeveel gas
+je huis per dag gebruikt zonder verwarming en hoeveel per graaddag erbij komt.
+Daarmee:
+
+- telt voor de rest van de periode **normaal weer** (per kalenderdag het
+  gemiddelde van de laatste 20 hele jaren) in plaats van het weer van vorig
+  jaar: na een koude winter vorig jaar komt de prognose dus niet te hoog uit;
+- vergelijkt de **trend** van gas deze periode met wat dezelfde dagen van
+  vorig jaar in het weer van dit jaar zouden hebben gebruikt: een zachte
+  winter telt niet meer als zuiniger stoken;
+- tellen geschatte dagen in het verleden met het weer dat er toen was.
+
+De kaart noemt de graaddagen van de rest van de periode tegen die van
+dezelfde dagen vorig jaar, en onder de percentages het effect (*weer gas
++4%*). Zonder weergegevens (de eerste keer ophalen loopt nog of het KNMI is
+niet bereikbaar), met minder dan 60 gemeten dagen in de vorige periode, of
+als gas niet met de kou oploopt (geen gasverwarming), rekent de prognose
+zoals voorheen. Je zet de weercorrectie uit onder *Prognose (geavanceerd)*;
+dan haalt de gateway ook niets meer op bij het KNMI.
+
 **De bandbreedte** is de verwachte uitkomst plus en min een marge. Die komt
 uit onafhankelijke onzekerheden, gecombineerd als de wortel uit de som van
 de kwadraten (ze tellen dus niet gewoon op):
@@ -463,8 +491,8 @@ de kwadraten (ze tellen dus niet gewoon op):
 Onder de kaart staan de percentages die de prognose gebruikt, met waar ze
 vandaan komen (*berekend uit 4 maanden*, *standaard* of *zelf ingesteld*).
 Je past ze aan onder **Instellingen → Prognose (geavanceerd)**: een eigen
-waarde gaat voor tot je hem terugzet op *Automatisch*; ook de trend kun je
-daar uitzetten en de 90% en 92% wijzigen. Daar zie je ook wat de automatische
+waarde gaat voor tot je hem terugzet op *Automatisch*; ook de trend en de
+weercorrectie kun je daar uitzetten en de 90% en 92% wijzigen. Daar zie je ook wat de automatische
 waarde nu is.
 
 **Vergelijken ("wat als").** Onderaan de weergave **Kosten** maak je scenario's: een
@@ -1405,6 +1433,7 @@ Alles via omgevingsvariabelen (of dezelfde opties als vlag, zie
 | `HWLOCAL_DEVICE_CA` | | extra CA voor apparaten (alleen voor de simulator) |
 | `HWLOCAL_NORDPOOL_URL` | | ander adres voor Nord Pool (alleen voor de simulator) |
 | `HWLOCAL_ENERGYZERO_URL` | | ander adres voor EnergyZero (alleen voor de simulator) |
+| `HWLOCAL_KNMI_URL` | | ander adres voor de daggegevens van het KNMI (alleen voor de simulator) |
 | `HWLOCAL_TADO_URL` | | ander adres voor tado, inloggen en API (alleen voor de nep-tado van de simulator; tado wordt dan elke 10 s uitgelezen) |
 | `HWLOCAL_ISTA_URL` | | ander adres voor mijn.ista.nl (alleen voor de simulator) |
 | `HWLOCAL_ISTA_PACE` | `700ms` | pauze tussen verzoeken aan ista bij het ophalen van historie (`-1ns`: geen, alleen voor de simulator) |
@@ -1586,8 +1615,8 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `PUT /api/settings/mail` | `{"host","port","security":"starttls"\|"tls"\|"none","user","password","from"}`; zonder `password` blijft het opgeslagen wachtwoord (bij dezelfde server en gebruiker), `clear_password` wist het; `host` leeg zet e-mail uit |
 | `POST /api/settings/mail/test` `{"to"}` | testmail sturen |
 | `GET /api/settings/entsoe` | of er een ENTSO-E-token is ingesteld (het token zelf nooit) |
-| `GET /api/settings/forecast` | de percentages van de prognose: `settings` (eigen waarden; ontbrekend = automatisch), `defaults`, en per prognose (`used.electricity`, `.water`, `.heating`) de gebruikte percentages (`key`, `pct`, `source`: `computed`/`default`/`setting`, `auto` bij een eigen waarde, `months`) of waarom er geen prognose is (`error`) |
-| `PUT /api/settings/forecast` | eigen waarden opslaan, bijv. `{"period_min_pct": 85, "trend": false, "gas_pct": 6}`; `{}` zet alles terug op automatisch; geeft hetzelfde als `GET` |
+| `GET /api/settings/forecast` | de percentages van de prognose: `settings` (eigen waarden; ontbrekend = automatisch), `defaults`, `stations` (de KNMI-weerstations), `weather` (het gekozen station, de opgehaalde dagen en of er genoeg zijn: `ready`), en per prognose (`used.electricity`, `.water`, `.heating`) de gebruikte percentages (`key`, `pct`, `source`: `computed`/`default`/`setting`, `auto` bij een eigen waarde, `months`) of waarom er geen prognose is (`error`) |
+| `PUT /api/settings/forecast` | eigen waarden opslaan, bijv. `{"period_min_pct": 85, "trend": false, "gas_pct": 6, "weather_station": 370}` (`"weather": false` zet de weercorrectie uit); `{}` zet alles terug op automatisch; geeft hetzelfde als `GET` |
 | `PUT /api/settings/entsoe` | `{"token": "..."}` instellen na controle bij ENTSO-E; `""` verwijdert het |
 | `GET /api/settings/access` | toegang op afstand: Tailscale aan/uit, extra hostnamen, Tailscale-adressen van deze computer |
 | `PUT /api/settings/access` | `{"tailscale": true, "hosts": ["pc.tail1234.ts.net"]}`; via Tailscale alleen beperken, niet uitbreiden |
@@ -1686,9 +1715,10 @@ sluit; hooguit vijf minuten per opdracht.
   de batterijen zelf; de Thuisbatterij-plugin toont het gemiddelde van de
   batterijen die de gateway uitleest.
 - Energiecontracten en kosten: zie [docs/CONTRACTS.md](CONTRACTS.md).
-- Prognose: de trend en de berekende marge vergelijken deze periode met de
-  vorige zonder rekening te houden met het weer; een koude winter vorig jaar
-  maakt de gasprognose dus hoger. Zonder ingevuld jaarverbruik is er pas een
+- Prognose: alleen gas volgt het weer (graaddagen); stroom niet, dus ook niet
+  een warmtepomp of elektrische verwarming. De weercorrectie gebruikt
+  KNMI-stations in Nederland. De marge houdt rekening met afwijkingen per
+  maand, maar niet apart met hoe koud de rest van de winter wordt. Zonder ingevuld jaarverbruik is er pas een
   prognose als de 12 maanden vóór de afrekenperiode voor 90% gemeten of
   geïmporteerd zijn.
 - ista: er is geen officiële API; verandert ista de website, dan kan het

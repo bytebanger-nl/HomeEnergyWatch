@@ -6,6 +6,7 @@ import (
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/forecast"
+	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 )
 
 // forecastUse is what the forecast of one timeline uses now: its
@@ -25,7 +26,13 @@ func (s *Server) getForecastSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "instellingen niet beschikbaar")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"settings": set, "defaults": forecast.Defaults, "used": s.forecastUses(r.Context())})
+	out := map[string]any{"settings": set, "defaults": forecast.Defaults, "used": s.forecastUses(r.Context()), "stations": weather.Stations()}
+	if s.Weather != nil {
+		if st, err := s.Weather.Status(r.Context()); err == nil {
+			out["weather"] = st
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) putForecastSettings(w http.ResponseWriter, r *http.Request) {

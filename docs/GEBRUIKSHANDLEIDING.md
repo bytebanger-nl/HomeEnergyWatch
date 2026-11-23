@@ -295,7 +295,10 @@ De rest van de periode schat de app met het **verwacht jaarverbruik** uit het
 contract als je dat invult. Anders volgt hij je verbruik van dezelfde dagen
 in de **vorige periode** (de 12 maanden vóór deze afrekenperiode), als daarvan
 minstens 90% gemeten of geïmporteerd is; gebruik je tot nu toe stelselmatig
-meer of minder, dan houdt hij daar rekening mee. Is er geen van beide, dan
+meer of minder, dan houdt hij daar rekening mee. Voor gas rekent hij met
+het **weer**: met normaal weer voor de rest van de periode (het gemiddelde
+van de laatste 20 jaar, van het KNMI) in plaats van het weer van vorig jaar,
+en een zachte winter telt niet als zuiniger stoken. Is er geen van beide, dan
 toont de kaart geen prognose maar zegt hij wat er ontbreekt: vul dan het
 jaarverbruik in, of importeer je historie (hoofdstuk 10).
 
@@ -638,7 +641,9 @@ van de tellerstand, of vraagt hij het je.
   eindafrekening rekent, voor stroom, gas, water en verwarming. Per
   percentage zie je de automatische waarde (berekend uit je metingen of
   standaard) en kun je een eigen waarde invullen; *Automatisch* zet hem
-  terug, *Alles automatisch* zet alles terug. Je hoeft hier normaal niets te
+  terug, *Alles automatisch* zet alles terug. Hier kies je ook het
+  KNMI-weerstation voor de weercorrectie van gas (het dichtst bij je huis;
+  standaard De Bilt) of zet je die uit. Je hoeft hier normaal niets te
   doen.
 - **Toegang op afstand**: met *Toegang via Tailscale* open je de app ook
   buiten huis, zonder een poort in je router open te zetten. Met *Tailscale

@@ -837,7 +837,11 @@ export const PERCENT_LABEL = {
   trend_export: "trend teruglevering",
   trend_gas: "trend gas",
   trend_water: "trend water",
+  weather_gas: "weer gas",
 };
+
+// keys of a correction that is a change (+/−) and can be switched off
+const signed = (key) => key.startsWith("trend_") || key.startsWith("weather_");
 
 /** Where a percentage comes from: "berekend uit 4 maanden", "standaard" or "zelf ingesteld". */
 export function percentSource(source, months) {
@@ -847,13 +851,13 @@ export function percentSource(source, months) {
 
 /** One used percentage as text, e.g. "marge op het gasverbruik ±6% (berekend uit 4 maanden)". */
 export function percentValue(key, pct) {
-  if (key.startsWith("trend_")) return `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${nf1.format(Math.abs(pct))}%`;
+  if (signed(key)) return `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${nf1.format(Math.abs(pct))}%`;
   if (key === "period_min" || key === "day_min") return `${nf1.format(pct)}%`;
   return `±${nf1.format(pct)}%`;
 }
 
 function percentText(u) {
-  const value = u.key.startsWith("trend_") && u.source === "setting" ? `uit (berekend: ${percentValue(u.key, u.auto ?? 0)})` : percentValue(u.key, u.pct);
+  const value = signed(u.key) && u.source === "setting" ? `uit (berekend: ${percentValue(u.key, u.auto ?? 0)})` : percentValue(u.key, u.pct);
   return `${PERCENT_LABEL[u.key] || u.key} ${value} (${percentSource(u.source, u.months)})`;
 }
 
@@ -893,6 +897,13 @@ function sourceParts(m, fields) {
     let text = `${previous.map((k) => FIELD[k].name).join(", ")} uit dezelfde dagen van de vorige periode (${previousPeriod(m)}, ${nf0.format((m.previous_coverage || 0) * 100)}% gemeten)`;
     if (m.profile_days && !entered.length) text += `; ${m.profile_days} ${m.profile_days === 1 ? "dag" : "dagen"} daarvan niet gemeten, die komen uit het jaarverbruik van die periode`;
     parts.push(text);
+  }
+  const w = m.weather;
+  if (w && previous.includes("gas_m3")) {
+    const range = `${w.normal_from}–${w.normal_to}`;
+    parts.push(w.applied
+      ? `gas gecorrigeerd voor het weer (KNMI ${w.station_name}): normaal weer voor de rest van de periode, ${nf0.format(w.degree_days)} graaddagen tegen ${nf0.format(w.last_degree_days)} op dezelfde dagen vorig jaar (gemiddelde ${range}); vorig jaar was ${nf1.format(w.base_m3)} m³ per dag plus ${nf1.format(w.per_degree_day_m3)} m³ per graaddag`
+      : `gas niet gecorrigeerd voor het weer (uitgezet onder Instellingen)`);
   }
   return parts;
 }

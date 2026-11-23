@@ -162,6 +162,8 @@ type Calculator struct {
 	Settle time.Duration
 	// Forecast holds the settings of the advance forecast (nil: automatic)
 	Forecast *forecast.Service
+	// Weather serves degree days for the gas forecast (optional)
+	Weather Weather
 
 	mu   sync.Mutex
 	gen  uint64                         // bumped by every invalidation

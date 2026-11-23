@@ -32,6 +32,7 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/report"
 	"github.com/bytebanger-nl/homeenergywatch/internal/rules"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
+	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 )
 
 // Info is returned by GET /api/info.
@@ -65,7 +66,9 @@ type Server struct {
 	Scenarios *costs.Scenarios // optional: what-if contracts
 	// Forecast: the settings of the forecasts (optional; nil is automatic)
 	Forecast *forecast.Service
-	Entsoe   TokenSetting // optional: the ENTSO-E API token
+	// Weather: the degree days of the gas forecast (optional)
+	Weather *weather.Service
+	Entsoe  TokenSetting // optional: the ENTSO-E API token
 	// WaterContracts and WaterCosts: the water timeline (optional), priced
 	// on the water meter's quarter hours under /api/water.
 	WaterContracts *costs.Contracts

@@ -150,7 +150,7 @@ for arch in "${archs[@]}"; do
 	start() {
 		HWLOCAL_DATA_DIR=$data HWLOCAL_HTTP_ADDR=127.0.0.1:$port \
 			HWLOCAL_DEVICE_CA=$work/ca.pem HWLOCAL_DISCOVERY=false HWLOCAL_INTERVAL=1s \
-			HWLOCAL_NORDPOOL_URL=http://127.0.0.1:18080 HWLOCAL_ENERGYZERO_URL=http://127.0.0.1:18080 \
+			HWLOCAL_NORDPOOL_URL=http://127.0.0.1:18080 HWLOCAL_ENERGYZERO_URL=http://127.0.0.1:18080 HWLOCAL_KNMI_URL=http://127.0.0.1:18080 \
 			HWLOCAL_PRICE_BACKFILL_FROM="$(date -d yesterday +%F)" \
 			"$@" "$work/hwlocal-$arch" >>"$log" 2>&1 &
 		pid=$!

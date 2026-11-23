@@ -103,6 +103,8 @@ type Method struct {
 	Percentages []forecast.Used `json:"percentages,omitempty"`
 	// Prices of dynamic contracts: "month_last_year", "last_30_days" or "mixed".
 	Prices string `json:"prices,omitempty"`
+	// Weather: how gas followed degree days, when it could.
+	Weather *WeatherMethod `json:"weather,omitempty"`
 }
 
 // Sources of the usage of a field in the forecast.
@@ -440,7 +442,7 @@ func percentagesFor(list []forecast.Used, part string) []forecast.Used {
 	other := map[string]bool{}
 	switch part {
 	case PartElectricity:
-		other = map[string]bool{"usage_gas": true, "trend_gas": true}
+		other = map[string]bool{"usage_gas": true, "trend_gas": true, "weather_gas": true}
 	case PartGas:
 		other = map[string]bool{"usage_electricity": true, "trend_import": true, "trend_export": true}
 	}
@@ -686,6 +688,8 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 
 	// the previous period: how much of it is measured, and its yearly usage
 	var prevSum, prevShare Estimate
+	var prevDays []string // measured days of the previous period
+	var prevGas []float64 // and their gas
 	days, measuredDays := 0, 0
 	for d := prevFrom; d.Before(from); d = d.AddDate(0, 0, 1) {
 		days++
@@ -694,11 +698,14 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 			continue
 		}
 		measuredDays++
+		gas := 0.0
 		for _, q := range c.fillDay(qs, d) {
 			for _, f := range fields {
 				prevSum.set(f, prevSum.get(f)+fieldVal(q, f))
 			}
+			gas += val(q.GasM3)
 		}
+		prevDays, prevGas = append(prevDays, d.Format(dateLayout)), append(prevGas, gas)
 		for _, f := range fields {
 			prevShare.set(f, prevShare.get(f)+dayShare(profileOf(f), d))
 		}
@@ -751,6 +758,16 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 	}
 	sim.method.Sources = src
 
+	// gas by degree days: fitted on the previous period, to compare this
+	// period with it and to estimate its rest by normal weather
+	var gm *gasModel
+	weatherOn := set.WeatherOn()
+	if !c.water() && src["gas_m3"] == SourcePrevious && c.Weather != nil {
+		if dd, err := c.Weather.DegreeDays(ctx, prevFrom, to); err == nil && dd != nil {
+			gm, _ = fitGas(dd, prevDays, prevGas)
+		}
+	}
+
 	// this period so far against the same days of the previous period: the
 	// trend, and per month the spread around it
 	type monthSums struct {
@@ -759,6 +776,7 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 	}
 	months := map[string]*monthSums{}
 	var trendCur, trendLy Estimate
+	trendLyGasW := 0.0 // gas of the compared days of the previous period at this period's weather
 	trendDays, heatDays := 0, 0
 	if anyPrevious {
 		for d := from; d.Before(to) && !d.AddDate(0, 0, 1).After(now); d = d.AddDate(0, 0, 1) {
@@ -785,12 +803,17 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 					ms.cur.set(f, ms.cur.get(f)+v)
 				}
 			}
+			lyGas := 0.0
 			for _, q := range c.fillDay(ly, lyd) {
 				for _, f := range fields {
 					v := fieldVal(q, f)
 					trendLy.set(f, trendLy.get(f)+v)
 					ms.ly.set(f, ms.ly.get(f)+v)
 				}
+				lyGas += val(q.GasM3)
+			}
+			if gm != nil {
+				trendLyGasW += lyGas * gm.factor(d.Format(dateLayout), lyd.Format(dateLayout))
 			}
 		}
 	}
@@ -803,6 +826,10 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 			continue
 		}
 		r := trendCur.get(f) / trendLy.get(f)
+		if f == "gas_m3" && gm != nil && weatherOn && trendLyGasW > 0 {
+			// against what the same days would have used in this weather
+			r = trendCur.get(f) / trendLyGasW
+		}
 		change := math.Round((r-1)*1000) / 10
 		u := forecast.Used{Key: trendKeys[f], Pct: change, Source: forecast.SourceComputed, Months: trendMonths}
 		if set.TrendOn() {
@@ -896,15 +923,27 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 	}
 	// estimateDay returns the estimated quarter hours of day d, and whether
 	// the main field follows the same day of the previous period
+	var gasPlain, gasWeather float64 // gas of the days to come without and with the weather
+	var ddRest, ddLast float64       // their degree days, and of the same days a year earlier
 	estimateDay := func(d time.Time) ([]store.Quarter, bool) {
 		out := profileDay(d, Estimate{}) // the quarter hours of d
 		var base, fromContract map[int64]store.Quarter
 		fromLastYear := false
+		wf := 1.0 // gas compared to the same day a year earlier, by the weather
+		future := d.AddDate(0, 0, 1).After(now)
 		if anyPrevious {
 			lyd := d.AddDate(-1, 0, 0)
 			if ly := lastYearByDay[lyd.Format(dateLayout)]; usable(ly, lyd) {
 				base = bySlot(onDay(c.fillDay(ly, lyd), d, loc))
 				fromLastYear = true
+				if gm != nil {
+					wf = gm.factor(d.Format(dateLayout), lyd.Format(dateLayout))
+					if future && !d.Before(from) {
+						h, _ := gm.dd.Expected(d.Format(dateLayout))
+						ddRest += h
+						ddLast += gm.dd.Actual[lyd.Format(dateLayout)]
+					}
+				}
 			} else {
 				base = bySlot(profileDay(d, prevYearly))
 			}
@@ -922,6 +961,15 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 					v = fieldVal(fromContract[k], f)
 				case SourcePrevious:
 					v = fieldVal(base[k], f) * ratio[f]
+					if f == "gas_m3" && fromLastYear && gm != nil {
+						if future && !d.Before(from) {
+							gasPlain += v
+							gasWeather += v * wf
+						}
+						if weatherOn {
+							v *= wf
+						}
+					}
 				}
 				setField(q, f, v)
 			}
@@ -982,6 +1030,22 @@ func (c *Calculator) simulate(ctx context.Context, deviceID string, tl Timeline,
 			} else {
 				sim.method.ProfileDays++
 			}
+		}
+	}
+
+	if gm != nil && gasPlain > 0 {
+		effect := math.Round((gasWeather/gasPlain-1)*1000) / 10
+		months := int(math.Round(float64(gm.n) / daysPerMonthMean))
+		u := forecast.Used{Key: "weather_gas", Pct: effect, Source: forecast.SourceComputed, Months: months}
+		if !weatherOn {
+			u = forecast.Used{Key: "weather_gas", Pct: 0, Source: forecast.SourceSetting, Auto: &effect, AutoSource: forecast.SourceComputed, Months: months}
+		}
+		sim.method.Percentages = append(sim.method.Percentages, u)
+		sim.method.Weather = &WeatherMethod{
+			Station: gm.dd.Station, StationName: gm.dd.StationName,
+			BaseM3: math.Round(gm.a*100) / 100, PerDegreeDayM3: math.Round(gm.b*1000) / 1000, Days: gm.n,
+			NormalFrom: gm.dd.NormalFrom, NormalTo: gm.dd.NormalTo,
+			DegreeDays: math.Round(ddRest), LastDegreeDays: math.Round(ddLast), Applied: weatherOn,
 		}
 	}
 
