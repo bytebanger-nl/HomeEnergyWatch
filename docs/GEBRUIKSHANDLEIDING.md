@@ -295,9 +295,10 @@ De rest van de periode schat de app met het **verwacht jaarverbruik** uit het
 contract als je dat invult. Anders volgt hij je verbruik van dezelfde dagen
 in de **vorige periode** (de 12 maanden vóór deze afrekenperiode), als daarvan
 minstens 90% gemeten of geïmporteerd is; gebruik je tot nu toe stelselmatig
-meer of minder, dan houdt hij daar rekening mee. Voor gas rekent hij met
-het **weer**: met normaal weer voor de rest van de periode (het gemiddelde
-van de laatste 20 jaar, van het KNMI) in plaats van het weer van vorig jaar,
+meer of minder, dan houdt hij daar rekening mee. Voor gas en voor de stroom
+van een airco met een gekoppelde meter rekent hij met het **weer**: met
+normaal weer voor de rest van de periode (het gemiddelde van de laatste 20
+jaar, van het KNMI) in plaats van het weer van vorig jaar,
 en een zachte winter telt niet als zuiniger stoken. Is er geen van beide, dan
 toont de kaart geen prognose maar zegt hij wat er ontbreekt: vul dan het
 jaarverbruik in, of importeer je historie (hoofdstuk 10).
@@ -642,7 +643,7 @@ van de tellerstand, of vraagt hij het je.
   percentage zie je de automatische waarde (berekend uit je metingen of
   standaard) en kun je een eigen waarde invullen; *Automatisch* zet hem
   terug, *Alles automatisch* zet alles terug. Hier kies je ook het
-  KNMI-weerstation voor de weercorrectie van gas (het dichtst bij je huis;
+  KNMI-weerstation voor de weercorrectie van gas en airco (het dichtst bij je huis;
   standaard De Bilt) of zet je die uit. Je hoeft hier normaal niets te
   doen.
 - **Toegang op afstand**: met *Toegang via Tailscale* open je de app ook
@@ -675,7 +676,9 @@ apart), water en verwarming (ista), elk met kosten per dag en hun opbouw,
 de vergelijking met eerdere jaren per maand, verbruik en kosten per
 apparaat (ook per radiator van ista), je thuisbatterij (geladen, ontladen,
 rendement en wat het verschuiven opleverde), je klimaatapparaten (uren aan,
-temperaturen en het verbruik van de gekoppelde meter), je wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de
+de kamertemperatuur (van tado, of anders van de airco zelf), de
+buitentemperatuur van het KNMI en het
+verbruik van de gekoppelde meter), je wat-als-scenario's, de netkwaliteit en als laatste het voorschot en de
 prognose. De prognose gaat over wat je verder kiest: kies je stroom en gas,
 dan zie je geen prognose van water; kies je alleen verwarming, dan alleen
 die van verwarming. Kies je niets anders dan de prognose, dan staat alles

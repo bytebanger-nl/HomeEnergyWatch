@@ -85,3 +85,37 @@ func TestPluginMetersAndSamples(t *testing.T) {
 		t.Fatalf("cascade: %v %v", m, pts)
 	}
 }
+
+// ClimateMeters lists each meter of a climate device once, and leaves out
+// the meters of the excluded plugin types.
+func TestClimateMeters(t *testing.T) {
+	st, _ := openTest(t)
+	ctx := context.Background()
+	for _, p := range []PluginInstance{{ID: "ac", Type: "mhi", Enabled: true}, {ID: "bat", Type: "homewizard_battery", Enabled: true}} {
+		if err := st.SavePlugin(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []PluginDevice{{ID: "a1", PluginID: "ac"}, {ID: "a2", PluginID: "ac"}, {ID: "b1", PluginID: "bat"}} {
+		if err := st.SavePluginDevice(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"m1", "m2"} {
+		if err := st.SaveDevice(ctx, Device{ID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for pd, m := range map[string]string{"a1": "m1", "a2": "m1", "b1": "m2"} {
+		if err := st.SetPluginMeter(ctx, pd, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.ClimateMeters(ctx, "homewizard_battery")
+	if err != nil || len(got) != 1 || got[0] != "m1" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if got, _ := st.ClimateMeters(ctx); len(got) != 2 {
+		t.Fatalf("without exclusions: %v", got)
+	}
+}

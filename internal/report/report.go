@@ -97,10 +97,15 @@ type Builder struct {
 	Scenarios  *costs.Scenarios  // optional
 	Ista       *ista.Service     // optional: heating
 	Compare    *compare.Service  // optional: the comparison with earlier years
-	Devices    func() []Device
-	Loc        *time.Location
-	Now        func() time.Time
-	Version    string
+	// Weather gives the mean outdoor temperature (KNMI) of a period
+	// (optional; weather.Service)
+	Weather interface {
+		MeanTemp(ctx context.Context, from, to time.Time) (*float64, string, error)
+	}
+	Devices func() []Device
+	Loc     *time.Location
+	Now     func() time.Time
+	Version string
 }
 
 // Request asks for a report over [From, To): local midnights.

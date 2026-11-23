@@ -194,6 +194,17 @@ de saldering van af en worden dus ook opnieuw berekend.
   `weather_gas` in `Method.Percentages` is het effect op het gas van de rest
   van de periode, `Method.Weather` de fit en de graaddagen. Zonder fit of
   graaddagen: zoals zonder weer.
+  Afname met bron `previous`: het verbruik van de meters van klimaatapparaten
+  (`Calculator.Climate`, `store.ClimateMeters`: alle plugins behalve de
+  thuisbatterij; per dag opgeteld, alleen dagen die elke meter mat) wordt
+  gefit als a + b × graaddagen + c × koelgraaddagen (gemiddelde − 18 °C, niet
+  gewogen); een term onder nul valt weg en de rest wordt opnieuw gefit. Een
+  dag die dezelfde dag een jaar eerder volgt, krijgt het verschil van het
+  model tussen zijn weer en dat van een jaar eerder erbij (nooit meer eraf dan
+  de airco toen gebruikte), verdeeld over de kwartieren zoals de airco toen
+  draaide; de trend van de afname deelt door de zo gecorrigeerde afname van
+  de vergeleken dagen. `weather_electricity` en `Method.WeatherElectricity`.
+  Nooit de sensoren van een apparaat zelf.
 - Dynamische prijzen: opgeslagen prijzen waar bekend; anders het gemiddelde
   per uur van dezelfde maand vorig jaar (minimaal 20 dagen), of anders van de
   laatste 30 dagen.

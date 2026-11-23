@@ -162,8 +162,12 @@ type Calculator struct {
 	Settle time.Duration
 	// Forecast holds the settings of the advance forecast (nil: automatic)
 	Forecast *forecast.Service
-	// Weather serves degree days for the gas forecast (optional)
+	// Weather serves degree days for the forecast of gas and of the
+	// climate devices' electricity (optional)
 	Weather Weather
+	// Climate returns the HomeWizard meters of the climate devices (air
+	// conditioners, tado), whose usage follows the weather (optional)
+	Climate func(ctx context.Context) ([]string, error)
 
 	mu   sync.Mutex
 	gen  uint64                         // bumped by every invalidation

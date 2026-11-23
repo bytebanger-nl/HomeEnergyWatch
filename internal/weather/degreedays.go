@@ -17,6 +17,14 @@ func DegreeDays(month time.Month, t float64) float64 {
 	return math.Max(0, BaseTemp-t) * monthWeight(month)
 }
 
+// CoolBaseTemp is the daily mean temperature above which a house may be
+// cooled (°C).
+const CoolBaseTemp = 18
+
+// CoolingDegreeDays returns the cooling degree days of a day with mean
+// temperature t: t minus 18 °C, never below zero (not weighted).
+func CoolingDegreeDays(t float64) float64 { return math.Max(0, t-CoolBaseTemp) }
+
 func monthWeight(m time.Month) float64 {
 	switch {
 	case m >= time.April && m <= time.September:
@@ -39,8 +47,23 @@ type Degrees struct {
 	// over NormalFrom..NormalTo, smoothed over a few weeks.
 	Normal               map[string]float64
 	NormalFrom, NormalTo int // years
+	// CoolActual and CoolNormal: the same for cooling degree days.
+	CoolActual map[string]float64
+	CoolNormal map[string]float64
 	// Last: the last measured day, "" when none.
 	Last string
+}
+
+// ExpectedCool returns the cooling degree days of a day like Expected.
+func (d *Degrees) ExpectedCool(date string) (float64, bool) {
+	if v, ok := d.CoolActual[date]; ok {
+		return v, true
+	}
+	if len(date) < 10 {
+		return 0, false
+	}
+	v, ok := d.CoolNormal[date[5:10]]
+	return v, ok
 }
 
 // Expected returns the degree days of a day: measured when known, else

@@ -128,13 +128,13 @@ function forecastCard() {
   const nowText = (data, row) => {
     const out = [];
     for (const [tl, use] of Object.entries(data.used || {})) {
-      const keys = row.used === "trend" ? Object.keys(PERCENT_LABEL).filter((k) => k.startsWith("trend_")) : [row.used];
+      const keys = row.used === "trend" || row.used === "weather" ? Object.keys(PERCENT_LABEL).filter((k) => k.startsWith(`${row.used}_`)) : [row.used];
       for (const u of use.percentages || []) {
         if (!keys.includes(u.key)) continue;
         const own = u.source === "setting";
         const value = own ? u.auto ?? u.pct : u.pct;
         const source = own ? u.auto_source || "default" : u.source;
-        const label = row.used === "trend" ? `${PERCENT_LABEL[u.key]} ${TIMELINE_NAME[tl] === "stroom en gas" ? "" : `(${TIMELINE_NAME[tl]}) `}` : `${TIMELINE_NAME[tl]} `;
+        const label = row.used === "trend" || row.used === "weather" ? `${PERCENT_LABEL[u.key]} ${TIMELINE_NAME[tl] === "stroom en gas" ? "" : `(${TIMELINE_NAME[tl]}) `}` : `${TIMELINE_NAME[tl]} `;
         out.push(`${label}${percentValue(u.key, value)} (${percentSource(source, u.months)})`);
       }
     }
@@ -160,20 +160,20 @@ function forecastCard() {
       "Gebruik je tot nu toe stelselmatig meer of minder dan in dezelfde maanden van de vorige periode (na minstens 2 maanden; bij gas minstens een maand in het stookseizoen), dan volgt de rest van de periode die trend. Bij gas is het weer daar al uit gehaald als de weercorrectie aan staat." +
       (trendNow.length ? ` Nu berekend: ${trendNow.join(", ")}.` : " Nu nog niet berekend."))));
 
-    // the weather correction of gas, and its KNMI station
-    const weatherSel = h("select", { "aria-label": "Weercorrectie gas" },
+    // the weather correction of gas and the air conditioner, and its KNMI station
+    const weatherSel = h("select", { "aria-label": "Weercorrectie" },
       h("option", { value: "" }, "Automatisch (aan)"), h("option", { value: "off" }, "Uit"));
     weatherSel.value = set.weather === false ? "off" : "";
     const station = h("select", { "aria-label": "Weerstation" },
       ...(data.stations || []).map((s) => h("option", { value: String(s.id) }, `${s.name}${s.id === def.weather_station ? " (standaard)" : ""}`)));
     station.value = String(set.weather_station ?? def.weather_station);
-    const weatherNow = nowText(data, { used: "weather_gas" });
+    const weatherNow = nowText(data, { used: "weather" });
     const ws = data.weather;
     const status = !ws ? "" : ws.ready
       ? ` Weergegevens van ${ws.station_name} tot en met ${ws.last ? longDate.format(new Date(ws.last)) : "?"}.`
       : ` De weergegevens van ${ws.station_name} worden nog opgehaald bij het KNMI (${ws.days} dagen binnen); tot die er zijn rekent de prognose zonder weercorrectie.`;
-    rows.splice(3, 0, h("div", { class: "forecast-row" }, field("Weercorrectie gas", h("div", { class: "row" }, weatherSel, station),
-      "Gas voor verwarming hangt af van het weer. Met de weercorrectie rekent de prognose voor de rest van de periode met normaal weer (het gemiddelde van de laatste 20 jaar, in graaddagen van het KNMI-station dat je kiest) in plaats van met het weer van vorig jaar, en haalt het weer uit de trend. Kies het station dat het dichtst bij je huis ligt." +
+    rows.splice(3, 0, h("div", { class: "forecast-row" }, field("Weercorrectie gas en airco", h("div", { class: "row" }, weatherSel, station),
+      "Gas voor verwarming en de stroom van een airco (de meter die je eraan koppelde) hangen af van het weer. Met de weercorrectie rekent de prognose voor de rest van de periode met normaal weer (het gemiddelde van de laatste 20 jaar, in graaddagen en, voor koelen, koelgraaddagen van het KNMI-station dat je kiest) in plaats van met het weer van vorig jaar, en haalt het weer uit de trend. De buitensensor van de airco wordt niet gebruikt. Kies het station dat het dichtst bij je huis ligt." +
       (weatherNow.length ? ` Nu berekend: ${weatherNow.join(", ")}.` : " Nu nog niet berekend.") + status)));
 
     const errors = Object.entries(data.used || {}).filter(([, u]) => u.error).map(([tl, u]) => h("p", { class: "hint" }, `${TIMELINE_NAME[tl][0].toUpperCase()}${TIMELINE_NAME[tl].slice(1)}: ${u.error}`));

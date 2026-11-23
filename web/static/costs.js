@@ -838,6 +838,7 @@ export const PERCENT_LABEL = {
   trend_gas: "trend gas",
   trend_water: "trend water",
   weather_gas: "weer gas",
+  weather_electricity: "weer stroom (airco)",
 };
 
 // keys of a correction that is a change (+/−) and can be switched off
@@ -898,14 +899,20 @@ function sourceParts(m, fields) {
     if (m.profile_days && !entered.length) text += `; ${m.profile_days} ${m.profile_days === 1 ? "dag" : "dagen"} daarvan niet gemeten, die komen uit het jaarverbruik van die periode`;
     parts.push(text);
   }
-  const w = m.weather;
-  if (w && previous.includes("gas_m3")) {
-    const range = `${w.normal_from}–${w.normal_to}`;
-    parts.push(w.applied
-      ? `gas gecorrigeerd voor het weer (KNMI ${w.station_name}): normaal weer voor de rest van de periode, ${nf0.format(w.degree_days)} graaddagen tegen ${nf0.format(w.last_degree_days)} op dezelfde dagen vorig jaar (gemiddelde ${range}); vorig jaar was ${nf1.format(w.base_m3)} m³ per dag plus ${nf1.format(w.per_degree_day_m3)} m³ per graaddag`
-      : `gas niet gecorrigeerd voor het weer (uitgezet onder Instellingen)`);
-  }
+  if (m.weather && previous.includes("gas_m3")) parts.push(weatherText("gas", m.weather));
+  if (m.weather_electricity && previous.includes("import_kwh")) parts.push(weatherText("het stroomverbruik van de airco (de gekoppelde meter)", m.weather_electricity));
   return parts;
+}
+
+/** How a part of the forecast followed the weather (costs.WeatherMethod). */
+function weatherText(what, w) {
+  if (!w.applied) return `${what} niet gecorrigeerd voor het weer (uitgezet onder Instellingen)`;
+  const u = w.unit;
+  let model = `${nf1.format(w.base)} ${u} per dag plus ${nf1.format(w.per_degree_day)} ${u} per graaddag`;
+  if (w.per_cooling_degree_day) model += ` en ${nf1.format(w.per_cooling_degree_day)} ${u} per koelgraaddag`;
+  let days = `${nf0.format(w.degree_days)} graaddagen tegen ${nf0.format(w.last_degree_days)}`;
+  if (w.per_cooling_degree_day) days += `, ${nf0.format(w.cooling_degree_days)} koelgraaddagen tegen ${nf0.format(w.last_cooling_degree_days)}`;
+  return `${what} gecorrigeerd voor het weer (KNMI ${w.station_name}): normaal weer voor de rest van de periode, ${days} op dezelfde dagen vorig jaar (gemiddelde ${w.normal_from}–${w.normal_to}); vorig jaar was het ${model}`;
 }
 
 function waterMethodText(f) {

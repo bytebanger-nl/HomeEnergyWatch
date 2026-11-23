@@ -209,14 +209,16 @@ func (s *Service) DegreeDays(ctx context.Context, from, to time.Time) (*Degrees,
 		}
 		years := map[string]bool{}
 		dd := make(map[string]float64, len(days))
+		cool := make(map[string]float64, len(days))
 		for _, d := range days {
 			years[d.Day[:4]] = true
 			dd[d.Day] = degreeDaysOf(d)
+			cool[d.Day] = CoolingDegreeDays(d.TempC)
 		}
 		if len(years) < minNormalYears {
 			return nil, nil
 		}
-		cached = &Degrees{Station: station, StationName: StationName(station), Normal: normals(dd), NormalFrom: nf, NormalTo: nt}
+		cached = &Degrees{Station: station, StationName: StationName(station), Normal: normals(dd), CoolNormal: normals(cool), NormalFrom: nf, NormalTo: nt}
 		s.mu.Lock()
 		s.cache, s.cgen = cached, gen
 		s.mu.Unlock()
@@ -228,8 +230,10 @@ func (s *Service) DegreeDays(ctx context.Context, from, to time.Time) (*Degrees,
 	}
 	out := *cached
 	out.Actual = make(map[string]float64, len(days))
+	out.CoolActual = make(map[string]float64, len(days))
 	for _, d := range days {
 		out.Actual[d.Day] = degreeDaysOf(d)
+		out.CoolActual[d.Day] = CoolingDegreeDays(d.TempC)
 		out.Last = d.Day
 	}
 	return &out, nil
@@ -263,4 +267,25 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	d, err := s.DegreeDays(ctx, time.Now(), time.Now())
 	return Status{Station: station, StationName: StationName(station), Days: n, Last: last, Ready: d != nil}, err
+}
+
+// MeanTemp returns the mean of the daily mean temperatures of the chosen
+// station over the days of [from, to) that are stored, with the station's
+// name; nil when none are stored.
+func (s *Service) MeanTemp(ctx context.Context, from, to time.Time) (*float64, string, error) {
+	if s == nil {
+		return nil, "", nil
+	}
+	station := s.station(ctx)
+	loc := s.loc()
+	days, err := s.Store.WeatherDays(ctx, station, from.In(loc).Format(time.DateOnly), to.In(loc).Add(-time.Nanosecond).Format(time.DateOnly))
+	if err != nil || len(days) == 0 {
+		return nil, StationName(station), err
+	}
+	sum := 0.0
+	for _, d := range days {
+		sum += d.TempC
+	}
+	avg := sum / float64(len(days))
+	return &avg, StationName(station), nil
 }

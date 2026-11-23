@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -126,4 +127,31 @@ func (s *Store) PrunePluginSamples(ctx context.Context, before time.Time) (int64
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// ClimateMeters returns the HomeWizard meters linked to the plugin devices
+// of plugins whose type is not excluded (the climate devices: air
+// conditioners, tado, radiators; the caller excludes e.g. the battery).
+func (s *Store) ClimateMeters(ctx context.Context, excludeTypes ...string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT m.device_id, p.type FROM plugin_device_meters m
+		JOIN plugin_devices d ON d.id = m.plugin_device_id
+		JOIN plugins p ON p.id = d.plugin_id ORDER BY m.device_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	var out []string
+	for rows.Next() {
+		var id, typ string
+		if err := rows.Scan(&id, &typ); err != nil {
+			return nil, err
+		}
+		if slices.Contains(excludeTypes, typ) || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }

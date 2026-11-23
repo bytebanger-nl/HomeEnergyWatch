@@ -13,6 +13,7 @@ import (
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
+	"github.com/bytebanger-nl/homeenergywatch/internal/forecast"
 	"github.com/bytebanger-nl/homeenergywatch/internal/gateway"
 	"github.com/bytebanger-nl/homeenergywatch/internal/history"
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
@@ -114,8 +115,12 @@ func runReport(args []string) error {
 func newReportBuilder(st *store.Store, loc *time.Location, ver string, devices func() []report.Device) *report.Builder {
 	contracts := &costs.Contracts{Store: st}
 	waterContracts := &costs.Contracts{Store: st, Table: store.WaterContracts}
-	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc}
-	waterCalc := &costs.Calculator{Store: st, Contracts: waterContracts, Loc: loc}
+	// the forecast settings and stored weather, like the gateway (nothing is
+	// fetched here)
+	fs := &forecast.Service{Store: st}
+	wx := newWeather(st, loc, fs, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc, Forecast: fs, Weather: wx, Climate: climateMeters(st)}
+	waterCalc := &costs.Calculator{Store: st, Contracts: waterContracts, Loc: loc, Forecast: fs}
 	istaSvc := &ista.Service{Store: st, Loc: loc} // reads the stored ista data, never syncs
 	// a recorder only for its queries: it records nothing here
 	rec := history.NewRecorder(st, slog.New(slog.NewTextHandler(io.Discard, nil)), history.Config{Location: loc})
@@ -126,6 +131,7 @@ func newReportBuilder(st *store.Store, loc *time.Location, ver string, devices f
 		Scenarios:  &costs.Scenarios{Store: st},
 		Ista:       istaSvc,
 		Compare:    &compare.Service{Recorder: rec, Energy: calc, Water: waterCalc, Ista: istaSvc, Loc: loc},
+		Weather:    wx,
 		Devices:    devices, Loc: loc, Version: ver,
 	}
 }

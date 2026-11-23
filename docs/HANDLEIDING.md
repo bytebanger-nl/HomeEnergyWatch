@@ -477,6 +477,21 @@ als gas niet met de kou oploopt (geen gasverwarming), rekent de prognose
 zoals voorheen. Je zet de weercorrectie uit onder *Prognose (geavanceerd)*;
 dan haalt de gateway ook niets meer op bij het KNMI.
 
+**De airco volgt het weer ook.** Heb je een airco (of een ander
+klimaatapparaat van een plugin, niet de thuisbatterij) aan een HomeWizard-meter
+gekoppeld (Instellingen → Plugins), en volgt de afname de vorige periode, dan
+doet de prognose hetzelfde met het verbruik van die meter. Naast graaddagen
+(verwarmen) telt hij **koelgraaddagen** (koelen): per dag de gemiddelde
+buitentemperatuur min 18 °C, nooit onder nul. Uit de dagen van de vorige
+periode waarop de meter gemeten heeft (minstens 60) volgt hoeveel kWh de
+airco per dag gebruikt, per graaddag en per koelgraaddag. Het verschil tussen
+normaal weer en het weer van vorig jaar komt bij de afname van die dag, op de
+kwartieren waarop de airco toen draaide; de trend van de afname laat het weer
+weg, net als bij gas. Onder de percentages staat het effect (*weer stroom
+(airco) +3%*). De buitentemperatuur komt altijd van het KNMI: de buitensensor
+van de airco meet zijn eigen uitgeblazen lucht en komt nooit in een
+berekening.
+
 **De bandbreedte** is de verwachte uitkomst plus en min een marge. Die komt
 uit onafhankelijke onzekerheden, gecombineerd als de wortel uit de som van
 de kwadraten (ze tellen dus niet gewoon op):
@@ -1053,7 +1068,7 @@ de app zijn het altijd eens.
 | Vergelijking eerdere jaren | dezelfde vergelijking als *Vergelijk* in de app, tot het eind van het rapport (of tot vandaag): per maand de lopende contractperiode naast dezelfde dagen vorig jaar en het gemiddelde van de jaren daarvoor, met het verschil in procenten. Voor stroom en gas, water en verwarming (ista) het verbruik per reeks en de totale kosten |
 | Per apparaat | *Stroom*: verbruik, aandeel en kosten van de stopcontacten en kWh-meters, en wat niet apart gemeten is. *Verwarming (ista)*: per radiator de eenheden, het aandeel en de kosten (eenheden × prijs per eenheid); de vaste kosten (vloeroppervlak) horen bij de woning en staan apart, net zoals de vaste kosten van stroom en gas niet over de apparaten worden verdeeld |
 | Thuisbatterij | per batterij geladen en ontladen kWh (per dag of maand), het rendement, de laadtoestand (laagste, gemiddelde en hoogste, zolang de minuutdata bewaard is), en de *opbrengst*: elke ontladen kWh tegen de kWh-prijs van zijn kwartier min elke geladen kWh tegen die van zijn kwartier, met de gemiddelde prijs bij laden en bij ontladen. Die prijs is de prijs van stroom kopen (tarief of marktprijs met opslag, energiebelasting en btw, zoals de automatisering die gebruikt), zonder vaste kosten en saldering |
-| Klimaat | de apparaten van de plugins (airco, tado, radiatoren; niet de thuisbatterij): de uren dat ze aan stonden, de gemiddelde kamer- en buitentemperatuur, de gemiddelde ingestelde temperatuur terwijl ze aan stonden, en het verbruik en de kosten van de HomeWizard-meter die je eraan koppelde. De gegevens van de plugin worden bewaard als de minuutdata (`HWLOCAL_RETENTION_DAYS`); gaan ze niet tot het begin van de periode terug, dan zegt het rapport dat. Een meter die meer apparaten meet, telt voor allemaal samen |
+| Klimaat | de apparaten van de plugins (airco, tado, radiatoren; niet de thuisbatterij): de uren dat ze aan stonden, de gemiddelde kamertemperatuur (van tado; bij een airco van zijn eigen binnensensor, met een voetnoot, want die meet vlak bij het apparaat), de gemiddelde ingestelde temperatuur terwijl ze aan stonden, de gemiddelde buitentemperatuur van het KNMI, en het verbruik en de kosten van de HomeWizard-meter die je eraan koppelde. De gegevens van de plugin worden bewaard als de minuutdata (`HWLOCAL_RETENTION_DAYS`); gaan ze niet tot het begin van de periode terug, dan zegt het rapport dat. Een meter die meer apparaten meet, telt voor allemaal samen |
 | Wat-als | de opgeslagen scenario's over dezelfde periode |
 | Netkwaliteit | de laagste en hoogste spanning per fase en de dips, pieken en stroomuitval die de meter telde |
 | Voorschot en prognose | als laatste: de stand van nu, elk in dezelfde vorm: betaald, kosten tot nu, verwachte kosten (met het variabele en het vaste deel), verwachte eindafrekening met bandbreedte en advies. Alleen van wat je verder kiest: stroom en gas bij *Stroom*, *Gas*, *Kosten*, *Samenvatting* of *Wat-als* (alleen *Gas*: alleen het gascontract, of het contract voor stroom en gas samen), water bij *Water*, verwarming (ista) bij *Verwarming*, stroom en verwarming bij *Per apparaat*, stroom bij *Thuisbatterij* en *Klimaat*. Kies je naast dit onderdeel niets dat daarover gaat (alleen *Netkwaliteit*, of niets), dan staat alles erin |
@@ -1722,8 +1737,9 @@ sluit; hooguit vijf minuten per opdracht.
   de batterijen zelf; de Thuisbatterij-plugin toont het gemiddelde van de
   batterijen die de gateway uitleest.
 - Energiecontracten en kosten: zie [docs/CONTRACTS.md](CONTRACTS.md).
-- Prognose: alleen gas volgt het weer (graaddagen); stroom niet, dus ook niet
-  een warmtepomp of elektrische verwarming. De weercorrectie gebruikt
+- Prognose: gas en het verbruik van de meters van klimaatapparaten volgen het
+  weer; ander stroomverbruik niet, dus ook niet een warmtepomp of elektrische
+  verwarming zonder gekoppelde meter. De weercorrectie gebruikt
   KNMI-stations in Nederland. De marge houdt rekening met afwijkingen per
   maand, maar niet apart met hoe koud de rest van de winter wordt. Zonder ingevuld jaarverbruik is er pas een
   prognose als de 12 maanden vóór de afrekenperiode voor 90% gemeten of

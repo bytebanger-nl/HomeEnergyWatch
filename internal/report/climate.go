@@ -15,18 +15,28 @@ type Climate struct {
 	List []ClimateUsage
 	// Incomplete: the costs of a meter could not all be calculated.
 	Incomplete bool
+	// OutdoorC: the mean outdoor temperature of the period from the KNMI
+	// (OutdoorStation), never from an air conditioner's own sensor; nil
+	// without weather data.
+	OutdoorC       *float64
+	OutdoorStation string
 }
 
-// ClimateUsage is one climate device: how long it was on, the temperatures
-// it saw (from the plugin's history, kept like the minute data), and the
-// electricity of the HomeWizard meter linked to it.
+// ClimateUsage is one climate device: how long it was on, its setpoint and
+// the room temperature, from the plugin's history (kept like the minute
+// data), and the electricity of the HomeWizard meter linked to it. The room
+// temperature comes from an external sensor (tado) or else the device's own
+// (an air conditioner's indoor sensor: unreliable, but better than none);
+// an air conditioner's outdoor sensor is never used.
 type ClimateUsage struct {
 	Name   string
 	Plugin string // the plugin instance's name
 	// OnHours: hours switched on; nil when the device reports no on/off.
 	OnHours *float64
 	// Averages over the hours with data; nil when not reported.
-	RoomC, SetpointC, OutdoorC *float64
+	RoomC, SetpointC *float64
+	// RoomOwn: RoomC is the device's own sensor, not an external one.
+	RoomOwn bool
 	// From: the first hour with plugin data in the period (zero: none);
 	// later than the report's start when the history does not go back
 	// that far.
@@ -39,12 +49,15 @@ type ClimateUsage struct {
 	SharedMeter bool
 }
 
-// metrics of the climate plugins, in order of preference
+// metrics of the climate plugins, in order of preference: the room
+// temperature of tado (an external sensor), else an air conditioner's own
+// indoor sensor (ownRoomMetric)
 var (
-	roomMetrics     = []string{"indoor", "temp"}   // MHI, tado
+	roomMetrics     = []string{"temp", ownRoomMetric}
 	setpointMetrics = []string{"preset", "target"} // the setpoint, averaged while on
-	outdoorMetrics  = []string{"outdoor"}
 )
+
+const ownRoomMetric = "indoor"
 
 func (b *Builder) climate(ctx context.Context, r *Report) (*Climate, error) {
 	instances, err := b.Store.Plugins(ctx)
@@ -108,6 +121,11 @@ func (b *Builder) climate(ctx context.Context, r *Report) (*Climate, error) {
 	if len(out.List) == 0 {
 		return nil, nil
 	}
+	if b.Weather != nil {
+		if out.OutdoorC, out.OutdoorStation, err = b.Weather.MeanTemp(ctx, r.From, r.To); err != nil {
+			return nil, err
+		}
+	}
 	sort.SliceStable(out.List, func(i, j int) bool { return out.List[i].Name < out.List[j].Name })
 	return out, nil
 }
@@ -129,14 +147,14 @@ func (b *Builder) climateHistory(ctx context.Context, r *Report, id string, u *C
 		}
 		return m, nil
 	}
-	first := func(keys []string) (map[int64]float64, error) {
+	first := func(keys []string) (map[int64]float64, string, error) {
 		for _, k := range keys {
 			m, err := series(k)
 			if err != nil || m != nil {
-				return m, err
+				return m, k, err
 			}
 		}
-		return nil, nil
+		return nil, "", nil
 	}
 	mean := func(m map[int64]float64, keep func(int64) bool) *float64 {
 		sum, n := 0.0, 0
@@ -163,19 +181,15 @@ func (b *Builder) climateHistory(ctx context.Context, r *Report, id string, u *C
 		}
 		u.OnHours = &h
 	}
-	room, err := first(roomMetrics)
+	room, roomKey, err := first(roomMetrics)
 	if err != nil {
 		return err
 	}
-	set, err := first(setpointMetrics)
+	set, _, err := first(setpointMetrics)
 	if err != nil {
 		return err
 	}
-	outdoor, err := first(outdoorMetrics)
-	if err != nil {
-		return err
-	}
-	u.RoomC, u.OutdoorC = mean(room, nil), mean(outdoor, nil)
+	u.RoomC, u.RoomOwn = mean(room, nil), roomKey == ownRoomMetric
 	u.SetpointC = mean(set, func(t int64) bool { return power == nil || power[t] >= 0.5 })
 	if !u.From.IsZero() {
 		u.From = u.From.In(r.Loc)

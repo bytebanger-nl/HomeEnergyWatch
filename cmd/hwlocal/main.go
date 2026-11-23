@@ -47,7 +47,6 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tlsconfig"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tsserve"
-	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 	"github.com/bytebanger-nl/homeenergywatch/internal/webpush"
 	"github.com/bytebanger-nl/homeenergywatch/web"
 )
@@ -460,15 +459,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	// changes drop the cache from the first affected day
 	contracts := &costs.Contracts{Store: st}
 	forecastSettings := &forecast.Service{Store: st}
-	// degree days of a KNMI station for the gas forecast
-	weatherSvc := &weather.Service{
-		Store: st, Source: &weather.KNMI{BaseURL: os.Getenv("HWLOCAL_KNMI_URL")}, Log: log, Loc: loc,
-		Station: func(ctx context.Context) int { set, _ := forecastSettings.Load(ctx); return set.Station() },
-		Enabled: func(ctx context.Context) bool { set, _ := forecastSettings.Load(ctx); return set.WeatherOn() },
-	}
+	// degree days of a KNMI station for the forecast of gas and of the
+	// climate devices' electricity
+	weatherSvc := newWeather(st, loc, forecastSettings, log)
 	forecastSettings.OnChange = weatherSvc.Kick
 	go weatherSvc.Run(ctx)
-	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings, Weather: weatherSvc}
+	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings, Weather: weatherSvc, Climate: climateMeters(st)}
 	contracts.OnChange = calc.InvalidateDate
 	waterContracts := &costs.Contracts{Store: st, Table: store.WaterContracts}
 	waterCalc := &costs.Calculator{Store: st, Contracts: waterContracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings}
@@ -620,7 +616,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		Store: st, Sender: &mail.Sender{}, Log: log, Notices: notices,
 		Builder: &report.Builder{
 			Store: st, Costs: calc, WaterCosts: waterCalc, Scenarios: &costs.Scenarios{Store: st}, Ista: istaSvc,
-			Compare: comparer, Loc: loc, Version: version, Devices: reportDevices(mgr),
+			Compare: comparer, Loc: loc, Version: version, Devices: reportDevices(mgr), Weather: weatherSvc,
 		},
 	}
 	go reports.Run(ctx)

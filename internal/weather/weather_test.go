@@ -134,7 +134,7 @@ func TestServiceSync(t *testing.T) {
 	if h, ok := dd.Actual[yesterday.Format(time.DateOnly)]; !ok || math.Abs(h-DegreeDays(yesterday.Month(), 10)) > 1e-9 {
 		t.Fatalf("actual %v %v", h, ok)
 	}
-	if len(dd.Normal) != 366 || dd.NormalTo != now.Year()-1 || dd.NormalFrom != now.Year()-NormalYears || dd.StationName != "De Bilt" {
+	if len(dd.Normal) != 366 || len(dd.CoolNormal) != 366 || dd.NormalTo != now.Year()-1 || dd.NormalFrom != now.Year()-NormalYears || dd.StationName != "De Bilt" {
 		t.Fatalf("normals %d %d-%d %q", len(dd.Normal), dd.NormalFrom, dd.NormalTo, dd.StationName)
 	}
 	if h, ok := dd.Expected(now.AddDate(0, 1, 0).Format(time.DateOnly)); !ok || h <= 0 {

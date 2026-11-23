@@ -10,21 +10,22 @@ import (
 
 // percentLabels name the percentages a forecast uses (as in the PWA).
 var percentLabels = map[string]string{
-	"period_min":        "vorige periode telt mee vanaf",
-	"day_min":           "dag telt als gemeten vanaf",
-	"usage_electricity": "marge op het stroomverbruik",
-	"usage_gas":         "marge op het gasverbruik",
-	"usage_water":       "marge op het waterverbruik",
-	"usage_heating":     "marge op het verbruik",
-	"entered":           "marge op het ingevulde jaarverbruik",
-	"entered_heating":   "marge op het ingevulde verbruik",
-	"price":             "marge op de marktprijzen",
-	"price_heating":     "marge op de prijs uit de vorige afrekening",
-	"trend_import":      "trend afname",
-	"trend_export":      "trend teruglevering",
-	"trend_gas":         "trend gas",
-	"trend_water":       "trend water",
-	"weather_gas":       "weer gas",
+	"period_min":          "vorige periode telt mee vanaf",
+	"day_min":             "dag telt als gemeten vanaf",
+	"usage_electricity":   "marge op het stroomverbruik",
+	"usage_gas":           "marge op het gasverbruik",
+	"usage_water":         "marge op het waterverbruik",
+	"usage_heating":       "marge op het verbruik",
+	"entered":             "marge op het ingevulde jaarverbruik",
+	"entered_heating":     "marge op het ingevulde verbruik",
+	"price":               "marge op de marktprijzen",
+	"price_heating":       "marge op de prijs uit de vorige afrekening",
+	"trend_import":        "trend afname",
+	"trend_export":        "trend teruglevering",
+	"trend_gas":           "trend gas",
+	"trend_water":         "trend water",
+	"weather_gas":         "weer gas",
+	"weather_electricity": "weer stroom (airco)",
 }
 
 // signed reports whether a percentage is a change (+/−) that can be

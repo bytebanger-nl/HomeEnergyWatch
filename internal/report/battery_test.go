@@ -68,6 +68,7 @@ func TestBatteryAndClimateSections(t *testing.T) {
 	}
 	devices := fx.b.Devices
 	fx.b.Devices = func() []Device { return append(devices(), Device{"b1", "Batterij", homewizard.KindBattery}) }
+	fx.b.Weather = fakeOutdoor{}
 
 	r, err := fx.b.Build(ctx, Request{From: from, To: to, Sections: []string{SecBattery, SecClimate}})
 	if err != nil {
@@ -96,8 +97,11 @@ func TestBatteryAndClimateSections(t *testing.T) {
 	}
 	c := r.Climate.List[0]
 	if c.Name != "Woonkamer" || c.Plugin != "Airco" || c.OnHours == nil || !near(*c.OnHours, days*2) ||
-		!near(*c.RoomC, 20) || !near(*c.SetpointC, 22) || !near(*c.OutdoorC, 9) || !c.From.Equal(from) {
-		t.Fatalf("climate %+v", c)
+		c.RoomC == nil || !near(*c.RoomC, 20) || !c.RoomOwn || !near(*c.SetpointC, 22) || !c.From.Equal(from) {
+		t.Fatalf("climate %+v", c) // without an external sensor, the air conditioner's own
+	}
+	if r.Climate.OutdoorC == nil || *r.Climate.OutdoorC != 7.5 || r.Climate.OutdoorStation != "De Bilt" {
+		t.Fatalf("outdoor %v %q", r.Climate.OutdoorC, r.Climate.OutdoorStation)
 	}
 	if c.Meter != "Koelkast" || c.MeterKWh == nil || !near(*c.MeterKWh, 0.01*float64(31*96+4)) || c.MeterEUR == nil || *c.MeterEUR <= 0 || c.SharedMeter {
 		t.Fatalf("meter %+v", c)
@@ -105,4 +109,11 @@ func TestBatteryAndClimateSections(t *testing.T) {
 	if _, err := r.Bytes(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// fakeOutdoor is the KNMI: 7.5 °C on average.
+type fakeOutdoor struct{}
+
+func (fakeOutdoor) MeanTemp(context.Context, time.Time, time.Time) (*float64, string, error) {
+	return fp(7.5), "De Bilt", nil
 }
