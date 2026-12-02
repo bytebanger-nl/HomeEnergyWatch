@@ -47,6 +47,7 @@ type Bucket struct {
 	WaterEUR          float64 `json:"water_eur"`           // water supply: the rate per m³
 	WaterTaxEUR       float64 `json:"water_tax_eur"`       // tax on tap water
 	FixedEUR          float64 `json:"fixed_eur"`           // monthly costs, per day
+	FixedGasEUR       float64 `json:"fixed_gas_eur"`       // the part of FixedEUR that belongs to gas (MonthlyCost.part); the rest is electricity
 	TotalEUR          float64 `json:"total_eur"`
 
 	Complete bool    `json:"complete"`
@@ -115,6 +116,7 @@ func (b *Bucket) add(o *Bucket) {
 	b.GasEUR += o.GasEUR
 	b.GasTaxEUR += o.GasTaxEUR
 	b.FixedEUR += o.FixedEUR
+	b.FixedGasEUR += o.FixedGasEUR
 	b.gasVar += o.gasVar
 	b.gasFixed += o.gasFixed
 	b.Missing.Quarters += o.Missing.Quarters
@@ -129,7 +131,7 @@ func (b *Bucket) finish() {
 	b.TotalEUR = b.ElectricityEUR + b.ElectricityTaxEUR + b.GasEUR + b.GasTaxEUR + b.WaterEUR + b.WaterTaxEUR + b.FixedEUR - b.ExportEUR - b.NettingEUR
 	b.Complete = !b.Missing.any()
 	for _, v := range []*float64{&b.ImportKWh, &b.ExportKWh, &b.GasM3, &b.ElectricityEUR, &b.ElectricityTaxEUR,
-		&b.ExportEUR, &b.NettingEUR, &b.GasEUR, &b.GasTaxEUR, &b.WaterM3, &b.WaterEUR, &b.WaterTaxEUR, &b.FixedEUR, &b.TotalEUR} {
+		&b.ExportEUR, &b.NettingEUR, &b.GasEUR, &b.GasTaxEUR, &b.WaterM3, &b.WaterEUR, &b.WaterTaxEUR, &b.FixedEUR, &b.FixedGasEUR, &b.TotalEUR} {
 		*v = math.Round(*v*1e6) / 1e6
 	}
 }
@@ -624,6 +626,7 @@ func (c *Calculator) computeWith(ctx context.Context, deviceID string, timeline 
 		} else if !opts.usage {
 			share := float64(upTo.Sub(d)) / float64(dayEnd.Sub(d)) // today: up to now
 			b.FixedEUR = contract.monthlyEUR() * 12 / float64(daysInYear(d.Year())) * share
+			b.FixedGasEUR = contract.monthlyPartEUR(PartGas) * 12 / float64(daysInYear(d.Year())) * share
 			b.gasFixed = contract.monthlyGasEUR() * 12 / float64(daysInYear(d.Year())) * share
 		}
 		for i := range e.hours {
@@ -640,6 +643,7 @@ func (c *Calculator) computeWith(ctx context.Context, deviceID string, timeline 
 				// fixed costs spread evenly over the day
 				part := float64(hEnd.Sub(hb.Start)) / float64(dayEnd.Sub(d))
 				hb.FixedEUR = contract.monthlyEUR() * 12 / float64(daysInYear(d.Year())) * part
+				hb.FixedGasEUR = contract.monthlyPartEUR(PartGas) * 12 / float64(daysInYear(d.Year())) * part
 				hb.gasFixed = contract.monthlyGasEUR() * 12 / float64(daysInYear(d.Year())) * part
 			}
 			expHour := hEnd

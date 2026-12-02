@@ -7,7 +7,7 @@ import { renderAlerts, renderAutomations } from "./rules.js";
 import { renderSettings } from "./settings.js";
 import { renderKlimaat } from "./klimaat.js";
 import { renderBerichten, inboxIcon } from "./berichten.js";
-import { api } from "./util.js";
+import { api, orderKeys } from "./util.js";
 import { authStatus, showLogin } from "./security.js";
 
 const LIVE_WINDOW_MS = 10 * 60 * 1000;
@@ -54,33 +54,12 @@ function defaultTabKeys() {
   return [...keys.slice(0, at), ...own, ...keys.slice(at)];
 }
 
-/** Puts the keys in the stored order; keys of deleted tabs are skipped. A key
- * it does not know (a new own tab) follows the fixed tab it follows by default
- * (Klimaat), after other new ones, not an own tab the user moved elsewhere. */
-function orderTabKeys(keys, order) {
-  if (!order || !order.length) return keys;
-  const out = order.filter((k) => keys.includes(k));
-  const added = new Set();
-  keys.forEach((k, i) => {
-    if (out.includes(k)) return;
-    let at = 0;
-    for (let j = i - 1; j >= 0; j--) {
-      if (keys[j].startsWith("tab:") && !added.has(keys[j])) continue;
-      at = out.indexOf(keys[j]) + 1;
-      break;
-    }
-    out.splice(at, 0, k);
-    added.add(k);
-  });
-  return out;
-}
-
 /** All tabs in their current order: {key, name, shown}. */
 export function tabList() {
   const onTab = new Map(); // tab id (0 = Klimaat) -> device count
   for (const d of state.plugins.values()) onTab.set(d.tab_id || 0, (onTab.get(d.tab_id || 0) || 0) + 1);
   const own = new Map(state.pluginTabs.map((t) => [`tab:${t.id}`, t]));
-  return orderTabKeys(defaultTabKeys(), state.tabOrder).map((key) => {
+  return orderKeys(defaultTabKeys(), state.tabOrder, "tab:").map((key) => {
     const t = own.get(key);
     if (t) return { key, name: t.name, shown: !!onTab.get(t.id) };
     const a = document.querySelector(`.tabs a[data-route="${key}"]:not([data-sub])`);
@@ -187,6 +166,7 @@ function connect() {
       for (const d of event.data.plugins || []) state.plugins.set(d.id, d);
       state.pluginTabs = event.data.plugin_tabs || [];
       state.tabOrder = event.data.tab_order || [];
+      state.dashboardLayout = event.data.dashboard_layout || null;
       state.controls.clear();
       for (const c of event.data.controls || []) state.controls.set(controlKey(c.device, c.key), c);
       state.loaded = true;
@@ -211,6 +191,9 @@ function connect() {
     } else if (event.type === "plugin_tabs") {
       state.pluginTabs = event.data || [];
       emit({ type: "plugin_tabs" });
+    } else if (event.type === "dashboard_layout") {
+      state.dashboardLayout = event.data || null;
+      emit({ type: "dashboard_layout" });
     } else if (event.type === "tab_order") {
       state.tabOrder = event.data || [];
       emit({ type: "tab_order" });

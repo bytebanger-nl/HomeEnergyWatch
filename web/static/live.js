@@ -1,43 +1,121 @@
-// Dashboard: net power hero, today's totals and costs (and heating from
-// ista this season), the user's own plugin
-// tiles (tiles.js), prices, and one card per device (sockets and kWh meters
-// with what their usage cost today).
+// Dashboard: the net power hero on top (fixed), and below it a board
+// (dashboard.js) the user arranges: the standard tiles defined here (today's
+// totals, the current tariff and peak, what today cost for energy,
+// electricity, gas and water, heating from ista this season, prices and one
+// card per device, sockets and kWh meters with what their usage cost today)
+// and the user's own Klimaat tiles (tiles.js).
 import { state, subscribe, applyDevice, applyControl, controlStatus, controlBusy, controlNote, rateKey } from "./app.js";
 import { sparkline } from "./charts.js";
 import { priceCard } from "./prices.js";
-import { myTiles } from "./tiles.js";
+import { dashboard } from "./dashboard.js";
 import { heatingCard } from "./heating.js";
-import { eur, electricity, gasCost, credit, waterCost } from "./costs.js";
-import { h, power, energy, gas, liters, flow, valueUnit, val, today, statusPill, onOffSwitch, api, ago, fmt, dates } from "./util.js";
+import { eur, electricity, gasCost, credit, waterCost, fixedCost, partTotal, partMissing, shortMissingText } from "./costs.js";
+import { h, power, energy, gas, liters, flow, valueUnit, val, today, statusPill, onOffSwitch, api, ago, fmt, dates, measuresGas } from "./util.js";
 
 // short: the tile already says "Huidig tarief", and a phone has half a tile for it
 const TARIFF = { 1: "Dal", 2: "Normaal", 3: "Tarief 3", 4: "Tarief 4" };
 
 export function renderLive(view) {
   const hero = h("section", { class: "card hero", "aria-label": "Nu" });
-  const tiles = h("section", { class: "tiles", "aria-label": "Vandaag" });
-  const grid = h("section", { class: "grid", "aria-label": "Apparaten" });
   const empty = h("div", { class: "notice", hidden: true });
-  const price = priceCard();
-  const mine = myTiles(); // the user's own plugin tiles; nothing until they make one
-  const costs = todayCostsCard(ENERGY_COSTS);
-  const waterCosts = todayCostsCard(WATER_COSTS);
-  const heating = heatingCard(); // ista: hidden without heating data
-  // side by side on a wide screen, stacked on a phone
-  const costPair = h("div", { class: "today-costs-pair" }, costs.node, waterCosts.node, heating.node);
-  view.append(hero, tiles, costPair, mine.node, price.node, h("h2", { class: "section-title" }, "Apparaten"), grid, empty);
-  price.start();
-  mine.start();
+  const board = dashboard(standardTiles(), { ownAfter: "heating" });
+  view.append(hero, empty, board.node);
+  board.start();
 
+  const unsubscribe = subscribe((change) => {
+    if (change.type !== "plugin" && change.type !== "plugins") {
+      renderHero(hero);
+      renderEmpty(empty, state.devices.size);
+    }
+    board.update(change);
+  });
+  renderHero(hero);
+  renderEmpty(empty, state.devices.size);
+  board.update({ type: "snapshot" });
+  return () => { unsubscribe(); board.stop(); };
+}
+
+// The standard tiles in their default order; the user's own tiles come
+// after "heating" by default. Each makes its node only when it is shown.
+function standardTiles() {
+  const p1Today = (k) => { const p = p1Device(); return p ? today(p, k) : undefined; };
+  return [
+    valueTile("import", "Afname vandaag", () => p1Device() && { value: energy(p1Today("energy_import_kwh")), color: "import" }),
+    valueTile("export", "Teruglevering vandaag", () => p1Device() && { value: energy(p1Today("energy_export_kwh")), color: "export" }),
+    valueTile("gas", "Gas vandaag", () => {
+      const p = p1Device();
+      if (!p || !measuresGas(p)) return null;
+      return { value: gas(today(p, "gas_m3")), color: "gas", hint: p.reading?.gas_time ? `meterstand ${ago(p.reading.gas_time)}` : null };
+    }),
+    valueTile("water", "Water vandaag", () => {
+      const w = waterDevice();
+      if (!w) return null;
+      const m3 = today(w, "water_m3");
+      return { value: liters(m3 == null ? null : m3 * 1000), color: "gas" };
+    }),
+    valueTile("tariff", "Huidig tarief", () => {
+      const t = p1Device()?.reading?.tariff;
+      return t ? { value: [TARIFF[t] || `Tarief ${t}`, ""] } : null;
+    }),
+    valueTile("peak", "Maandpiek (kwartier)", () => {
+      const p = p1Device();
+      const peak = p && val(p, "monthly_power_peak_w");
+      if (peak == null) return null;
+      const avg = val(p, "average_power_15m_w");
+      return { value: power(peak), hint: avg != null ? `nu ${power(avg).join(" ")} gemiddeld` : null };
+    }),
+    costsTile(ENERGY_COSTS),
+    costsTile(ELECTRICITY_COSTS),
+    costsTile(GAS_COSTS),
+    costsTile(WATER_COSTS),
+    { key: "heating", label: "Verwarming dit seizoen", size: "m", make: heatingCard }, // ista: hidden without heating data
+    {
+      key: "prices", label: "Prijzen", size: "full",
+      make() { const p = priceCard(); p.start(); return { node: p.node, stop: p.stop }; },
+    },
+    { key: "devices", label: "Apparaten", size: "full", make: devicesTile },
+  ];
+}
+
+// valueTile is a small tile with one value; read() returns {value, color,
+// hint} or nothing to hide the tile (e.g. no water meter).
+function valueTile(key, label, read) {
+  return {
+    key, label, size: "s",
+    make() {
+      const node = h("div", { class: "card tile" });
+      const update = () => {
+        const v = read();
+        node.hidden = !v;
+        if (v) node.replaceChildren(...tileParts(label, v.value, v.color, v.hint));
+      };
+      update();
+      return { node, update };
+    },
+  };
+}
+
+function costsTile(k) {
+  return {
+    key: k.key, label: k.title, size: "m",
+    make() {
+      const card = todayCostsCard(k);
+      const update = () => card.setDevice(k.device()?.id);
+      update();
+      return { node: card.node, update, stop: card.stop };
+    },
+  };
+}
+
+// devicesTile: one card per device, in the gateway's order.
+function devicesTile() {
+  const grid = h("section", { class: "grid", "aria-label": "Apparaten" });
+  const node = h("div", { class: "devices-tile" }, h("h2", { class: "section-title" }, "Apparaten"), grid);
   const cards = new Map(); // id -> {node, update, setCost}
   const usageCosts = usageCostLoader(cards);
-
   const renderAll = () => {
     const devices = [...state.devices.values()];
-    renderHero(hero, tiles);
-    costs.setDevice(p1Device()?.id);
-    waterCosts.setDevice(waterDevice()?.id);
-    // keep card order in sync with the gateway order
+    node.hidden = devices.length === 0;
     const ids = devices.map((d) => d.id);
     for (const [id, c] of cards) if (!ids.includes(id)) { c.node.remove(); cards.delete(id); }
     devices.forEach((d) => {
@@ -46,22 +124,17 @@ export function renderLive(view) {
       c.update(d);
       grid.appendChild(c.node); // appendChild moves existing nodes into order
     });
-    renderEmpty(empty, devices.length);
     usageCosts.devices(devices.filter((d) => USAGE_KINDS.has(d.kind)).map((d) => d.id));
   };
-
-  const unsubscribe = subscribe((change) => {
-    if (change.type === "plugin" || change.type === "plugins") {
-      // plugin devices are shown on #/klimaat
-    } else if (change.type === "device" && cards.has(change.id)) {
-      cards.get(change.id).update(state.devices.get(change.id));
-      renderHero(hero, tiles);
-    } else {
-      renderAll();
-    }
-  });
   renderAll();
-  return () => { unsubscribe(); mine.stop(); price.stop(); costs.stop(); waterCosts.stop(); heating.stop(); usageCosts.stop(); };
+  return {
+    node,
+    update(change) {
+      if (change.type === "device" && cards.has(change.id)) cards.get(change.id).update(state.devices.get(change.id));
+      else if (["snapshot", "device", "removed"].includes(change.type)) renderAll();
+    },
+    stop: usageCosts.stop,
+  };
 }
 
 // Devices whose usage can be priced on its own (Calculator.Usage).
@@ -100,29 +173,44 @@ function usageCostLoader(cards) {
   };
 }
 
-// The cost cards on Live: energy (P1 meter) and water (water meter), the
-// same card with their own API, rows and explanation without a contract.
+// The cost cards: energy, electricity and gas (P1 meter, energy contract)
+// and water (water meter), the same card with their own API, part of the
+// costs (costs.js fixedCost/partTotal: null for all), rows and explanation
+// without a contract.
+const ENERGY_NO_CONTRACT = [
+  "Er is geen energiecontract voor vandaag. ",
+  ["#/verbruik?view=kosten&kind=energy", "Voeg je contract toe onder Verbruik en Kosten › Kosten"],
+  " om hier te zien wat stroom, gas en vaste kosten je vandaag tot nu toe kosten.",
+];
+const hasGas = (b, device) => measuresGas(device) || b.gas_m3 || b.gas_eur || b.gas_tax_eur;
+const electricityRow = (b) => {
+  const exported = credit(b);
+  return costRow("Stroom (netto)", eur(electricity(b) - exported), "import",
+    exported ? `${eur(electricity(b))} afname − ${eur(exported)} teruglevering` : `${energy(b.import_kwh).join(" ")} afname`);
+};
+const gasRow = (b) => costRow("Gas", eur(gasCost(b)), "gas", gas(b.gas_m3).join(" "));
+
 const ENERGY_COSTS = {
-  title: "Kosten vandaag", api: "/api/costs",
-  noContract: [
-    "Er is geen energiecontract voor vandaag. ",
-    ["#/verbruik?view=kosten&kind=energy", "Voeg je contract toe onder Verbruik en Kosten › Kosten"],
-    " om hier te zien wat stroom, gas en vaste kosten je vandaag tot nu toe kosten.",
-  ],
-  rows(b, device) {
-    const exported = credit(b);
-    const rows = [
-      costRow("Stroom (netto)", eur(electricity(b) - exported), "import",
-        exported ? `${eur(electricity(b))} afname − ${eur(exported)} teruglevering` : `${energy(b.import_kwh).join(" ")} afname`),
-    ];
-    const hasGas = val(device, "gas_m3") != null;
-    if (hasGas || b.gas_m3 || b.gas_eur || b.gas_tax_eur) rows.push(costRow("Gas", eur(gasCost(b)), "gas", gas(b.gas_m3).join(" ")));
-    return rows;
-  },
+  key: "costs-energy", title: "Energiekosten vandaag", api: "/api/costs", device: () => p1Device(), part: null,
+  noContract: ENERGY_NO_CONTRACT,
+  rows: (b, device) => [electricityRow(b), hasGas(b, device) ? gasRow(b) : null],
+};
+
+const ELECTRICITY_COSTS = {
+  key: "costs-electricity", title: "Stroomkosten vandaag", api: "/api/costs", device: () => p1Device(), part: "electricity",
+  noContract: ENERGY_NO_CONTRACT,
+  rows: (b) => [electricityRow(b)],
+};
+
+const GAS_COSTS = {
+  key: "costs-gas", title: "Gaskosten vandaag", api: "/api/costs", device: () => p1Device(), part: "gas",
+  noContract: ENERGY_NO_CONTRACT,
+  shown: hasGas, // a P1 meter without gas has no gas costs
+  rows: (b) => [gasRow(b)],
 };
 
 const WATER_COSTS = {
-  title: "Waterkosten vandaag", api: "/api/water/costs",
+  key: "costs-water", title: "Waterkosten vandaag", api: "/api/water/costs", device: () => waterDevice(), part: null,
   noContract: [
     "Er is geen watercontract voor vandaag. ",
     ["#/verbruik?view=kosten&kind=water", "Voeg je watercontract toe onder Verbruik en Kosten › Water › Kosten"],
@@ -137,10 +225,10 @@ const WATER_COSTS = {
 const COSTS_REFRESH_MS = 60e3; // quarter hours are recomputed every minute
 
 // todayCostsCard shows what today has cost so far according to the contract
-// of kind k (ENERGY_COSTS or WATER_COSTS): the usage-dependent rows (for
-// energy electricity net of export and net metering, and gas; for water the
-// water) and the share of the fixed costs, plus the total. Hidden without the
-// meter or cost model; an explanation without a contract for today.
+// of kind k (ENERGY_COSTS, ELECTRICITY_COSTS, GAS_COSTS or WATER_COSTS): the
+// usage-dependent rows and the part's share of the fixed costs, plus the
+// part's total. Hidden without the meter or cost model; an explanation
+// without a contract for today.
 function todayCostsCard(k) {
   const node = h("section", { class: "card today-costs", hidden: true, "aria-label": k.title, "aria-live": "polite" });
   let device = null;
@@ -165,7 +253,8 @@ function todayCostsCard(k) {
   };
 
   const draw = (b) => {
-    if (!b) { node.hidden = true; return; }
+    const dev = state.devices.get(device);
+    if (!b || (k.shown && !k.shown(b, dev))) { node.hidden = true; return; }
     node.hidden = false;
     const head = h("div", { class: "today-costs-head" }, h("h3", {}, k.title));
     if (b.missing.contract_days) {
@@ -173,19 +262,20 @@ function todayCostsCard(k) {
         ...k.noContract.map((part) => (Array.isArray(part) ? h("a", { href: part[0] }, part[1]) : part))));
       return;
     }
-    const provisional = !b.complete;
-    if (provisional) head.append(h("span", { class: "badge provisional", title: incompleteText(b.missing) }, "Voorlopig"));
-    const rows = k.rows(b, state.devices.get(device));
-    rows.push(costRow("Vaste kosten", eur(b.fixed_eur), "fixed", "dagdeel tot nu toe"));
+    const missing = partMissing(b.missing, k.part);
+    const provisional = Object.values(missing).some((n) => n > 0);
+    if (provisional) head.append(h("span", { class: "badge provisional", title: shortMissingText(missing) }, "Voorlopig"));
+    const rows = k.rows(b, dev).filter(Boolean);
+    rows.push(costRow("Vaste kosten", eur(fixedCost(b, k.part)), "fixed", "dagdeel tot nu toe"));
     node.replaceChildren(
       head,
       h("div", { class: "today-costs-body" },
         h("div", { class: "today-costs-total" },
           h("div", { class: "label secondary" }, "Totaal tot nu toe"),
-          h("div", { class: "value" }, eur(b.total_eur))),
+          h("div", { class: "value" }, eur(partTotal(b, k.part)))),
         h("div", { class: "today-costs-rows" }, ...rows)),
       h("p", { class: "hint" },
-        provisional ? `Voorlopig: ${incompleteText(b.missing)}. ` : "",
+        provisional ? `Voorlopig: ${shortMissingText(missing)}. ` : "",
         `Per afgerond kwartier, bijgewerkt ${dates.short(new Date())}.`),
     );
   };
@@ -210,17 +300,6 @@ function costRow(label, amount, key, hint) {
     h("span", { class: "label" }, h("span", { class: `key ${key}` }), label),
     h("span", { class: "amount" }, amount),
     h("span", { class: "hint" }, hint));
-}
-
-function incompleteText(m) {
-  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-  const parts = [];
-  if (m.quarters) parts.push(`${n(m.quarters, "kwartier", "kwartieren")} nog zonder meting`);
-  if (m.partial) parts.push(`${n(m.partial, "kwartier", "kwartieren")} geschat`);
-  if (m.anomalous) parts.push(`${n(m.anomalous, "kwartier", "kwartieren")} met een meterafwijking`);
-  if (m.prices) parts.push(`${n(m.prices, "kwartier", "kwartieren")} zonder stroomprijs`);
-  if (m.gas_prices) parts.push(`${n(m.gas_prices, "kwartier", "kwartieren")} zonder gasprijs`);
-  return parts.join(", ");
 }
 
 function renderEmpty(node, count) {
@@ -252,15 +331,13 @@ function p1Device() {
   return all.find((d) => d.kind === "p1" && d.status === "online") || all.find((d) => d.kind === "p1");
 }
 
-function renderHero(hero, tiles) {
+function renderHero(hero) {
   const p1 = p1Device();
   if (!p1) {
     hero.hidden = true;
-    tiles.hidden = true;
     return;
   }
   hero.hidden = false;
-  tiles.hidden = false;
   const w = val(p1, "power_w");
   const exporting = w != null && w < 0;
   const label = w == null ? "Netvermogen" : exporting ? "Je levert nu terug aan het net" : "Je neemt nu af van het net";
@@ -284,18 +361,6 @@ function renderHero(hero, tiles) {
     sparkline(spark, pts, { from: now - 10 * 60e3, to: now, height: 120, zeroLine: true, color: "var(--import)" });
     spark.setAttribute("title", "Laatste 10 minuten");
   });
-
-  const t = (k) => today(p1, k);
-  const tariff = p1.reading?.tariff;
-  const tileList = [
-    tile("Afname vandaag", energy(t("energy_import_kwh")), "import"),
-    tile("Teruglevering vandaag", energy(t("energy_export_kwh")), "export"),
-  ];
-  if (val(p1, "gas_m3") != null) tileList.push(tile("Gas vandaag", gas(t("gas_m3")), "gas", p1.reading?.gas_time ? `meterstand ${ago(p1.reading.gas_time)}` : null));
-  if (tariff) tileList.push(tile("Huidig tarief", [TARIFF[tariff] || `Tarief ${tariff}`, ""]));
-  const peak = val(p1, "monthly_power_peak_w");
-  if (peak != null) tileList.push(tile("Maandpiek (kwartier)", power(peak), null, val(p1, "average_power_15m_w") != null ? `nu ${power(val(p1, "average_power_15m_w")).join(" ")} gemiddeld` : null));
-  tiles.replaceChildren(...tileList);
 }
 
 function phaseLine(d) {
@@ -309,11 +374,12 @@ function phaseLine(d) {
     ]));
 }
 
-function tile(label, value, key, hint) {
-  return h("div", { class: "card tile" },
+function tileParts(label, value, key, hint) {
+  return [
     h("div", { class: "label" }, key ? h("span", { class: `key ${key}` }) : null, label),
     h("div", { class: "value" }, ...valueUnit(value)),
-    hint ? h("div", { class: "hint" }, hint) : null);
+    hint ? h("div", { class: "hint" }, hint) : null,
+  ].filter(Boolean);
 }
 
 function deviceCard(initial) {
@@ -414,7 +480,7 @@ function deviceCard(initial) {
     }
     cost.replaceChildren(...parts);
     cost.title = "Afname tegen je contractprijs, met energiebelasting en btw, zonder vaste kosten; per afgerond kwartier.";
-    costWhy.textContent = provisional ? `Nog niet definitief: ${incompleteText(b.missing)}.` : "";
+    costWhy.textContent = provisional ? `Nog niet definitief: ${shortMissingText(b.missing)}.` : "";
     costWhy.hidden = !provisional || !whyOpen;
   };
   update(initial);

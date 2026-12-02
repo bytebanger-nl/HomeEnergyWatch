@@ -1,7 +1,8 @@
-// "Klimaat Apparaten": tiles of the user's own on the dashboard with values,
+// Klimaat tiles: tiles of the user's own on the dashboard with values,
 // charts and controls of plugin devices (/api/dashboard/tiles). There are
 // none until the user makes one (on Klimaat: "Dashboardtegel maken" or "Op
-// dashboard" on a device); without tiles the dashboard shows nothing of it.
+// dashboard" on a device, or "Tegel toevoegen" on the dashboard itself);
+// dashboard.js places them among the standard tiles.
 //
 // A tile has a name, a size (small or wide), a form (style: value, list,
 // grid, big, spark; STYLES) and items:
@@ -15,7 +16,7 @@
 //           manual action (an automation started by hand, actions.js): its
 //           switch or button, what it is doing and, when it regulates, its
 //           target
-import { state, subscribe } from "./app.js";
+import { state } from "./app.js";
 import { lineChart, sparkline } from "./charts.js";
 import { controlPanel, fmtMetric } from "./klimaat.js";
 import { actionControl, manualActions, refreshRules, watchRules } from "./actions.js";
@@ -34,7 +35,6 @@ export const tilesApi = {
     return t.id ? api("PUT", `/api/dashboard/tiles/${t.id}`, body) : api("POST", "/api/dashboard/tiles", body);
   },
   remove: (id) => api("DELETE", `/api/dashboard/tiles/${id}`),
-  order: (ids) => api("PUT", "/api/dashboard/tiles/order", { ids }),
 };
 
 const device = (id) => state.plugins.get(id);
@@ -54,84 +54,6 @@ function legendItem(color, label) {
   return h("span", {}, key, label);
 }
 
-// ---- the section on the dashboard ----
-
-export function myTiles() {
-  const grid = h("div", { class: "grid my-tiles" });
-  const editBtn = h("button", { class: "btn-link", type: "button", onclick: () => { editing = !editing; render(); } }, "Aanpassen");
-  const addBtn = h("button", { class: "btn-ghost", type: "button", hidden: true, onclick: () => { editorFor = 0; render(); } }, "Tegel toevoegen");
-  const node = h("section", { class: "my-tiles-section", "aria-label": "Klimaat Apparaten", hidden: true },
-    h("div", { class: "section-head" }, h("h2", { class: "section-title" }, "Klimaat Apparaten"), h("div", { class: "row" }, addBtn, editBtn)),
-    grid);
-  let tiles = [];
-  let max = 20;
-  let editing = false;
-  let editorFor = null; // id of the tile being edited, 0 for a new one
-  let editor = null;
-  const views = new Map(); // tile id -> view
-
-  const load = async () => {
-    try {
-      const res = await tilesApi.list();
-      tiles = res.tiles || [];
-      max = res.max || max;
-    } catch {
-      tiles = []; // e.g. a gateway without plugins
-    }
-    render();
-  };
-
-  const move = async (i, dir) => {
-    const j = i + dir;
-    if (j < 0 || j >= tiles.length) return;
-    [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
-    render();
-    try { await tilesApi.order(tiles.map((t) => t.id)); } catch { load(); }
-  };
-
-  function render() {
-    // nothing at all until there is a tile
-    node.hidden = tiles.length === 0 && editorFor == null;
-    editBtn.textContent = editing ? "Klaar" : "Aanpassen";
-    addBtn.hidden = !editing || tiles.length >= max || editorFor != null;
-    const ids = new Set(tiles.map((t) => t.id));
-    for (const [id, v] of views) if (!ids.has(id)) { v.stop(); v.node.remove(); views.delete(id); }
-    const children = [];
-    tiles.forEach((t, i) => {
-      if (editorFor === t.id) { children.push(editorNode(t)); return; }
-      let v = views.get(t.id);
-      if (!v || v.tile !== t) { v?.stop(); v = tileView(t); views.set(t.id, v); }
-      v.setEditing(editing, {
-        up: i > 0 ? () => move(i, -1) : null,
-        down: i < tiles.length - 1 ? () => move(i, 1) : null,
-        edit: () => { editorFor = t.id; render(); },
-      });
-      children.push(v.node);
-    });
-    if (editorFor === 0) children.push(editorNode(null));
-    if (editorFor == null) editor = null;
-    grid.replaceChildren(...children);
-  }
-
-  function editorNode(t) {
-    if (!editor || editor.for !== editorFor) {
-      editor = { for: editorFor, node: tileEditor(t, { onDone: () => { editorFor = null; load(); }, onCancel: () => { editorFor = null; render(); } }) };
-    }
-    return editor.node;
-  }
-
-  const unsubscribe = subscribe((change) => {
-    if (change.type === "plugin") { for (const v of views.values()) v.update(change.id); }
-    else if (change.type === "plugins" || change.type === "snapshot") { for (const v of views.values()) v.update(); }
-  });
-
-  return {
-    node,
-    start: load,
-    stop: () => { unsubscribe(); for (const v of views.values()) v.stop(); },
-  };
-}
-
 // The forms of a tile (tile.style): how its values are laid out.
 export const STYLES = [
   ["value", "Alleen de waarde"],
@@ -141,26 +63,19 @@ export const STYLES = [
   ["spark", "Waarde met lijntje"],
 ];
 
-function tileView(tile) {
+/** One own tile on the dashboard (dashboard.js arranges and edits them). */
+export function tileView(tile) {
   const style = STYLES.some(([id]) => id === tile.style) ? tile.style : "value";
-  const actions = h("div", { class: "row my-tile-edit", hidden: true });
   const items = (tile.items || []).map((it) => itemView(it, style));
   const body = h("div", { class: `my-tile-body style-${style}` }, ...items.map((i) => i.node));
-  const node = h("article", { class: `card my-tile${tile.size === "wide" ? " wide" : ""}` },
-    h("header", { class: "my-tile-head" }, h("strong", {}, tile.name), actions),
+  const node = h("article", { class: "card my-tile" },
+    h("header", { class: "my-tile-head" }, h("strong", {}, tile.name)),
     items.length ? body : h("div", { class: "muted small" }, "Deze tegel is nog leeg. Kies Aanpassen → Bewerken."));
   return {
     tile,
     node,
     update: (id) => { for (const i of items) i.update(id); },
     stop: () => { for (const i of items) i.stop(); },
-    setEditing(on, { up, down, edit }) {
-      actions.hidden = !on;
-      actions.replaceChildren(
-        h("button", { class: "btn-ghost", type: "button", "aria-label": "Tegel naar voren", disabled: !up, onclick: up }, "↑"),
-        h("button", { class: "btn-ghost", type: "button", "aria-label": "Tegel naar achteren", disabled: !down, onclick: down }, "↓"),
-        h("button", { class: "btn-ghost", type: "button", onclick: edit }, "Bewerken"));
-    },
   };
 }
 

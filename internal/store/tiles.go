@@ -97,22 +97,3 @@ func (s *Store) DeleteDashboardTile(ctx context.Context, id int64) error {
 	}
 	return nil
 }
-
-// OrderDashboardTiles puts the tiles in the order of ids. Tiles not in ids
-// keep their place after the listed ones.
-func (s *Store) OrderDashboardTiles(ctx context.Context, ids []int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "UPDATE dashboard_tiles SET position = position + ?", len(ids)); err != nil {
-		return err
-	}
-	for i, id := range ids {
-		if _, err := tx.ExecContext(ctx, "UPDATE dashboard_tiles SET position = ? WHERE id = ?", i, id); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}

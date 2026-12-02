@@ -58,8 +58,10 @@ watermeter, Plug-In Battery) via hun lokale API.
 
 ### 📊 Live dashboard
 Vermogen nu (afname of teruglevering) met spanning, stroom en vermogen per
-fase, vandaag-totalen, gas, de piek van de maand, en per apparaat een kaart
-met verloop, verbruik en kosten van vandaag. Energy Sockets schakel je met
+fase, vandaag-totalen, gas, water, de piek van de maand, de kosten van vandaag
+(energie, stroom, gas en water apart) en per apparaat een kaart met verloop,
+verbruik en kosten van vandaag. De tegels deel je zelf in: verplaatsen,
+verbergen en toevoegen. Energy Sockets schakel je met
 één tik.
 
 ### 📈 Verbruik en historie

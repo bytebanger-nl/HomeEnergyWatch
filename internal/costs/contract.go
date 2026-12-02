@@ -134,9 +134,24 @@ type Water struct {
 type MonthlyCost struct {
 	Name string  `json:"name"`
 	EUR  float64 `json:"eur"`
-	// Part: PartElectricity or PartGas on a contract with Split (empty
-	// counts as electricity, like the energy tax reduction); unused otherwise.
+	// Part: PartElectricity or PartGas. On a contract with Split it decides
+	// which advance pays the cost; on every contract it splits the fixed
+	// costs into those of electricity and of gas (Bucket.FixedGasEUR).
+	// Empty (lines saved before every contract kept it) is read as part().
 	Part string `json:"part,omitempty"`
+}
+
+// part returns the cost's Part; when it is empty, gas for a name that
+// mentions gas and electricity otherwise (the energy tax reduction counts as
+// electricity). The contract form guesses the same way.
+func (m MonthlyCost) part() string {
+	if m.Part != "" {
+		return m.Part
+	}
+	if strings.Contains(strings.ToLower(m.Name), "gas") {
+		return PartGas
+	}
+	return PartElectricity
 }
 
 const dateLayout = "2006-01-02"
@@ -217,19 +232,24 @@ func (c *Contract) monthlyEUR() float64 {
 	return sum
 }
 
-// monthlyGasEUR returns the sum of the monthly costs that belong to gas;
-// 0 unless the contract splits electricity and gas.
-func (c *Contract) monthlyGasEUR() float64 {
-	if !c.Split {
-		return 0
-	}
+// monthlyPartEUR returns the sum of the monthly costs of one part.
+func (c *Contract) monthlyPartEUR(part string) float64 {
 	var sum float64
 	for _, m := range c.Monthly {
-		if m.Part == PartGas {
+		if m.part() == part {
 			sum += m.EUR
 		}
 	}
 	return sum
+}
+
+// monthlyGasEUR returns the sum of the monthly costs the gas advance pays
+// for; 0 unless the contract splits electricity and gas.
+func (c *Contract) monthlyGasEUR() float64 {
+	if !c.Split {
+		return 0
+	}
+	return c.monthlyPartEUR(PartGas)
 }
 
 // advanceFor returns the advance payments of one part: the electricity part
@@ -299,10 +319,11 @@ func (c *Contract) Normalize() {
 		}
 		m.Part = strings.TrimSpace(strings.ToLower(m.Part))
 		switch {
-		case !c.Split:
-			m.Part = ""
-		case m.Part == "":
-			m.Part = PartElectricity
+		case m.Part != "":
+		case c.Split:
+			m.Part = PartElectricity // as always: it decides which advance pays
+		default:
+			m.Part = MonthlyCost{Name: m.Name}.part()
 		}
 		monthly = append(monthly, m)
 	}

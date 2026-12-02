@@ -1,6 +1,7 @@
 // Costs panel of "Verbruik en Kosten": costs per hour, day, month or year,
 // and the contracts they are calculated with. Energy and water have their
-// own contracts and the same layout.
+// own contracts and the same layout. The energy panel can show one part
+// ("electricity" or "gas", Stroom and Gas in the tab) on the same data.
 import { columnChart } from "./charts.js";
 import { state } from "./app.js";
 import { h, api, energy, gas, liters, dates } from "./util.js";
@@ -111,19 +112,48 @@ export const gasCost = (b) => b.gas_eur + b.gas_tax_eur;
 export const credit = (b) => b.export_eur + b.netting_eur;
 export const waterCost = (b) => b.water_eur + b.water_tax_eur;
 
+/** The fixed costs of a cost bucket for part "electricity" or "gas"; null: all of them. */
+export function fixedCost(b, part = null) {
+  if (part === "gas") return b.fixed_gas_eur || 0;
+  if (part === "electricity") return b.fixed_eur - (b.fixed_gas_eur || 0);
+  return b.fixed_eur;
+}
+
+/** The total of a cost bucket for part "electricity" (net of export credits) or "gas", each with its own fixed costs; null: total_eur. */
+export function partTotal(b, part = null) {
+  if (part === "electricity") return electricity(b) - credit(b) + fixedCost(b, part);
+  if (part === "gas") return gasCost(b) + fixedCost(b, part);
+  return b.total_eur;
+}
+
+// the missing market prices that belong to the other part
+const OTHER_PRICES = { electricity: "gas_prices", gas: "prices" };
+
+/** What is missing for part: without the market prices of the other part. */
+export function partMissing(m, part) {
+  return OTHER_PRICES[part] ? { ...m, [OTHER_PRICES[part]]: 0 } : m;
+}
+
+/** Whether a bucket is complete for part: only the other part's missing prices do not count. */
+function partComplete(b, part) {
+  if (b.complete || !OTHER_PRICES[part]) return b.complete;
+  return b.missing[OTHER_PRICES[part]] > 0 && Object.values(partMissing(b.missing, part)).every((v) => !v);
+}
+
 /**
  * The costs panel of "Verbruik en Kosten" for one timeline (energy or
  * water): totals, the costs chart with its table, the advance, the
  * contracts and (energy) the what-if scenarios. The tab (usage.js) chooses
  * the device and the period: load(device, p) with device "" for the whole
  * connection (or the water meter) or a socket or kWh meter, and p a period
- * ({from, to, costBucket}). onContracts(fn) tells the tab the contracts
+ * ({from, to, costBucket}); load(device, p, part) limits energy to part
+ * "electricity" or "gas". onContracts(fn) tells the tab the contracts
  * whenever they change, for its contract periods.
  */
 export function costsPanel(kindId) {
   const k = KINDS[kindId] || KINDS.energy;
   const water = k.id === "water";
-  const ui = { contracts: [], device: "", p: null };
+  const ui = { contracts: [], device: "", p: null, part: null, advances: [] };
   let listener = null;
 
   const notice = h("div", { class: "notice", hidden: true });
@@ -163,7 +193,7 @@ export function costsPanel(kindId) {
       return;
     }
     if (my !== gapsSeq || gapsBox.hidden) return;
-    renderGaps(gapsBox, res, { water, device: !!ui.device, close: () => toggleGaps(false), onDay });
+    renderGaps(gapsBox, res, { water, device: !!ui.device, part: ui.part, close: () => toggleGaps(false), onDay });
   }
   /** Opens or closes the details of the "Onvolledig" tile. */
   function toggleGaps(open = gapsBox.hidden) {
@@ -177,9 +207,14 @@ export function costsPanel(kindId) {
     }
   }
 
-  async function load(device, p) {
+  async function load(device, p, part = null) {
     ui.device = device || "";
     ui.p = p;
+    if (water) part = null;
+    if (part !== ui.part) {
+      ui.part = part;
+      drawAdvance();
+    }
     const pc = { ...p, bucket: p.costBucket };
     const my = ++seq;
     card.chart.classList.add("loading");
@@ -206,7 +241,7 @@ export function costsPanel(kindId) {
     if (compare) compare.node.hidden = !!ui.device;
     // a new period or device: open details follow it
     if (!gapsBox.hidden) {
-      if (res.result.total.complete) toggleGaps(false); else loadGaps();
+      if (partComplete(res.result.total, ui.part)) toggleGaps(false); else loadGaps();
     }
     if (ui.device) {
       const d = state.devices.get(ui.device);
@@ -214,10 +249,10 @@ export function costsPanel(kindId) {
       renderUsageChart(card, pc, res.result, d?.name || ui.device);
       return;
     }
-    renderSummary(summary, res.result, water, toggleGaps);
-    renderChart(card, pc, res.result, water);
+    renderSummary(summary, res.result, water, toggleGaps, ui.part);
+    renderChart(card, pc, res.result, water, ui.part);
   }
-  const reload = () => { if (ui.p) load(ui.device, ui.p); };
+  const reload = () => { if (ui.p) load(ui.device, ui.p, ui.part); };
 
   async function loadContracts() {
     try {
@@ -235,10 +270,16 @@ export function costsPanel(kindId) {
   async function loadAdvance() {
     try {
       const res = await api("GET", `${k.api}/advance`);
-      renderAdvance(advance, res.advances || (res.advance ? [res.advance] : []), water);
+      ui.advances = res.advances || (res.advance ? [res.advance] : []);
     } catch {
-      advance.hidden = true;
+      ui.advances = [];
     }
+    drawAdvance();
+  }
+  /** The advance; with a part, a contract that splits electricity and gas shows only that part's advance. */
+  function drawAdvance() {
+    const list = ui.part && ui.advances.some((a) => a.part === ui.part) ? ui.advances.filter((a) => a.part === ui.part) : ui.advances;
+    renderAdvance(advance, list, water);
   }
 
   function renderContracts() {
@@ -361,6 +402,18 @@ export function tile(label, value, hint, cls) {
     hint ? h("div", { class: "hint" }, hint) : null);
 }
 
+/** What is missing in short, for the dashboard's cost cards. */
+export function shortMissingText(m) {
+  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const parts = [];
+  if (m.quarters) parts.push(`${n(m.quarters, "kwartier", "kwartieren")} nog zonder meting`);
+  if (m.partial) parts.push(`${n(m.partial, "kwartier", "kwartieren")} geschat`);
+  if (m.anomalous) parts.push(`${n(m.anomalous, "kwartier", "kwartieren")} met een meterafwijking`);
+  if (m.prices) parts.push(`${n(m.prices, "kwartier", "kwartieren")} zonder stroomprijs`);
+  if (m.gas_prices) parts.push(`${n(m.gas_prices, "kwartier", "kwartieren")} zonder gasprijs`);
+  return parts.join(", ");
+}
+
 function missingText(m) {
   const parts = [];
   if (m.contract_days) parts.push(`${m.contract_days} ${m.contract_days === 1 ? "dag" : "dagen"} zonder contract`);
@@ -447,6 +500,7 @@ function renderGaps(node, res, o) {
   const head = h("div", { class: "chart-head" }, h("h3", {}, "Wat ontbreekt er?"), close);
   const groups = [];
   for (const [kind, info] of Object.entries(kinds)) {
+    if (kind === OTHER_PRICES[o.part]) continue;
     const gaps = res.gaps.filter((g) => g.kind === kind);
     if (!gaps.length) continue;
     const total = gaps.reduce((s, g) => s + g.count, 0);
@@ -483,7 +537,7 @@ function renderGaps(node, res, o) {
   node.replaceChildren(head, ...groups, ...notes);
 }
 
-function renderSummary(node, r, water, onGaps) {
+function renderSummary(node, r, water, onGaps, part) {
   const t = r.total;
   if (water) {
     const tiles = [
@@ -495,16 +549,16 @@ function renderSummary(node, r, water, onGaps) {
     node.replaceChildren(...tiles);
     return;
   }
-  const tiles = [
-    tile("Totaal", eur(t.total_eur), `${energy(t.import_kwh).join(" ")} afname${t.gas_m3 ? `, ${gas(t.gas_m3).join(" ")} gas` : ""}`),
-    tile("Stroom", eur(electricity(t)), `waarvan ${eur(t.electricity_tax_eur)} energiebelasting`, "import"),
-  ];
-  if (t.gas_m3 || t.gas_eur) tiles.push(tile("Gas", eur(gasCost(t)), `waarvan ${eur(t.gas_tax_eur)} energiebelasting`, "gas"));
-  tiles.push(tile("Vaste kosten", eur(t.fixed_eur), "per dag naar rato", "fixed"));
-  if (t.export_kwh || t.netting_eur) {
+  const used = { electricity: `${energy(t.import_kwh).join(" ")} afname`, gas: `${gas(t.gas_m3).join(" ")} gas` }[part]
+    || `${energy(t.import_kwh).join(" ")} afname${t.gas_m3 ? `, ${gas(t.gas_m3).join(" ")} gas` : ""}`;
+  const tiles = [tile("Totaal", eur(partTotal(t, part)), used)];
+  if (part !== "gas") tiles.push(tile("Stroom", eur(electricity(t)), `waarvan ${eur(t.electricity_tax_eur)} energiebelasting`, "import"));
+  if (part === "gas" || (!part && (t.gas_m3 || t.gas_eur))) tiles.push(tile("Gas", eur(gasCost(t)), `waarvan ${eur(t.gas_tax_eur)} energiebelasting`, "gas"));
+  tiles.push(tile("Vaste kosten", eur(fixedCost(t, part)), "per dag naar rato", "fixed"));
+  if (part !== "gas" && (t.export_kwh || t.netting_eur)) {
     tiles.push(tile("Teruglevering", eur(-credit(t)), `${energy(t.export_kwh).join(" ")}${t.netting_eur ? `, waarvan ${eur(t.netting_eur)} saldering` : ""}`, "export"));
   }
-  if (!t.complete) tiles.push(incompleteTile(t.missing, onGaps));
+  if (!partComplete(t, part)) tiles.push(incompleteTile(partMissing(t.missing, part), onGaps));
   node.replaceChildren(...tiles);
 }
 
@@ -551,7 +605,7 @@ function renderUsageChart(card, p, r, name) {
 // drawn next to the breakdown (below the baseline when negative).
 const TOTAL = { key: "total", name: "Totaal", color: "var(--total)", sign: 1, total: true };
 
-function renderChart(card, p, r, water) {
+function renderChart(card, p, r, water, part) {
   const buckets = r.buckets;
   card.title.textContent = "Kosten";
   const per = { hour: "uur", day: "dag", month: "maand", year: "jaar" }[p.bucket];
@@ -583,19 +637,20 @@ function renderChart(card, p, r, water) {
   }
   const hasGas = buckets.some((b) => b.gas_m3 || b.gas_eur);
   const hasCredit = buckets.some((b) => credit(b));
-  card.sub.textContent = `Per ${per}, inclusief btw. Terugleveren en salderen staan onder de nullijn.`;
-  const series = [{ key: "power", name: "Stroom", color: "var(--import)", sign: 1 }];
-  if (hasGas) series.push({ key: "gas", name: "Gas", color: "var(--gas)", sign: 1 });
+  card.sub.textContent = part === "gas" ? `Per ${per}, inclusief btw.` : `Per ${per}, inclusief btw. Terugleveren en salderen staan onder de nullijn.`;
+  const series = [];
+  if (part !== "gas") series.push({ key: "power", name: "Stroom", color: "var(--import)", sign: 1 });
+  if (part === "gas" || (!part && hasGas)) series.push({ key: "gas", name: "Gas", color: "var(--gas)", sign: 1 });
   series.push({ key: "fixed", name: "Vaste kosten", color: "var(--fixed)", sign: 1 });
-  if (hasCredit) series.push({ key: "credit", name: "Terug", color: "var(--export)", sign: -1 });
+  if (part !== "gas" && hasCredit) series.push({ key: "credit", name: "Terug", color: "var(--export)", sign: -1 });
   series.push(TOTAL);
   card.legend.replaceChildren(...series.map((s) => legendItem(s.color, s.name)));
   columnChart(card.chart, {
     label: "Kosten per periode",
     buckets: buckets.map((b) => ({
       start: b.start,
-      values: { power: electricity(b), gas: gasCost(b), fixed: b.fixed_eur, credit: credit(b), total: b.total_eur },
-      complete: b.complete,
+      values: { power: electricity(b), gas: gasCost(b), fixed: fixedCost(b, part), credit: credit(b), total: partTotal(b, part) },
+      complete: partComplete(b, part),
     })),
     series,
     format: (v) => eurFmt.format(v),
@@ -603,13 +658,22 @@ function renderChart(card, p, r, water) {
     title: (b) => bucketTitle(p.bucket, b.start) + (b.complete ? "" : " (onvolledig)"),
     tickLabel: (b) => bucketTick(p.bucket, b.start),
   });
-  const headers = ["Periode", "Stroom", "Gas", "Vast", "Terug", "Totaal"];
+  // the table: every column for Energie, a part's own columns for Stroom and Gas
+  const cols = [
+    ["Stroom", (b) => eur(electricity(b)), part !== "gas"],
+    ["Gas", (b) => eur(gasCost(b)), part !== "electricity"],
+    ["Vast", (b) => eur(fixedCost(b, part)), true],
+    ["Terug", (b) => eur(-credit(b)), part !== "gas"],
+  ].filter((c) => c[2]);
+  const headers = ["Periode", ...cols.map((c) => c[0]), "Totaal"];
   card.table.replaceChildren(h("table", { class: "data" },
     h("thead", {}, h("tr", {}, ...headers.map((x) => h("th", { scope: "col" }, x)))),
-    h("tbody", {}, ...buckets.map((b) => h("tr", { title: b.complete ? "" : missingText(b.missing) },
-      h("td", {}, bucketTitle(p.bucket, b.start) + (b.complete ? "" : " *")),
-      h("td", {}, eur(electricity(b))), h("td", {}, eur(gasCost(b))), h("td", {}, eur(b.fixed_eur)),
-      h("td", {}, eur(-credit(b))), h("td", {}, h("strong", {}, eur(b.total_eur))))))));
+    h("tbody", {}, ...buckets.map((b) => {
+      const done = partComplete(b, part);
+      return h("tr", { title: done ? "" : missingText(partMissing(b.missing, part)) },
+        h("td", {}, bucketTitle(p.bucket, b.start) + (done ? "" : " *")),
+        ...cols.map((c) => h("td", {}, c[1](b))), h("td", {}, h("strong", {}, eur(partTotal(b, part)))));
+    }))));
 }
 
 // ---------- what-if comparison ----------
@@ -962,17 +1026,17 @@ const guessPart = (name) => (/gas/i.test(name) ? "gas" : "electricity");
 
 /**
  * Monthly fixed costs: rows of description and euros, with suggestions.
- * setSplit(true) shows a choice per row whether the cost belongs to
- * electricity or gas (a contract that splits them); read() then includes it.
+ * With parts (energy) each row has a choice whether the cost belongs to
+ * electricity or gas, which Stroom and Gas use; read() then includes it.
  */
-function monthlyEditor(c, suggestions) {
+function monthlyEditor(c, suggestions, parts = false) {
   const rows = h("div", { class: "monthly-rows" });
+  rows.classList.toggle("split", parts);
   const listId = `fixed-cost-names-${suggestions === FIXED_SUGGESTIONS ? "energy" : "water"}`;
-  let split = false;
   const add = (m = { name: "", eur: "" }) => {
     const n = h("input", { type: "text", value: m.name, placeholder: "Omschrijving", list: listId, "aria-label": "Omschrijving" });
     const v = numberInput(m.eur, { "aria-label": "Bedrag per maand in euro" });
-    const part = h("select", { class: "part", "aria-label": "Hoort bij", hidden: !split },
+    const part = h("select", { class: "part", "aria-label": "Hoort bij", hidden: !parts },
       h("option", { value: "electricity" }, "Stroom"), h("option", { value: "gas" }, "Gas"));
     part.value = m.part || guessPart(m.name || "");
     let chosen = !!m.part; // follow the name until the user picks a part
@@ -980,8 +1044,7 @@ function monthlyEditor(c, suggestions) {
     n.addEventListener("input", () => { if (!chosen) part.value = guessPart(n.value); });
     const rm = h("button", { class: "btn", type: "button", "aria-label": "Post verwijderen" }, "×");
     const row = h("div", { class: "monthly-row" }, n, part, h("span", { class: "secondary" }, "€"), v, rm);
-    row.read = () => ({ name: n.value.trim(), eur: Number(v.value || 0), ...(split ? { part: part.value } : {}) });
-    row.setSplit = (on) => { part.hidden = !on; };
+    row.read = () => ({ name: n.value.trim(), eur: Number(v.value || 0), ...(parts ? { part: part.value } : {}) });
     rm.addEventListener("click", () => row.remove());
     rows.appendChild(row);
   };
@@ -989,12 +1052,7 @@ function monthlyEditor(c, suggestions) {
   const node = h("div", {}, rows,
     h("datalist", { id: listId }, ...suggestions.map((s) => h("option", { value: s }))),
     h("div", { class: "row" }, h("button", { class: "btn", type: "button", onclick: () => add() }, "Post toevoegen")));
-  const setSplit = (on) => {
-    split = on;
-    rows.classList.toggle("split", on);
-    for (const r of rows.children) r.setSplit(on);
-  };
-  return { node, setSplit, read: () => [...rows.children].map((r) => r.read()).filter((m) => m.name || m.eur) };
+  return { node, read: () => [...rows.children].map((r) => r.read()).filter((m) => m.name || m.eur) };
 }
 
 /** Monthly advance payments with dates from which they apply; start is the contract's start date input, key the contract field ("advance" or "gas_advance"). */
@@ -1133,7 +1191,7 @@ function contractForm(c, onSaved, onCancel, opts = {}) {
     h("option", { value: "yes", selected: c.export_vat === true }, "Altijd met btw"),
     h("option", { value: "no", selected: c.export_vat === false }, "Altijd zonder btw"));
 
-  const monthly = monthlyEditor(c, FIXED_SUGGESTIONS);
+  const monthly = monthlyEditor(c, FIXED_SUGGESTIONS, true);
 
   const dynOnly = [field("Inkoopopslag stroom", markup, "ct per kWh, incl. btw"), field("Inkoopopslag gas", gasMarkup, "ct per m³, incl. btw")];
   const hourlyField = field("Marktprijs stroom", hourly, "zoals je leverancier afrekent: per kwartier, of per uur tegen het gemiddelde van dat uur");
@@ -1164,7 +1222,6 @@ function contractForm(c, onSaved, onCancel, opts = {}) {
       ? " Ik betaal een maandelijks voorschot voor stroom (uit: de kosten worden achteraf in rekening gebracht, zoals bij Tibber)"
       : " Ik betaal een maandelijks voorschot (uit: de kosten worden achteraf in rekening gebracht, zoals bij Tibber)";
     gasAdvSection.hidden = !split.checked;
-    monthly.setSplit(split.checked);
     dynOnly[0].hidden = !dyn;
     hourlyField.hidden = !dyn;
     dynOnly[1].hidden = !dynGas;
@@ -1217,7 +1274,7 @@ function contractForm(c, onSaved, onCancel, opts = {}) {
     h("h4", {}, "Gas"),
     h("div", { class: "form-grid" }, dynOnly[1], fixedGas, field("Energiebelasting gas", gasTax, "ct per m³, incl. btw")),
     h("h4", {}, "Vaste kosten per maand"),
-    h("p", { class: "secondary" }, "Incl. btw. Een korting, zoals de vermindering energiebelasting, vul je negatief in. Bij stroom en gas apart kies je per post waar hij bij hoort; de vermindering energiebelasting hoort bij stroom."),
+    h("p", { class: "secondary" }, "Incl. btw. Een korting, zoals de vermindering energiebelasting, vul je negatief in. Kies per post of hij bij stroom of gas hoort (voor Stroom en Gas bij Verbruik en Kosten, en het voorschot als stroom en gas apart zijn); de vermindering energiebelasting hoort bij stroom."),
     monthly.node,
     scenario ? null : advTitle,
     scenario ? null : h("label", { class: "check" }, adv.toggle, advToggleText),

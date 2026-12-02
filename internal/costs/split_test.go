@@ -54,15 +54,26 @@ func TestSplitContractTypesPerPart(t *testing.T) {
 			t.Fatalf("gas %v, gas part %v", b.GasEUR, b.gasVar)
 		}
 	})
+	t.Run("fixed costs split into electricity and gas without split", func(t *testing.T) {
+		// parts left empty, as on lines saved before every contract kept
+		// them: a name with "gas" is gas, everything else electricity
+		b := setup(t, Contract{Name: "Vast", Start: "2026-09-01", Type: TypeFixed,
+			Electricity: Electricity{NormalCt: 30, LowCt: 30}, Gas: Gas{RateCt: 130},
+			Monthly: []MonthlyCost{{Name: "Vastrecht stroom", EUR: 10}, {Name: "Netbeheer Gas", EUR: 6}, {Name: "Vermindering energiebelasting", EUR: -4}}})
+		if b.FixedEUR <= 0 || !near(b.FixedGasEUR, b.FixedEUR*6/12) || b.gasFixed != 0 {
+			t.Fatalf("fixed %v, gas %v, gas advance part %v", b.FixedEUR, b.FixedGasEUR, b.gasFixed)
+		}
+	})
 }
 
 func TestSplitNormalizeAndValidate(t *testing.T) {
 	adv := &Advance{Amounts: []AdvanceAmount{{From: "2026-01-01", EUR: 40}}}
-	// without split the gas fields are dropped
+	// without split the gas fields are dropped, but a cost keeps its part
+	// (it splits the fixed costs into electricity and gas)
 	c := Contract{Name: "x", Start: "2026-01-01", Type: TypeFixed, GasType: TypeDynamic, GasAdvance: adv,
 		Monthly: []MonthlyCost{{Name: "Vastrecht gas", EUR: 6, Part: PartGas}}}
 	c.Normalize()
-	if c.GasType != "" || c.GasAdvance != nil || c.Monthly[0].Part != "" {
+	if c.GasType != "" || c.GasAdvance != nil || c.Monthly[0].Part != PartGas {
 		t.Fatalf("not dropped: %+v", c)
 	}
 	if err := c.Validate(); err != nil {
@@ -70,9 +81,9 @@ func TestSplitNormalizeAndValidate(t *testing.T) {
 	}
 	// with split a cost without part belongs to electricity
 	c = Contract{Name: "x", Start: "2026-01-01", Type: TypeDynamic, Split: true, GasType: " Fixed ", GasAdvance: adv,
-		Monthly: []MonthlyCost{{Name: "Vermindering energiebelasting", EUR: -50}, {Name: "Vastrecht gas", EUR: 6, Part: PartGas}}}
+		Monthly: []MonthlyCost{{Name: "Vermindering energiebelasting", EUR: -50}, {Name: "Vastrecht gas", EUR: 6, Part: PartGas}, {Name: "Netbeheer gas en stroom", EUR: 1}}}
 	c.Normalize()
-	if c.GasType != TypeFixed || c.Monthly[0].Part != PartElectricity || c.GasAdvance == nil {
+	if c.GasType != TypeFixed || c.Monthly[0].Part != PartElectricity || c.Monthly[2].Part != PartElectricity || c.GasAdvance == nil {
 		t.Fatalf("normalized %+v", c)
 	}
 	if err := c.Validate(); err != nil {

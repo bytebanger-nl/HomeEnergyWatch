@@ -178,4 +178,32 @@ export async function api(method, path, body) {
 }
 
 export const val = (device, key) => device?.reading?.values?.[key];
+/** Whether a device measures gas (a P1 meter with a gas meter behind it). */
+export const measuresGas = (d) => val(d, "gas_m3") != null;
+
+/**
+ * orderKeys puts keys (in their default sequence) in the stored order, for
+ * the tab row and the dashboard. Stored keys that are not in keys (deleted)
+ * are skipped. A key missing from the order (new) follows the key before it
+ * in the default sequence, passing over keys with ownPrefix that were not
+ * just added: a new own tab or tile goes to the default spot of own ones,
+ * after other new ones, not after an own one the user moved elsewhere.
+ */
+export function orderKeys(keys, order, ownPrefix) {
+  if (!order || !order.length) return [...keys];
+  const out = order.filter((k) => keys.includes(k));
+  const added = new Set();
+  keys.forEach((k, i) => {
+    if (out.includes(k)) return;
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      if (keys[j].startsWith(ownPrefix) && !added.has(keys[j])) continue;
+      at = out.indexOf(keys[j]) + 1;
+      break;
+    }
+    out.splice(at, 0, k);
+    added.add(k);
+  });
+  return out;
+}
 export const today = (device, key) => device?.today?.[key];

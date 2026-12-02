@@ -184,6 +184,9 @@ const accessFile = "access.json"
 // tabOrderFile in the data directory holds the order of the PWA's tab row.
 const tabOrderFile = "tab-order.json"
 
+// dashboardLayoutFile in the data directory holds the dashboard's layout.
+const dashboardLayoutFile = "dashboard-layout.json"
+
 // authFile in the data directory holds the optional password (hashed), the
 // sessions of the browsers that logged in and the API tokens (see
 // internal/auth).
@@ -561,6 +564,10 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	if err != nil {
 		log.Warn("volgorde van de tabbladen niet gelezen; standaardvolgorde", "err", err)
 	}
+	dashboardLayout, err := server.LoadDashboardLayout(filepath.Join(dataDir, dashboardLayoutFile))
+	if err != nil {
+		log.Warn("indeling van het dashboard niet gelezen; standaardindeling", "err", err)
+	}
 	sources, err := priceSources(cfg.priceSources, cfg.entsoeToken)
 	if err != nil {
 		return err
@@ -648,14 +655,15 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 			fromEnv: tokenFromEnv, token: cfg.entsoeToken, svc: priceSvc, log: log,
 		},
 		Manager: mgr, Recorder: rec, Hub: hub, Plugins: plugins, Control: ctl, Tiles: st, Outages: st, Notices: st, Log: log, Web: web.Files(),
-		Auth:           login,
-		Ista:           istaSvc,
-		Compare:        comparer,
-		AllowPublic:    cfg.allowPublic,
-		AllowTailscale: cfg.allowTailscale,
-		AllowedHosts:   allowedHosts(cfg),
-		Access:         access,
-		TabOrder:       tabOrder,
+		Auth:            login,
+		Ista:            istaSvc,
+		Compare:         comparer,
+		AllowPublic:     cfg.allowPublic,
+		AllowTailscale:  cfg.allowTailscale,
+		AllowedHosts:    allowedHosts(cfg),
+		Access:          access,
+		TabOrder:        tabOrder,
+		DashboardLayout: dashboardLayout,
 		Info: server.Info{
 			Version: version, IntervalMS: cfg.interval.Milliseconds(), TLS: cfg.tlsMode,
 			Discovery: cfg.discovery, TimeZone: loc.String(),

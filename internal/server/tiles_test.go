@@ -94,14 +94,6 @@ func TestDashboardTilesAPI(t *testing.T) {
 		t.Fatalf("add second: %d %s", w.Code, w.Body)
 	}
 
-	w = do(h, "PUT", "/api/dashboard/tiles/order", lan, `{"ids":[`+itoa(b.ID)+`,`+itoa(a.ID)+`]}`, ct)
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("order: %d %s", w.Code, w.Body)
-	}
-	if tiles := list(); len(tiles) != 2 || tiles[0].ID != b.ID {
-		t.Fatalf("after order: %+v", tiles)
-	}
-
 	w = do(h, "PUT", "/api/dashboard/tiles/"+itoa(a.ID), lan, `{"name":"Buiten","size":"wide","items":[]}`, ct)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"name":"Buiten"`) {
 		t.Fatalf("update: %d %s", w.Code, w.Body)

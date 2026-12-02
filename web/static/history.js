@@ -1,6 +1,8 @@
 // Usage panel of "Verbruik en Kosten": power over time and energy per
 // period (Verbruik), or per-phase grid quality and the meter's events (Net),
-// for one device and a period chosen by the tab (usage.js).
+// for one device and a period chosen by the tab (usage.js). A part
+// ("electricity" or "gas", from Stroom and Gas in the tab) shows only that
+// part of the energy; null shows both.
 import { lineChart, columnChart } from "./charts.js";
 import { h, api, power, energy, gas, liters, flow, valueUnit, dates, fmt } from "./util.js";
 
@@ -42,8 +44,9 @@ function yearly(buckets) {
 }
 
 /**
- * The panel. load(device, p, mode) draws it for a device and a period p
- * ({from, to, bucket, rate, yearly}) in mode "verbruik" or "net".
+ * The panel. load(device, p, mode, width, part) draws it for a device and a
+ * period p ({from, to, bucket, rate, yearly}) in mode "verbruik" or "net",
+ * limited to part ("electricity", "gas" or null for both).
  */
 export function historyPanel() {
   const summary = h("section", { class: "summary", "aria-label": "Totalen" });
@@ -55,8 +58,10 @@ export function historyPanel() {
   const node = h("div", { class: "usage-panel" }, summary, rateCard.node, energyCard.node, gasCard.node, ...gridNodes);
 
   let seq = 0;
-  async function load(device, p, mode, width) {
+  async function load(device, p, mode, width, part = null) {
     const net = mode === "net";
+    // the power line is electricity: not for gas
+    const rated = p.rate && part !== "gas";
     const my = ++seq;
     const cards = [rateCard, energyCard, gasCard, grid.voltage, grid.current, grid.power];
     for (const c of cards) c.chart.classList.add("loading");
@@ -64,7 +69,7 @@ export function historyPanel() {
     const points = Math.min(1440, Math.max(200, Math.round(width || 800)));
     const energyBucket = p.yearly ? "month" : p.bucket;
     const [rate, energyRes, gridRes] = await Promise.all([
-      !net && p.rate ? api("GET", `/api/history/rate?${q(`&points=${points}`)}`).catch((e) => ({ error: e.message })) : null,
+      !net && rated ? api("GET", `/api/history/rate?${q(`&points=${points}`)}`).catch((e) => ({ error: e.message })) : null,
       net ? null : api("GET", `/api/history/energy?${q(`&bucket=${energyBucket}`)}`).catch((e) => ({ error: e.message })),
       net && GRID_KINDS.has(device.kind) ? api("GET", `/api/history/grid?${q(`&points=${points}`)}`).catch((e) => ({ error: e.message })) : null,
     ]);
@@ -79,9 +84,9 @@ export function historyPanel() {
       renderGrid(grid, device, p, gridRes);
       return;
     }
-    renderSummary(summary, device, energyRes);
-    renderRate(rateCard, device, p, rate);
-    renderEnergy(energyCard, gasCard, device, p, energyRes);
+    renderSummary(summary, device, energyRes, part);
+    renderRate(rateCard, device, { ...p, rate: rated }, rate);
+    renderEnergy(energyCard, gasCard, device, p, energyRes, part);
   }
   return { node, load };
 }
@@ -120,7 +125,7 @@ function sum(buckets, key) {
   return total;
 }
 
-function renderSummary(node, device, res) {
+function renderSummary(node, device, res, part) {
   if (!res || res.error) { node.hidden = true; return; }
   const b = res.buckets;
   const tiles = [];
@@ -130,6 +135,8 @@ function renderSummary(node, device, res) {
     hint ? h("div", { class: "hint" }, hint) : null);
   if (device.kind === "water") {
     tiles.push(tileEl("Waterverbruik", liters(sum(b, "water_m3") != null ? sum(b, "water_m3") * 1000 : null), "gas"));
+  } else if (part === "gas") {
+    tiles.push(tileEl("Gas", gas(sum(b, "gas_m3")), "gas"));
   } else {
     const imp = sum(b, "import_kwh"), exp = sum(b, "export_kwh");
     const battery = device.kind === "battery";
@@ -137,7 +144,7 @@ function renderSummary(node, device, res) {
     if (exp) tiles.push(tileEl(battery ? "Ontladen" : "Teruglevering", energy(exp), "export"));
     if (exp && !battery) tiles.push(tileEl("Netto", energy((imp || 0) - exp), null, (imp || 0) - exp < 0 ? "meer teruggeleverd dan afgenomen" : null));
     const g = sum(b, "gas_m3");
-    if (g != null) tiles.push(tileEl("Gas", gas(g), "gas"));
+    if (g != null && !part) tiles.push(tileEl("Gas", gas(g), "gas"));
   }
   // the running period is never complete yet; only flag finished periods
   // periods before the first data are not "incomplete": there was no meter yet
@@ -189,14 +196,14 @@ function stepLabel(s) {
   return `${fmt.n1(s / 3600)} uur`;
 }
 
-function renderEnergy(card, gasCard, device, p, res) {
+function renderEnergy(card, gasCard, device, p, res, part) {
   const water = device.kind === "water";
   const battery = device.kind === "battery";
   card.node.hidden = false;
   card.legend.replaceChildren();
   gasCard.node.hidden = true;
   if (!res || res.error) {
-    card.title.textContent = "Energie";
+    card.title.textContent = part === "gas" ? "Gas" : "Energie";
     card.sub.textContent = res?.error || "";
     card.chart.replaceChildren(h("div", { class: "chart-empty" }, "Historie niet beschikbaar."));
     return;
@@ -219,6 +226,25 @@ function renderEnergy(card, gasCard, device, p, res) {
     return;
   }
 
+  // Gas: only the gas card, also without gas in this period
+  if (part === "gas") card.node.hidden = true;
+  if (part !== "electricity" && (part === "gas" || buckets.some((b) => b.gas_m3 != null))) {
+    gasCard.node.hidden = false;
+    gasCard.title.textContent = `Gasverbruik per ${per}`;
+    gasCard.sub.textContent = "m³ · de slimme meter meldt gas elke 5 minuten (DSMR 5) of elk uur (DSMR 4)";
+    gasCard.legend.replaceChildren();
+    columnChart(gasCard.chart, {
+      label: gasCard.title.textContent,
+      buckets: buckets.map((b) => ({ start: b.start, values: { gas: b.gas_m3 ?? null }, complete: b.complete })),
+      series: [{ key: "gas", name: "Gas", color: "var(--gas)", sign: 1 }],
+      format: (v) => gas(v).join(" "), axisFormat: (v) => fmt.n2(v),
+      title: (b) => bucketTitle(bucket, b.start),
+      tickLabel: (b) => bucketTick(bucket, b.start),
+    });
+    gasCard.table.replaceChildren(table(["Periode", "Gas"], buckets.map((b) => [bucketTitle(bucket, b.start), gas(b.gas_m3).join(" ")])));
+  }
+  if (part === "gas") return;
+
   const names = battery ? ["Geladen", "Ontladen"] : ["Afname", "Teruglevering"];
   const hasExport = buckets.some((b) => b.export_kwh);
   card.title.textContent = battery ? `Energie per ${per}` : `Stroomverbruik per ${per}`;
@@ -236,22 +262,6 @@ function renderEnergy(card, gasCard, device, p, res) {
   });
   const headers = ["Periode", names[0]].concat(hasExport ? [names[1]] : []);
   card.table.replaceChildren(table(headers, buckets.map((b) => [bucketTitle(bucket, b.start), energy(b.import_kwh).join(" ")].concat(hasExport ? [energy(b.export_kwh).join(" ")] : []))));
-
-  if (buckets.some((b) => b.gas_m3 != null)) {
-    gasCard.node.hidden = false;
-    gasCard.title.textContent = `Gasverbruik per ${per}`;
-    gasCard.sub.textContent = "m³ · de slimme meter meldt gas elke 5 minuten (DSMR 5) of elk uur (DSMR 4)";
-    gasCard.legend.replaceChildren();
-    columnChart(gasCard.chart, {
-      label: gasCard.title.textContent,
-      buckets: buckets.map((b) => ({ start: b.start, values: { gas: b.gas_m3 ?? null }, complete: b.complete })),
-      series: [{ key: "gas", name: "Gas", color: "var(--gas)", sign: 1 }],
-      format: (v) => gas(v).join(" "), axisFormat: (v) => fmt.n2(v),
-      title: (b) => bucketTitle(bucket, b.start),
-      tickLabel: (b) => bucketTick(bucket, b.start),
-    });
-    gasCard.table.replaceChildren(table(["Periode", "Gas"], buckets.map((b) => [bucketTitle(bucket, b.start), gas(b.gas_m3).join(" ")])));
-  }
 }
 
 // Grid quality: per-phase voltage, current and power (from minute data, so

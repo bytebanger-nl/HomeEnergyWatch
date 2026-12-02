@@ -53,6 +53,8 @@ betekent dat de gegevens binnenkomen.
 ## 2. Dashboard
 
 Het dashboard is het beginscherm: wat er nu gebeurt en wat het vandaag kost.
+Bovenaan staat altijd het vermogen nu; alles daaronder zijn tegels die je zelf
+indeelt (zie [Het dashboard indelen](#het-dashboard-indelen)).
 
 ### Nu en vandaag
 
@@ -61,7 +63,8 @@ Het dashboard is het beginscherm: wat er nu gebeurt en wat het vandaag kost.
 - **Je neemt nu af van het net** (of *Je levert nu terug*): het vermogen van
   de slimme meter, elke 2 seconden bijgewerkt, met per fase de spanning, de
   stroom en het vermogen. De lijn rechts toont de laatste 10 minuten.
-- **Afname / Teruglevering / Gas vandaag**: sinds middernacht.
+- **Afname / Teruglevering / Gas / Water vandaag**: sinds middernacht (water
+  alleen met een watermeter).
 - **Huidig tarief**: *Normaal* of *Dal* volgens de slimme meter.
 - **Maandpiek (kwartier)**: het hoogste kwartiergemiddelde van deze maand, en
   wat het lopende kwartier tot nu toe gemiddeld is.
@@ -90,12 +93,17 @@ ista-gegevens die nog niet binnen zijn ook niet: die komen vanzelf.
 
 ![Kosten vandaag, waterkosten vandaag en verwarming dit seizoen](img/handleiding/dash-kosten.png)
 
-- **Kosten vandaag**: stroom (afname min teruglevering), gas en het deel van de
-  vaste kosten tot nu toe, volgens je contract. *Voorlopig* betekent dat er
+- **Energiekosten vandaag**: stroom (afname min teruglevering), gas en het deel
+  van de vaste kosten tot nu toe, volgens je contract. *Voorlopig* betekent dat er
   nog kwartieren ontbreken of geschat zijn; de tekst eronder zegt welke. Het
   laatste uur telt daarbij nog niet mee: die kwartieren kunnen nog aangevuld
   worden. Ook de tijd voordat de gateway begon te meten telt niet als
   ontbrekend.
+- **Stroomkosten vandaag** en **Gaskosten vandaag**: hetzelfde, apart voor
+  stroom en voor gas, elk met zijn eigen vaste kosten. Welke vaste kosten bij
+  stroom en welke bij gas horen kies je per regel in je contract (*Stroom* of
+  *Gas*); de vermindering energiebelasting hoort bij stroom, dus de vaste
+  kosten van stroom kunnen negatief zijn. Samen zijn ze de energiekosten.
 - **Waterkosten vandaag**: alleen met een watermeter en een watercontract.
 - **Verwarming dit seizoen**: alleen met de ista-plugin. Wat de verwarming
   sinds het begin van de afrekenperiode heeft gekost, naast het
@@ -126,14 +134,30 @@ vandaag kost; klik op *(voorlopig)* voor de uitleg. Een tussenstekker zet je
 hier aan en uit met de schakelaar. De meterstanden per tarief zet je per
 apparaat aan onder [Apparaten](#8-apparaten).
 
-### Eigen tegels (Klimaat Apparaten)
+### Het dashboard indelen
+
+Met **Aanpassen** (onder het vermogen nu) deel je het dashboard in:
+
+- **←** en **→** zetten een tegel eerder of later; met een muis kun je een
+  tegel ook verslepen.
+- **Verbergen** haalt een tegel weg. Met **Tegel toevoegen** zet je een
+  verborgen tegel terug, op zijn oude plek.
+- **Standaard herstellen** zet de standaardvolgorde terug en toont alle
+  tegels weer.
+- **Klaar** sluit het aanpassen.
+
+Een tegel zonder gegevens (bijvoorbeeld *Water vandaag* zonder watermeter)
+neemt geen ruimte in; tijdens het aanpassen zie je waar hij staat.
+
+### Eigen tegels (Klimaattegels)
 
 ![Eigen tegels met temperaturen, de verwarming per seizoen en per radiator, een grafiek en de bediening van een airco](img/handleiding/dash-tegels.png)
 
 Heb je plugins (airco, tado, Tuya, ista), dan maak je eigen tegels voor het
-dashboard: zie [Dashboardtegel maken](#dashboardtegel-maken). Met
-**Aanpassen** rechtsboven verander je de volgorde (↑ ↓), bewerk of verwijder
-je een tegel en voeg je er een toe. **Klaar** sluit het aanpassen.
+dashboard: zie [Dashboardtegel maken](#dashboardtegel-maken), of kies onder
+**Aanpassen → Tegel toevoegen** voor *Nieuwe klimaattegel*. Ze staan tussen
+de andere tegels en verplaats of verberg je op dezelfde manier; met
+**Bewerken** wijzig of verwijder je er een.
 
 ![Tegels in de stand Aanpassen, met pijltjes en Bewerken](img/handleiding/dash-aanpassen.png)
 
@@ -149,8 +173,11 @@ gelden voor alles eronder.
 
 ![De keuzes: Energie, Water of Verwarming, het apparaat, de periode en de weergave](img/handleiding/vk-keuzes.png)
 
-1. **Soort**: *Energie*, *Water* (met een watermeter) of *Verwarming* (met
-   ista).
+1. **Soort**: *Energie*, *Stroom*, *Gas* (met een slimme meter met gas),
+   *Water* (met een watermeter) of *Verwarming* (met ista). *Stroom* en *Gas*
+   zijn *Energie* met alleen dat deel: dezelfde keuzes, maar alleen de
+   totalen, grafieken, kosten en vaste kosten van stroom of van gas. Bij
+   *Gas* is er alleen de slimme meter en geen weergave *Net*.
 2. **Apparaat**: *Hele aansluiting* (de slimme meter), of één tussenstekker of
    kWh-meter.
 3. **Periode**: *Vandaag*, *Gisteren*, *7 dagen*, *Maand*, *Jaar*,
@@ -160,7 +187,7 @@ gelden voor alles eronder.
 4. **Weergave**: *Verbruik*, *Kosten* of *Net*.
 
 Met **PDF** naast de weergave maak je een rapport over de periode die je
-ziet (bij *Water* over het water). Wat er in een rapport staat, lees je in
+ziet (bij *Water* over het water, bij *Stroom* en *Gas* over dat deel). Wat er in een rapport staat, lees je in
 [Rapporten en e-mail](#rapporten-en-e-mail).
 
 ### Verbruik
@@ -274,7 +301,7 @@ zonder einddatum loopt het tot het volgende contract. Alle bedragen zijn
 | Marktprijs stroom | *Per kwartier* of *Per uur*, zoals je leverancier afrekent |
 | Energiebelasting | in cent per kWh en per m³, inclusief btw |
 | Teruglevering | vergoeding (+) of terugleverkosten (−) in cent per kWh bovenop de marktprijs |
-| Vaste kosten per maand | posten zoals leveringskosten en netbeheer; de vermindering energiebelasting als negatief bedrag |
+| Vaste kosten per maand | posten zoals leveringskosten en netbeheer; de vermindering energiebelasting als negatief bedrag. Per post kies je of hij bij *Stroom* of *Gas* hoort (geraden uit de naam); dat bepaalt de vaste kosten bij de soorten *Stroom* en *Gas* |
 | Voorschot | het maandbedrag en de dag waarop je betaalt; niet aanvinken als je achteraf betaalt (zoals bij Tibber) |
 | Verwacht jaarverbruik | optioneel: helpt de prognose als je net begint of iets verandert (warmtepomp, zonnepanelen) |
 
@@ -599,7 +626,7 @@ de dag alleen laden en zet hem daarna terug op nul op de meter.
 ### Dashboardtegel maken
 
 Met **Dashboardtegel maken** bovenaan (of **Op dashboard** bij een apparaat)
-maak je een eigen tegel voor het [dashboard](#eigen-tegels-klimaat-apparaten).
+maak je een eigen tegel voor het [dashboard](#eigen-tegels-klimaattegels).
 
 ![Een nieuwe dashboardtegel met een waarde](img/handleiding/klimaat-tegel-maken.png)
 

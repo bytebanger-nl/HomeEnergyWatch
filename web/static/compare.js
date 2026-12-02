@@ -4,7 +4,8 @@
 // (package compare, shared with the PDF report); this panel only draws it:
 // a column chart of one series (this year, last year and the average of
 // the years before, older years switched on in the legend) and a table of
-// every year with the change against last year.
+// every year with the change against last year. Stroom and Gas ask for
+// energy and show only the series of their part.
 import { columnChart } from "./charts.js";
 import { h, api, fmt } from "./util.js";
 
@@ -18,6 +19,12 @@ const monthName = (m, fmtr) => fmtr.format(new Date(2000, m - 1, 1)).replace("."
 // running year, previous year, average, then the older years (repeating)
 const COLORS = ["var(--accent)", "var(--fixed)", "var(--total)"];
 const OLDER = ["var(--gas)", "var(--export)", "var(--warning)", "var(--critical)", "var(--muted)"];
+// the series of each part; the costs of a socket or kWh meter (only the
+// total) are all electricity
+const PART_KEYS = {
+  electricity: ["import_kwh", "export_kwh", "electricity_eur"],
+  gas: ["gas_m3", "gas_eur"],
+};
 const BASIS = { contract: "vanaf het begin van je contract(jaar)", year: "vanaf 1 januari (geen lopend contract)", ista: "de afrekenperiode van ista, t/m de laatst gemeten dag" };
 
 /** A value with its unit: euros as € 12,34, energy and m³ like the rest of the app. */
@@ -36,7 +43,7 @@ function pct(v) {
 
 /**
  * The panel. load(q) fetches and draws the comparison of
- * q = {kind: "energy"|"water"|"heating", view: "verbruik"|"kosten", device, cuid, room}.
+ * q = {kind: "energy"|"water"|"heating", part: null|"electricity"|"gas", view: "verbruik"|"kosten", device, cuid, room}.
  */
 export function comparePanel() {
   const title = h("h3", {}, "Vergelijking met eerdere jaren");
@@ -49,7 +56,7 @@ export function comparePanel() {
   const node = h("section", { class: "card chart-card years-card" },
     h("div", { class: "chart-head" }, h("div", {}, title, sub)), seriesRow, legend, chart, note, tableWrap);
 
-  let seq = 0, res = null, series = 0;
+  let seq = 0, res = null, series = 0, part = null;
   let lastKey = "", lastAt = 0; // the query shown (or being loaded) and when
   const shown = new Set(); // keys of the years in the chart: "y0", "y1", …, "avg"
   const clear = () => { for (const n of [seriesRow, legend, chart, note, tableWrap]) n.replaceChildren(); };
@@ -59,8 +66,9 @@ export function comparePanel() {
     const p = new URLSearchParams({ kind: q.kind, view: q.view });
     if (q.device) p.set(q.kind === "heating" ? "room" : "device", q.device);
     if (q.cuid) p.set("cuid", q.cuid);
-    const key = p.toString();
+    const key = `${p}&part=${q.part || ""}`;
     if (key === lastKey && Date.now() - lastAt < 60e3) return;
+    part = q.part || null;
     if (key !== lastKey) { res = null; clear(); } // another device or view: never the old figures under the new choice
     lastKey = key;
     lastAt = Date.now();
@@ -95,13 +103,28 @@ export function comparePanel() {
     return out;
   }
 
+  /** The indexes of the series shown: those of the part, or all. */
+  function partSeries() {
+    const all = res.series.map((_, i) => i);
+    if (!part) return all;
+    if (part === "electricity" && res.series.every((x) => x.key === "total_eur")) return all;
+    return all.filter((i) => PART_KEYS[part].includes(res.series[i].key));
+  }
+
   function draw() {
     if (res.empty || !res.years.length) {
       sub.textContent = "Er is nog geen afgeronde dag in deze periode.";
       clear();
       return;
     }
-    const s = res.series[series] || res.series[0];
+    const idx = partSeries();
+    if (!idx.length) {
+      sub.textContent = `Geen ${part === "gas" ? "gas" : "stroom"} in deze periode.`;
+      clear();
+      return;
+    }
+    if (!idx.includes(series)) series = idx[0];
+    const s = res.series[series];
     const from = parseDate(res.from), to = parseDate(res.to);
     sub.textContent = `${dayLong.format(from)} ${from.getFullYear()} t/m ${dayLong.format(to)} ${to.getFullYear()}`
       + (BASIS[res.basis] ? ` (${BASIS[res.basis]})` : "") + ", elk jaar dezelfde dagen";
@@ -109,9 +132,9 @@ export function comparePanel() {
     const twice = (m) => res.months.filter((x) => x.month === m.month).length > 1;
     const mName = (m, f) => monthName(m.month, f) + (twice(m) ? ` ${f === monthShort ? "'" + String(m.year).slice(2) : m.year}` : "");
 
-    seriesRow.hidden = res.series.length < 2;
-    seriesRow.replaceChildren(...res.series.map((x, i) => h("button", { type: "button", "aria-pressed": String(x === s),
-      onclick: () => { series = i; draw(); } }, x.label)));
+    seriesRow.hidden = idx.length < 2;
+    seriesRow.replaceChildren(...idx.map((i) => h("button", { type: "button", "aria-pressed": String(res.series[i] === s),
+      onclick: () => { series = i; draw(); } }, res.series[i].label)));
 
     const all = rows();
     legend.replaceChildren(...all.map((r) => {

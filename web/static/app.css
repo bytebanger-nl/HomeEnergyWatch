@@ -177,7 +177,6 @@ input[type="url"], input[type="email"], input[type="search"], select {
 .hero-spark { min-height: 120px; min-width: 0; }
 .spark svg, .hero-spark svg { display: block; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
 .tile { min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .tile .label { font-size: 13px; color: var(--text-2); display: flex; gap: 6px; align-items: center; }
 .tile .value { font-size: 24px; font-weight: 600; margin-top: 2px; overflow-wrap: break-word; }
@@ -192,8 +191,6 @@ input[type="url"], input[type="email"], input[type="search"], select {
 
 /* live: today's costs */
 /* energy and water cards side by side when both fit, else stacked */
-.today-costs-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin-top: 12px; }
-.today-costs-pair:not(:has(> .today-costs:not([hidden]))) { display: none; }
 .today-costs-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .today-costs-head h3 { margin: 0; font-size: 15px; }
 .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); }
@@ -372,13 +369,13 @@ table.data th { color: var(--text-2); font-weight: 600; }
 /* tiles next to each other share their rows (label, value, hint), so the
    values line up when one label takes two lines on a phone */
 @supports (grid-template-rows: subgrid) {
-  .tiles, .summary { row-gap: 4px; }
-  .tiles > .tile:has(> .value), .summary > .tile:has(> .value) { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
-  .tiles > .tile, .summary > .tile { margin-bottom: 8px; }
-  .tiles > .tile .value, .summary > .tile .value { margin-top: 0; }
+  .summary { row-gap: 4px; }
+  .summary > .tile:has(> .value) { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
+  .summary > .tile { margin-bottom: 8px; }
+  .summary > .tile .value { margin-top: 0; }
   /* a one-line label starts at the top of its (two-line) row, like its neighbour */
-  .tiles > .tile .label, .summary > .tile .label { align-items: flex-start; }
-  .tiles > .tile .label .key, .summary > .tile .label .key { margin-top: 0.3em; }
+  .summary > .tile .label { align-items: flex-start; }
+  .summary > .tile .label .key { margin-top: 0.3em; }
   .summary { margin-bottom: 4px; }
 }/* the "Onvolledig" tile opens what is missing */
 .incomplete-tile { font: inherit; color: inherit; text-align: left; cursor: pointer; }
@@ -612,17 +609,42 @@ table.data th { color: var(--text-2); font-weight: 600; }
 .plugin-auth a { color: var(--accent); overflow-wrap: anywhere; }
 .plugin-auth p { margin: 0; }
 
+/* ---- the dashboard's board (dashboard.js): tiles in the user's order ---- */
+/* a flex row that wraps, so the order is kept and each row is filled: a
+   tile grows with its size (s value tile, own and wide Klimaat tiles, m a
+   card, full a whole row) */
+.board-head { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.board-head .btn-ghost { padding: 4px 10px; }
+.board { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; align-items: stretch; }
+.board-item { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.board-item > [data-widget] { flex: 1 1 auto; margin: 0; }
+.board-item.size-s { flex: 1 1 150px; }
+.board-item.size-own { flex: 2 1 260px; }
+.board-item.size-m { flex: 3 1 min(100%, 420px); }
+.board-item.size-wide { flex: 4 1 min(100%, 540px); }
+.board-item.size-full { flex: 1 1 100%; }
+.devices-tile .section-title { margin-top: 12px; }
+/* a tile with nothing to show (no water meter, no contract) takes no room,
+   but while editing a stand-in shows where it is */
+.board:not(.editing) .board-item:has(> [data-widget][hidden]) { display: none; }
+.board-empty { display: none; color: var(--muted); font-size: 13px; border-style: dashed; }
+.board.editing .board-item > [data-widget][hidden] + .board-empty { display: block; flex: 1 1 auto; }
+.board-edit { display: none; }
+.board.editing .board-edit { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.board-edit .btn-ghost { padding: 2px 8px; font-size: 12px; }
+.board.editing .board-item { outline: 1px dashed var(--border); outline-offset: 3px; border-radius: 14px; }
+.board.editing .board-item[draggable="true"] { cursor: grab; }
+.board-item.dragging { opacity: 0.4; }
+.board-item.drop { outline: 2px solid var(--accent); }
+.board-add { margin-top: 8px; }
+.board-add h3 { margin: 0 0 6px; font-size: 15px; }
+.board-add h4 { margin: 12px 0 6px; font-size: 13px; color: var(--text-2); }
+.board-add-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.board-add-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
 /* ---- the user's own dashboard tiles (tiles.js) ---- */
-.my-tiles-section[hidden] { display: none; }
-.section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.section-head { margin: 24px 0 10px; }
-.section-head .section-title { margin: 0; }
-.my-tiles { margin-bottom: 12px; align-items: start; }
 .my-tile { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-/* two columns wide, only where the grid has room for two */
-@media (min-width: 600px) { .my-tile.wide { grid-column: span 2; } }
 .my-tile-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.my-tile-edit .btn-ghost { padding: 2px 8px; }
 .my-tile-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .my-tile-item + .my-tile-item { padding-top: 10px; border-top: 1px solid var(--border); }
 .my-tile-item .plugin-controls { margin-top: 0; padding-top: 0; border-top: 0; }

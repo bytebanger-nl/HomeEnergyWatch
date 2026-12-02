@@ -96,6 +96,9 @@ type Server struct {
 	ServeTarget string
 	// TabOrder is the order of the PWA's tab row (optional).
 	TabOrder *TabOrder
+	// DashboardLayout is the order and hidden tiles of the dashboard
+	// (optional).
+	DashboardLayout *DashboardLayout
 	// Rules and Push: alert rules and the Web Push messages they send
 	// (optional).
 	Rules *rules.Engine
@@ -177,6 +180,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/settings/backup", s.makeBackup)
 	mux.HandleFunc("GET /api/settings/tabs", s.getTabOrder)
 	mux.HandleFunc("PUT /api/settings/tabs", s.putTabOrder)
+	mux.HandleFunc("GET /api/dashboard/layout", s.getDashboardLayout)
+	mux.HandleFunc("PUT /api/dashboard/layout", s.putDashboardLayout)
 	mux.HandleFunc("POST /api/client-errors", s.clientErrors)
 	s.routePlugins(mux)
 	s.routeTiles(mux)
@@ -444,7 +449,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
-	snap := map[string]any{"devices": s.Manager.Views(), "info": s.Info, "tab_order": s.TabOrder.Order(), "controls": s.control().List()}
+	snap := map[string]any{"devices": s.Manager.Views(), "info": s.Info, "tab_order": s.TabOrder.Order(), "dashboard_layout": s.DashboardLayout.layout(), "controls": s.control().List()}
 	if s.Plugins != nil {
 		snap["plugins"] = s.Plugins.DeviceViews()
 		if tabs, err := s.Plugins.Tabs(r.Context()); err == nil {

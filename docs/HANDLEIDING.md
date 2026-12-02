@@ -21,8 +21,8 @@ Deze handleiding is de naslag: installeren, instellen en hoe het werkt.
   apparaat aan onder **Apparaten** (*Meterstanden tonen op het dashboard*).
 - **Meldingen en automatisering:** pushmeldingen op elke waarde, en
   automatisch schakelen en bedienen, ook op basis van prijzen.
-- **Verbruik en Kosten:** één tabblad met bovenaan de keuzes *Energie* of
-  *Water*, het apparaat, de periode (*Vandaag*, *Gisteren*, *7 dagen*,
+- **Verbruik en Kosten:** één tabblad met bovenaan de keuzes *Energie*,
+  *Stroom*, *Gas*, *Water* of *Verwarming*, het apparaat, de periode (*Vandaag*, *Gisteren*, *7 dagen*,
   *Maand*, *Jaar*, *Contractperiode*, *Alles*, met ‹ › terug en vooruit, of
   *Vergelijk*) en de weergave:
   - **Verbruik:** vermogen per minuut (vandaag, gisteren, 7 dagen), stroom
@@ -34,6 +34,16 @@ Deze handleiding is de naslag: installeren, instellen en hoe het werkt.
     [Kosten en contracten](#kosten-en-contracten));
   - **Net** (P1- en kWh-meter): spanning, stroomsterkte en vermogen per fase
     en de netgebeurtenissen.
+
+  **Stroom** en **Gas** zijn *Energie* beperkt tot dat deel, met dezelfde
+  apparaten, perioden, contracten en weergaven: alleen de totalen, grafieken
+  en kosten van dat deel. *Totaal* is daar het verbruik van dat deel plus
+  zijn eigen vaste kosten (bij stroom min de teruglevering); welke vaste
+  kosten bij stroom of gas horen, kies je per post bij het contract. *Gas*
+  toont alleen de slimme meter met gas en heeft geen weergave *Net*. De knop
+  **PDF** maakt dan een rapport met de samenvatting en dat deel; *Vergelijk*
+  toont alleen de reeksen van dat deel (bij kosten zonder vaste kosten en
+  totaal).
 
   Een **contractperiode** is een contract van begin tot eind; contracten die
   op elkaar aansluiten (een tariefwijziging bij dezelfde leverancier) tellen
@@ -368,7 +378,9 @@ vermindering energiebelasting hoort bij stroom). Zet beide leveranciers in de
 naam, bijvoorbeeld *Tibber / Vattenfall*. Beide onderdelen delen de datums,
 het afrekenjaar, de btw en het verwachte jaarverbruik; begint of eindigt het
 gascontract op een andere datum, maak dan een apart contract. Zonder vinkje
-gelden één soort en één voorschot voor stroom en gas samen.
+gelden één soort en één voorschot voor stroom en gas samen. Ook dan kies je
+per vaste kostenpost of hij bij stroom of gas hoort: dat bepaalt de vaste
+kosten bij de soorten *Stroom* en *Gas* van **Verbruik en Kosten**.
 
 **Salderen (tot en met 2026)** gaat per kalenderjaar: teruggeleverde kWh
 worden weggestreept tegen de afname van hetzelfde jaar, op het moment dat
@@ -534,7 +546,7 @@ en de belasting op leidingwater in, beide incl. btw; de belasting telt over de
 eerste 300 m³ per kalenderjaar. Voorschot, prognose en advies werken zoals bij
 energie, met een vrijwel vlak jaarprofiel. Rioolheffing en waterschapsheffing
 zijn gemeentelijke belastingen; wil je ze meetellen, voeg ze dan toe als vaste
-post. Op het **Dashboard** staat naast *Kosten vandaag* een kaart *Waterkosten
+post. Op het **Dashboard** staat naast *Energiekosten vandaag* een kaart *Waterkosten
 vandaag*. Water heeft geen scenario's: je waterbedrijf kies je niet zelf.
 
 **Snelheid.** Afgesloten dagen worden één keer berekend en per dag
@@ -611,7 +623,7 @@ Beheer ze onder **Instellingen → Plugins**:
    Tabbladen** (zie [Volgorde van de tabbladen](#volgorde-van-de-tabbladen)).
 7. **Eigen dashboardtegels**: met **Dashboardtegel maken** bovenaan *Klimaat Plugins*,
    of **Op dashboard** bij een apparaat, maak je tegels voor het
-   **Dashboard** onder *Klimaat Apparaten*. Een tegel heeft een eigen naam, is smal
+   **Dashboard** (ook via **Aanpassen → Tegel toevoegen → Nieuwe klimaattegel**). Een tegel heeft een eigen naam, is smal
    of breed, heeft een **vorm** en bevat zoveel onderdelen als je wilt (tot 12).
    De vormen: *Alleen de waarde* (elke waarde groot onder de vorige), *Lijst*
    (naam links, waarde rechts), *Raster* (twee kolommen), *Eén grote waarde*
@@ -628,8 +640,9 @@ Beheer ze onder **Instellingen → Plugins**:
    - een **bediening** van het apparaat (alleen als bediening aan staat).
 
    Zolang je geen tegel hebt gemaakt, toont het dashboard er niets van. Met
-   **Aanpassen** op het dashboard zet je tegels in een andere volgorde,
-   bewerk of verwijder je ze en voeg je er meer toe (tot 20). De tegels staan
+   **Aanpassen** op het dashboard zet je ze tussen de standaardtegels, bewerk
+   of verwijder je ze en voeg je er meer toe (tot 20); zie
+   [Indeling van het dashboard](#indeling-van-het-dashboard). De tegels staan
    in de database van de gateway, dus je ziet dezelfde op elk apparaat.
 
 Getallen uit plugin-metingen worden bewaard voor die historie, even lang als
@@ -649,6 +662,23 @@ staat er ook in (met *nu verborgen*). De volgorde wordt in de gateway bewaard
 (`tab-order.json` in de datamap) en geldt dus op elke telefoon en pc; een
 nieuw eigen tabblad komt eerst na *Klimaat Plugins*. *Standaardvolgorde*
 zet alles terug.
+
+### Indeling van het dashboard
+
+Bovenaan het **Dashboard** staat altijd het vermogen nu. Alles daaronder zijn
+tegels die je met **Aanpassen** indeelt: verplaatsen (← → of slepen),
+verbergen, verborgen tegels terugzetten met **Tegel toevoegen**, en
+**Standaard herstellen**. Standaardtegels: *Afname*, *Teruglevering*, *Gas* en
+*Water vandaag*, *Huidig tarief*, *Maandpiek*, *Energiekosten*, *Stroomkosten*,
+*Gaskosten* en *Waterkosten vandaag*, *Verwarming dit seizoen*, de
+energieprijzen en de apparaten; daarbij komen je eigen klimaattegels. Een
+tegel zonder gegevens neemt geen ruimte in. *Stroomkosten* en *Gaskosten*
+tonen elk hun eigen deel van de vaste kosten: per vaste post kies je in het
+contract *Stroom* of *Gas* (een post zonder keuze telt als gas als de naam
+"gas" bevat, anders als stroom). De indeling wordt in de gateway bewaard
+(`dashboard-layout.json` in de datamap, `GET`/`PUT /api/dashboard/layout`) en
+geldt dus op elke telefoon en pc; een nieuwe tegel komt op zijn
+standaardplek.
 ### Mitsubishi Heavy (WF-RAC)
 
 Leest lokaal en zonder authenticatie uit (HTTPS op poort 51443): aan/uit, modus
@@ -1623,7 +1653,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/rules/{id}/periods?from&to` | wanneer de automatisering regelde (`periods`: `start`, `end`; zonder `end` regelt ze nog), standaard de laatste 24 uur |
 | `GET /api/dashboard/tiles` | de eigen dashboardtegels (`tiles`, met `max`); alleen met plugins |
 | `POST /api/dashboard/tiles`, `PUT /api/dashboard/tiles/{id}` | tegel toevoegen of wijzigen: `{"name","size":"small"\|"wide","style":"value"\|"list"\|"grid"\|"big"\|"spark","items":[…]}`; onderdelen `{"type":"value","device","metric","label","target","show_device","show_trend","show_range"}`, `{"type":"status","device","metric","metric2","label"}`, `{"type":"chart","series":[{"device","metric"}],"hours":6\|24\|168,"label"}` of `{"type":"control","device","control"}`; `device` is een plugin-apparaat. Een handmatige actie: `{"type":"control","rule","label"}` met het id van de regel |
-| `PUT /api/dashboard/tiles/order` `{"ids"}` | tegels in een nieuwe volgorde |
+| `GET /api/dashboard/layout`, `PUT /api/dashboard/layout` `{"order","hidden"}` | indeling van het dashboard: volgorde en verborgen tegels, sleutels als `import`, `costs-gas`, `devices` en `tile:<id>`; lege lijsten zetten de standaard terug; een wijziging komt als event `dashboard_layout` |
 | `DELETE /api/dashboard/tiles/{id}` | tegel verwijderen |
 | `GET /api/push` | publieke VAPID-sleutel en de apps met meldingen aan |
 | `POST /api/push/subscriptions` | `PushSubscription.toJSON()` plus `label`; alleen https-adressen van pushdiensten op internet |

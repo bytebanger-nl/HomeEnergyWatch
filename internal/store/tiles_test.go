@@ -30,14 +30,6 @@ func TestDashboardTiles(t *testing.T) {
 	if err != nil || got.Name != "Buiten" || string(got.Items) != `[{"type":"chart"}]` || got.Size != "wide" {
 		t.Fatalf("tile %+v %v", got, err)
 	}
-	// c first, then a; b is not listed and goes after them
-	if err := st.OrderDashboardTiles(ctx, []int64{c.ID, a.ID}); err != nil {
-		t.Fatal(err)
-	}
-	tiles, _ := st.DashboardTiles(ctx)
-	if len(tiles) != 3 || tiles[0].ID != c.ID || tiles[1].ID != a.ID || tiles[2].ID != b.ID {
-		t.Fatalf("order %+v", tiles)
-	}
 	if err := st.DeleteDashboardTile(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}

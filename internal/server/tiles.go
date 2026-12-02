@@ -195,7 +195,6 @@ func (s *Server) routeTiles(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/dashboard/tiles", s.listTiles)
 	mux.HandleFunc("POST /api/dashboard/tiles", s.addTile)
-	mux.HandleFunc("PUT /api/dashboard/tiles/order", s.orderTiles)
 	mux.HandleFunc("PUT /api/dashboard/tiles/{id}", s.updateTile)
 	mux.HandleFunc("DELETE /api/dashboard/tiles/{id}", s.deleteTile)
 }
@@ -280,26 +279,6 @@ func (s *Server) deleteTile(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.Tiles.DeleteDashboardTile(r.Context(), id); err != nil {
 		pluginError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// orderTiles puts the tiles in a new order: {"ids": [3, 1, 2]}.
-func (s *Server) orderTiles(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		IDs []int64 `json:"ids"`
-	}
-	if !decodeBody(w, r, &body) {
-		return
-	}
-	if len(body.IDs) > maxTiles {
-		writeError(w, http.StatusBadRequest, "te veel tegels")
-		return
-	}
-	if err := s.Tiles.OrderDashboardTiles(r.Context(), body.IDs); err != nil {
-		s.Log.Error("tiles", "err", err)
-		writeError(w, http.StatusInternalServerError, "volgorde niet opgeslagen")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
