@@ -656,7 +656,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 			fromEnv: tokenFromEnv, token: cfg.entsoeToken, svc: priceSvc, log: log,
 		},
 		Manager: mgr, Recorder: rec, Hub: hub, Plugins: plugins,
-		Boiler: &boiler.Service{Store: st, Zones: boilerZones(plugins)}, Control: ctl, Tiles: st, Outages: st, Notices: st, Log: log, Web: web.Files(),
+		Boiler: &boiler.Service{Store: st, Zones: boilerZones(plugins), Price: calc.GasUnitPrices, Log: log}, Control: ctl, Tiles: st, Outages: st, Notices: st, Log: log, Web: web.Files(),
 		Auth:            login,
 		Ista:            istaSvc,
 		Compare:         comparer,

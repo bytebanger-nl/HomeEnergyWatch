@@ -30,7 +30,8 @@ const (
 //     optionally a number Metric2: "Verwarmen · 22 °C")
 //   - chart: one or more numeric metrics (Series) over the last Hours
 //   - boiler: the gas meter's gas per 5 minutes next to the heating demand
-//     of the central heating zones over the last Hours (boiler package)
+//     of the central heating zones over the last Hours, or with Period
+//     "today" from midnight on (boiler package)
 //   - control: one control of the device (Device, Control), optionally
 //     with the device's name (ShowDevice: "Modus · Airco"); or a manual
 //     action (Rule, the id of an automation that starts by hand), shown as
@@ -47,6 +48,7 @@ type TileItem struct {
 	Rule       int64        `json:"rule,omitempty"`
 	Series     []TileSeries `json:"series,omitempty"`
 	Hours      int          `json:"hours,omitempty"`
+	Period     string       `json:"period,omitempty"` // boiler: "today" instead of Hours
 	Label      string       `json:"label,omitempty"`
 	ShowDevice bool         `json:"show_device,omitempty"`
 	ShowTrend  bool         `json:"show_trend,omitempty"`
@@ -122,6 +124,11 @@ func (b tileBody) check(known func(string) bool, manual func(int64) bool) (store
 		if it.Type != "control" {
 			it.Rule = 0
 		}
+		period := it.Period
+		it.Period = ""
+		if period != "" && (it.Type != "boiler" || period != "today") {
+			return t, fmt.Errorf("onderdeel %d: onbekende periode %q", n, period)
+		}
 		switch it.Type {
 		case "value":
 			if err := device(it.Device); err != nil {
@@ -178,10 +185,13 @@ func (b tileBody) check(known func(string) bool, manual func(int64) bool) (store
 			it.Device, it.Metric, it.Control, it.Metric2, it.Target = "", "", "", "", ""
 			it.ShowDevice, it.ShowTrend, it.ShowRange = false, false, false
 		case "boiler":
-			if it.Hours == 0 {
+			switch {
+			case period == "today":
+				it.Period, it.Hours = period, 0
+			case it.Hours == 0:
 				it.Hours = 24
 			}
-			if !tileHours[it.Hours] {
+			if it.Period == "" && !tileHours[it.Hours] {
 				return t, fmt.Errorf("onderdeel %d: een periode van %d uur kan niet (6, 24 of 168)", n, it.Hours)
 			}
 			it.Device, it.Metric, it.Control, it.Metric2, it.Target, it.Series = "", "", "", "", "", nil

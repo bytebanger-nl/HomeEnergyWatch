@@ -55,7 +55,13 @@ Deze handleiding is de naslag: installeren, instellen en hoe het werkt.
   einde van de periode, zodat één uitschieter het niet bepaalt), hoeveel procent van de tijd de ketel
   brandde (gerekend op vol vermogen), het aantal brandbeurten (aaneengesloten
   verwarmingsstappen met minstens 2 L) en hun gemiddelde lengte, met als
-  bovengrens de lengte van hun stappen. Zie de beperkingen onderaan.
+  bovengrens de lengte van hun stappen. Met een energiecontract staan bij de
+  liters ook de kosten (±): het gas van elke stap tegen de all-in gasprijs
+  van dat moment (contract of dynamische prijs, opslag, energiebelasting en
+  btw, zoals het kostenoverzicht rekent), zonder vaste kosten (vastrecht,
+  netbeheer); die blijven bij de gaskosten. Ontbreekt voor een stap met gas
+  een contract of marktprijs, dan blijft het bedrag van dat deel weg. Zie de
+  beperkingen onderaan.
 
   Een **contractperiode** is een contract van begin tot eind; contracten die
   op elkaar aansluiten (een tariefwijziging bij dezelfde leverancier) tellen
@@ -651,8 +657,9 @@ Beheer ze onder **Instellingen → Plugins**:
      (binnen naast buiten), over 6 uur, 24 uur of 7 dagen;
    - een **bediening** van het apparaat (alleen als bediening aan staat);
    - **CV-ketel**: de grafiek van *CV-ketel* bij *Verbruik en Kosten* (gas
-     naast de warmtevraag) over 6 uur, 24 uur of 7 dagen, met een eigen naam als je
-     wilt; alleen met een P1-meter met gas en een tado-zone.
+     naast de warmtevraag) over vandaag (vanaf middernacht), 6 uur, 24 uur
+     of 7 dagen, met een eigen naam als je wilt; alleen met een P1-meter met
+     gas en een tado-zone.
 
    Zolang je geen tegel hebt gemaakt, toont het dashboard er niets van. Met
    **Aanpassen** op het dashboard zet je ze tussen de standaardtegels, bewerk
@@ -1648,7 +1655,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/history/energy?device&from&to&bucket` | energie per `quarter`/`hour`/`day`/`month` |
 | `GET /api/history/compare?kind&view&device&cuid&room` | *Vergelijk*: `kind` = `energy` (standaard), `water` of `heating`, `view` = `verbruik` of `kosten`; `device` (standaard de P1- of watermeter; de watermeter alleen met `kind=water`), bij `heating` `cuid` en `room`. Geeft `from`/`to` (de lopende periode t/m gisteren), `basis` (`contract`, `year` of `ista`), `series`, `months` (`month`, `year`, `partial`), `years` (nieuwste eerst, per maand `cells` met `values` per reeks en `complete`, en `total`), `average` (of `null`) en `change`/`change_total` (dit jaar t.o.v. vorig jaar in %) |
 | `GET /api/history/grid?device&from&to&points` | spanning, stroom en vermogen per fase (`phases`, `points`; alleen binnen de bewaartermijn van de minuutgegevens) en netgebeurtenissen (`events`: `sag`, `swell`, `power_fail`, `long_power_fail`) |
-| `GET /api/boiler?device&from&to` | *CV-ketel*: het gas van P1-meter `device` (`from`/`to` RFC 3339, hooguit 8 dagen; alleen binnen de bewaartermijn van de minuutgegevens) per 5 minuten, boven 48 uur per uur (`step_s`): `points` (`t`, `heating_l`, `water_l`, `unknown_l` (alle drie `null` als het gas niet bekend is), `demand_pct`: de hoogste warmtevraag), `zones` (de namen van de tado-zones) en `coarse` (`true`: de meter meldt gas maar eens per uur; dan geen verdeling en geen brandbeurten) en `summary` (`heating_l`, `water_l`, `unknown_l`, `demand_pct`, `full_l_per_h`, `burn_pct`, `burns`, `burn_min`, `burn_span_min`, `minutes`) |
+| `GET /api/boiler?device&from&to` | *CV-ketel*: het gas van P1-meter `device` (`from`/`to` RFC 3339, hooguit 8 dagen; alleen binnen de bewaartermijn van de minuutgegevens) per 5 minuten, boven 48 uur per uur (`step_s`): `points` (`t`, `heating_l`, `water_l`, `unknown_l` (alle drie `null` als het gas niet bekend is), `demand_pct`: de hoogste warmtevraag, `eur`: wat het bekende gas van het punt kostte, `null` zonder prijs), `zones` (de namen van de tado-zones) en `coarse` (`true`: de meter meldt gas maar eens per uur; dan geen verdeling en geen brandbeurten) en `summary` (`heating_l`, `water_l`, `unknown_l`, `heating_eur`, `water_eur`, `unknown_eur` (incl. btw, zonder vaste kosten; `null` als een stap met gas van dat deel geen contract of marktprijs heeft), `demand_pct`, `full_l_per_h`, `burn_pct`, `burns`, `burn_min`, `burn_span_min`, `minutes`) |
 | `POST /api/import?dry_run&device` (CSV als body) | historie importeren; `409` met `candidates` als het apparaat gekozen moet worden |
 | `GET /api/prices?from&to` | marktprijzen stroom (`prices`, `eur_mwh`) en gas (`gas`, `eur_m3`), met contract ook wat je betaalt (`all_in_ct`, `all_in_eur_m3`) en het contracttype van die periode (`contract`: `dynamic`/`fixed`); standaard vandaag en morgen |
 | `POST /api/prices/fetch?date&energy` | prijzen van een dag nu ophalen (`energy=gas` voor gas) |
@@ -1668,7 +1675,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `POST /api/rules/{id}/start`, `POST /api/rules/{id}/stop` | handmatige actie aan- of uitzetten; de gateway voert hem uit bij de volgende evaluatie (binnen `HWLOCAL_INTERVAL`) |
 | `GET /api/rules/{id}/periods?from&to` | wanneer de automatisering regelde (`periods`: `start`, `end`; zonder `end` regelt ze nog), standaard de laatste 24 uur |
 | `GET /api/dashboard/tiles` | de eigen dashboardtegels (`tiles`, met `max`); alleen met plugins |
-| `POST /api/dashboard/tiles`, `PUT /api/dashboard/tiles/{id}` | tegel toevoegen of wijzigen: `{"name","size":"small"\|"wide","style":"value"\|"list"\|"grid"\|"big"\|"spark","items":[…]}`; onderdelen `{"type":"value","device","metric","label","target","show_device","show_trend","show_range"}`, `{"type":"status","device","metric","metric2","label"}`, `{"type":"chart","series":[{"device","metric"}],"hours":6\|24\|168,"label"}` of `{"type":"control","device","control"}`, of `{"type":"boiler","hours":6\|24\|168,"label"}` (*CV-ketel*, zonder `device`); `device` is een plugin-apparaat. Een handmatige actie: `{"type":"control","rule","label"}` met het id van de regel |
+| `POST /api/dashboard/tiles`, `PUT /api/dashboard/tiles/{id}` | tegel toevoegen of wijzigen: `{"name","size":"small"\|"wide","style":"value"\|"list"\|"grid"\|"big"\|"spark","items":[…]}`; onderdelen `{"type":"value","device","metric","label","target","show_device","show_trend","show_range"}`, `{"type":"status","device","metric","metric2","label"}`, `{"type":"chart","series":[{"device","metric"}],"hours":6\|24\|168,"label"}` of `{"type":"control","device","control"}`, of `{"type":"boiler","hours":6\|24\|168,"label"}` of `{"type":"boiler","period":"today","label"}` (*CV-ketel*, zonder `device`; `today` is vanaf middernacht); `device` is een plugin-apparaat. Een handmatige actie: `{"type":"control","rule","label"}` met het id van de regel |
 | `GET /api/dashboard/layout`, `PUT /api/dashboard/layout` `{"order","hidden"}` | indeling van het dashboard: volgorde en verborgen tegels, sleutels als `import`, `costs-gas`, `devices` en `tile:<id>`; lege lijsten zetten de standaard terug; een wijziging komt als event `dashboard_layout` |
 | `DELETE /api/dashboard/tiles/{id}` | tegel verwijderen |
 | `GET /api/push` | publieke VAPID-sleutel en de apps met meldingen aan |
@@ -1798,7 +1805,10 @@ sluit; hooguit vijf minuten per opdracht.
   15 minuten uitgelezen, dus de vraag is grof. Het vol vermogen wordt
   geleerd, niet ingesteld: een modulerende ketel die langer op een laag
   vermogen brandt, lijkt een kortere brandbeurt op vol vermogen. Warm water
-  terwijl een zone om warmte vraagt, telt als verwarming.
+  terwijl een zone om warmte vraagt, telt als verwarming, dus ook de kosten
+  van de verdeling zijn bij benadering. De kosten zijn alleen het gas zelf;
+  vaste kosten worden niet verdeeld. Lukt het lezen van de prijzen niet, dan
+  toont het paneel alleen de liters (de fout staat in het log).
 - De WebSocket van API v2 wordt nog niet gebruikt. De laadtoestand komt van
   de batterijen zelf; de Thuisbatterij-plugin toont het gemiddelde van de
   batterijen die de gateway uitleest.

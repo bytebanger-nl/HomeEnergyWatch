@@ -232,6 +232,14 @@ minuten voor verwarming gebruikte (niet de allergrootste, zodat één uitschiete
 het niet bepaalt). Meldt je gasmeter maar eens per uur (DSMR 4), dan staat dat
 boven de grafiek en blijven de brandbeurten weg.
 
+Heb je een [energiecontract](#contracten) ingevuld, dan staat bij de liters ook
+wat dat gas ongeveer kostte, bijvoorbeeld *verwarming 1,26 m³ · ±€ 1,58 · warm
+water 0,12 m³ · ±€ 0,15*. Dat is het gas zelf tegen de prijs van dat moment
+(met energiebelasting en btw, ook bij een dynamisch contract); vastrecht en
+netbeheer worden niet verdeeld en staan bij de gaskosten. Als je met de muis
+op een staaf staat, zie je ook wat het gas van die staaf kostte. Zonder
+contract zie je alleen de liters.
+
 Lees het als een schatting:
 
 - het werkt alleen met een slimme meter die het gas elke 5 minuten doorgeeft
@@ -241,7 +249,8 @@ Lees het als een schatting:
 - een ketel die lang op een laag vermogen brandt, lijkt hier een kortere
   brandbeurt op vol vermogen (de regel noemt daarom ook de langst mogelijke
   lengte);
-- warm water terwijl een kamer om warmte vraagt, telt als verwarming.
+- warm water terwijl een kamer om warmte vraagt, telt als verwarming (en dus
+  ook de kosten ervan).
 
 Op het dashboard zet je dezelfde grafiek in een eigen tegel met
 [**+ CV-ketel**](#dashboardtegel-maken).
@@ -684,8 +693,8 @@ maak je een eigen tegel voor het [dashboard](#eigen-tegels-klimaattegels).
   (bijvoorbeeld *Regelt: …*) en, als hij regelt, het doel met − en +. De
   marge stel je in bij Automatisering.
 - **+ CV-ketel**: de grafiek van [CV-ketel](#cv-ketel) (gas naast de
-  warmtevraag van tado) over 6 uur, 24 uur of 7 dagen, met een eigen naam als
-  je wilt. Alleen met een slimme meter met gas en tado.
+  warmtevraag van tado) over vandaag (vanaf middernacht), 6 uur, 24 uur of 7
+  dagen, met een eigen naam als je wilt. Alleen met een slimme meter met gas en tado.
 
 ---
 

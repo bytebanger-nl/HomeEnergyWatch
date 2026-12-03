@@ -67,6 +67,8 @@ func TestDashboardTilesAPI(t *testing.T) {
 		{`{"name":"x","items":[{"type":"chart","series":[{"device":"d1","metric":"t"}],"hours":5}]}`, "periode"},
 		{`{"name":"x","items":[{"type":"control","device":"d1"}]}`, "bediening"},
 		{`{"name":"x","items":[{"type":"boiler","hours":12}]}`, "periode"},
+		{`{"name":"x","items":[{"type":"boiler","period":"week"}]}`, "periode"},
+		{`{"name":"x","items":[{"type":"chart","series":[{"device":"d1","metric":"t"}],"period":"today"}]}`, "periode"},
 		{`{"name":"x","items":[{"type":"gauge","device":"d1"}]}`, "onbekende soort"},
 	} {
 		w := do(h, "POST", "/api/dashboard/tiles", lan, bad.body, ct)
@@ -102,6 +104,14 @@ func TestDashboardTilesAPI(t *testing.T) {
 	}
 	if w = do(h, "DELETE", "/api/dashboard/tiles/"+itoa(c.ID), lan, "", ct); w.Code >= 300 {
 		t.Fatalf("delete boiler: %d", w.Code)
+	}
+	// a boiler item for today: the period replaces the hours
+	w = do(h, "POST", "/api/dashboard/tiles", lan, `{"name":"CV-ketel","items":[{"type":"boiler","period":"today","hours":6}]}`, ct)
+	if w.Code != http.StatusCreated || decode(w.Body.Bytes(), &c) != nil || string(c.Items) != `[{"type":"boiler","period":"today"}]` {
+		t.Fatalf("add boiler today: %d %s", w.Code, w.Body)
+	}
+	if w = do(h, "DELETE", "/api/dashboard/tiles/"+itoa(c.ID), lan, "", ct); w.Code >= 300 {
+		t.Fatalf("delete boiler today: %d", w.Code)
 	}
 
 	w = do(h, "PUT", "/api/dashboard/tiles/"+itoa(a.ID), lan, `{"name":"Buiten","size":"wide","items":[]}`, ct)

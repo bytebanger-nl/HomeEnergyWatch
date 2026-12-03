@@ -13,7 +13,8 @@
 //   chart   1-4 numeric metrics, of one or several devices, over 6 h, 24 h
 //           or 7 days, with their current value in the legend
 //   boiler  the CV-ketel view (boiler.js): the gas per 5 minutes next to
-//           tado's heating demand, over 6 h, 24 h or 7 days
+//           tado's heating demand, today (period "today": from midnight)
+//           or over 6 h, 24 h or 7 days
 //   control one control of the device (only when control is allowed), or a
 //           manual action (an automation started by hand, actions.js): its
 //           switch or button, what it is doing and, when it regulates, its
@@ -29,6 +30,9 @@ import { h, api, fmt, dates, metricTone, metricParts, metricText, legendItem } f
 const REFRESH_MS = 5 * 60e3; // history behind values and charts
 const COLORS = ["var(--export)", "var(--import)", "var(--gas)", "var(--accent)"];
 const PERIODS = [[6, "6 uur"], [24, "24 uur"], [168, "7 dagen"]];
+// the boiler item also offers today, from midnight on (period "today")
+const BOILER_PERIODS = [["today", "Vandaag"], ...PERIODS];
+const boilerPeriod = (it) => (it.period === "today" ? "today" : it.hours || 24);
 const MAX_ITEMS = 12, MAX_SERIES = 4;
 
 export const tilesApi = {
@@ -235,7 +239,7 @@ function statusItem(it) {
 // The CV-ketel view, refreshed like a chart; drawn again once the gas meter
 // is known (the tile may be drawn before the gateway's first snapshot).
 function boilerItem(it) {
-  const period = PERIODS.find(([hrs]) => hrs === it.hours)?.[1] || `${it.hours} uur`;
+  const period = BOILER_PERIODS.find(([p]) => p === boilerPeriod(it))?.[1] || `${it.hours} uur`;
   const body = h("div", {});
   const node = h("div", { class: "my-tile-item" }, h("div", { class: "muted small" }, `${it.label || "CV-ketel"} · ${period}`), body);
   let timer = null, stopped = false, hadMeter = false, seq = 0;
@@ -244,7 +248,9 @@ function boilerItem(it) {
     hadMeter = !!gasMeter();
     const n = ++seq;
     const to = new Date();
-    await boilerView(body, new Date(to.getTime() - it.hours * 3600e3), to, { compact: true, current: () => n === seq && !stopped });
+    let from = new Date(to.getTime() - it.hours * 3600e3);
+    if (it.period === "today") { from = new Date(to); from.setHours(0, 0, 0, 0); }
+    await boilerView(body, from, to, { compact: true, current: () => n === seq && !stopped });
     if (n === seq && !stopped) timer = setTimeout(load, REFRESH_MS);
   };
   load();
@@ -477,11 +483,14 @@ export function tileEditor(tile, opts = {}) {
         labelInput(it, "bijv. Binnen en buiten"));
     } else if (it.type === "boiler") {
       const period = h("select", { class: "select", "aria-label": "Periode" },
-        ...PERIODS.map(([hrs, text]) => h("option", { value: hrs, selected: hrs === (it.hours || 24) }, text)));
-      period.addEventListener("change", () => { it.hours = Number(period.value); });
-      it.hours = it.hours || 24;
+        ...BOILER_PERIODS.map(([p, text]) => h("option", { value: p, selected: p === boilerPeriod(it) }, text)));
+      const pick = () => {
+        if (period.value === "today") { it.period = "today"; delete it.hours; } else { it.hours = Number(period.value); delete it.period; }
+      };
+      period.addEventListener("change", pick);
+      pick();
       fields.push(
-        h("div", { class: "muted small" }, "Gas per 5 minuten van de P1-meter naast de warmtevraag van tado, met hoe vaak en hoe lang de ketel brandde."),
+        h("div", { class: "muted small" }, "Gas per 5 minuten van de P1-meter naast de warmtevraag van tado, met hoe vaak en hoe lang de ketel brandde en wat het gas ongeveer kostte."),
         h("div", { class: "row" }, period),
         labelInput(it, "standaard CV-ketel"));
     } else {

@@ -3,7 +3,8 @@
 // also splits heating from hot water and estimates the burns). One view,
 // drawn by boilerView, used in two places: the panel under Verbruik en
 // Kosten → Gas (boilerPanel, usage.js) and the dashboard tile item "CV-ketel"
-// (tiles.js). It only draws what the gateway computed.
+// (tiles.js). It only draws what the gateway computed, including the euros
+// (the gas priced through the cost rules; fixed costs are not split).
 import { state } from "./app.js";
 import { columnChart, lineChart } from "./charts.js";
 import { h, api, dates, measuresGas, legendItem } from "./util.js";
@@ -28,6 +29,9 @@ export const gasMeter = () => [...state.devices.values()].find((d) => d.kind ===
 export const hasBoiler = () => !!gasMeter() && [...state.plugins.values()].some((d) => d.heat_demand && d.enabled !== false);
 
 const litres = (l) => (l >= 1000 ? `${nf2.format(l / 1000)} m³` : `${nf0.format(l)} L`);
+const eurFmt = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+// the litres of a part with its approximate costs when the gateway priced them
+const withEur = (l, eur) => (eur != null ? `${litres(l)} · ±${eurFmt.format(eur)}` : litres(l));
 
 /**
  * Draws the boiler view of [from, to) into node: the gas per step (heating,
@@ -82,7 +86,10 @@ export async function boilerView(node, from, to, opts = {}) {
     buckets, series, stacked: true, height: opts.compact ? 110 : 170,
     label: `Gas ${perStep}`,
     format: (v) => `${nf1.format(v)} L`, axisFormat: (v) => `${(v < 10 ? nf1 : nf0).format(v)} L`,
-    title: (b) => `${dayTime.format(b.start)}–${dates.short(new Date(b.start.getTime() + step))}`,
+    title: (b) => {
+      const eur = byT.get(b.start.getTime())?.eur;
+      return `${dayTime.format(b.start)}–${dates.short(new Date(b.start.getTime() + step))}${eur ? ` · ±${eurFmt.format(eur)}` : ""}`;
+    },
     tickLabel: () => null,
   });
   if (!res.zones.length) {
@@ -107,8 +114,8 @@ function summaryLine(res, compact) {
     const most = !compact && s.burn_span_min != null ? ` (hoogstens ${nf0.format(s.burn_span_min)} min)` : "";
     parts.push(`${s.burns} ${s.burns === 1 ? "brandbeurt" : "brandbeurten"}${len}${most}`);
   }
-  parts.push(`verwarming ${litres(s.heating_l)}`, `warm water ${litres(s.water_l)}`);
-  if (s.unknown_l) parts.push(`zonder vraag bekend ${litres(s.unknown_l)}`);
+  parts.push(`verwarming ${withEur(s.heating_l, s.heating_eur)}`, `warm water ${withEur(s.water_l, s.water_eur)}`);
+  if (s.unknown_l) parts.push(`zonder vraag bekend ${withEur(s.unknown_l, s.unknown_eur)}`);
   if (!compact) {
     if (s.demand_pct != null) parts.push(`gemiddelde vraag ${nf0.format(s.demand_pct)} %`);
     if (s.full_l_per_h != null) parts.push(`vol vermogen ±${nf2.format(s.full_l_per_h / 1000)} m³/u`);
@@ -127,7 +134,7 @@ export function boilerPanel() {
   const body = h("div", {});
   const node = h("section", { class: "card", hidden: true, "aria-label": "CV-ketel" },
     h("h2", {}, "CV-ketel"),
-    h("p", { class: "secondary" }, "Gas per 5 minuten naast de warmtevraag van tado. Gas zonder vraag telt als warm water; de brandtijd is geschat met het vol vermogen dat de ketel deze week haalde."),
+    h("p", { class: "secondary" }, "Gas per 5 minuten naast de warmtevraag van tado. Gas zonder vraag telt als warm water; de brandtijd is geschat met het vol vermogen dat de ketel deze week haalde. De bedragen zijn bij benadering: alleen het gas zelf, zonder vaste kosten."),
     body);
   let seq = 0;
   return {

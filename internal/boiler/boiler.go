@@ -12,10 +12,16 @@
 // heating steps in the week before the end of the period (fullRank). Burn time is
 // estimated from it, so a boiler that burned longer at a lower rate looks
 // like a shorter burn at full rate; BurnSpanMin gives the upper bound.
+//
+// The gas of each step is priced with the all-in gas price at that step
+// (GasPrice: market price or fixed rate, markup, energy tax and VAT, as the
+// cost overview counts it); fixed costs are not split. The split is
+// approximate: hot water drawn during a heat demand counts as heating.
 package boiler
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"sort"
 	"time"
@@ -68,10 +74,18 @@ type Store interface {
 	PluginSeries(ctx context.Context, deviceID, metric string, from, to time.Time, step time.Duration) ([]store.PluginPoint, error)
 }
 
+// GasPrices reads the gas prices of [from, to) once and returns the
+// all-in price of one m³ of gas used at t, incl. VAT; ok is false without a
+// contract or a market price for t.
+type GasPrices func(ctx context.Context, from, to time.Time) (func(t time.Time) (eur float64, ok bool), error)
+
 // Service computes the boiler view.
 type Service struct {
 	Store Store
 	Zones func() []Zone // the zones with heating demand
+	// Price prices the gas (optional: without it there are no euros)
+	Price GasPrices
+	Log   *slog.Logger // optional
 	Now   func() time.Time
 }
 
@@ -85,6 +99,9 @@ type Point struct {
 	WaterL    *float64 `json:"water_l"`
 	UnknownL  *float64 `json:"unknown_l"`
 	DemandPct *float64 `json:"demand_pct"` // the highest demand of the zones
+	// EUR: what the point's known gas cost; nil when a step with gas has
+	// no price.
+	EUR *float64 `json:"eur"`
 }
 
 // Summary is computed per Step over the period up to now.
@@ -93,6 +110,13 @@ type Summary struct {
 	WaterL    float64  `json:"water_l"`
 	UnknownL  float64  `json:"unknown_l"`
 	DemandPct *float64 `json:"demand_pct"` // mean highest demand
+	// HeatingEUR, WaterEUR, UnknownEUR: what the gas of each part cost
+	// (variable costs only, incl. VAT); nil when a step of that part with
+	// gas has no price (no contract, no market price), or no step with gas
+	// of the period has one.
+	HeatingEUR *float64 `json:"heating_eur"`
+	WaterEUR   *float64 `json:"water_eur"`
+	UnknownEUR *float64 `json:"unknown_eur"`
 	// FullLPerH: the learned full rate; nil without heating gas in the
 	// week before the end.
 	FullLPerH *float64 `json:"full_l_per_h"`
@@ -126,6 +150,7 @@ type step struct {
 	t      time.Time
 	gas    *float64
 	demand *float64
+	eur    *float64 // the gas priced; nil: no gas or no price
 }
 
 func (s step) heating() bool { return s.gas != nil && s.demand != nil && *s.demand > 0 }
@@ -185,6 +210,7 @@ func (s *Service) View(ctx context.Context, meter string, from, to time.Time) (*
 			period[i].demand = nil // nor a split by demand
 		}
 	}
+	s.price(ctx, period)
 	res.Summary = summarize(period, full)
 	if coarse {
 		res.Summary.Burns = 0
@@ -276,6 +302,34 @@ func (s *Service) steps(ctx context.Context, meter string, zones []Zone, from, t
 	return out, coarseCounter(counter), nil
 }
 
+// price sets each step's euros from one read of the prices. Without
+// prices (no port, or reading them failed) the euros stay nil: the litres
+// never depend on contracts or prices.
+func (s *Service) price(ctx context.Context, steps []step) {
+	if s.Price == nil || len(steps) == 0 {
+		return
+	}
+	at, err := s.Price(ctx, steps[0].t, steps[len(steps)-1].t.Add(Step))
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Warn("boiler: gas prices", "err", err)
+		}
+		return
+	}
+	for i := range steps {
+		st := &steps[i]
+		switch {
+		case st.gas == nil:
+		case *st.gas == 0:
+			st.eur = ptr(0) // no gas costs nothing, also without a price
+		default:
+			if eur, ok := at(st.t); ok {
+				st.eur = ptr(*st.gas / 1000 * eur)
+			}
+		}
+	}
+}
+
 // coarseCounter reports whether the counter never changed within
 // coarseAbove of its previous change: a 5-minute meter does so in every
 // burn longer than one step, an hourly one (DSMR 4) never. Without enough
@@ -308,6 +362,11 @@ func summarize(steps []step, full float64) Summary {
 	var demandN int
 	runs, runSteps := 0, 0
 	inRun := false
+	// euros per part, whether a step of the part had no price (missing)
+	// and whether any step with gas was priced
+	var eur [3]float64
+	var missing [3]bool
+	anyPriced := false
 	for _, st := range steps {
 		if st.demand != nil {
 			demandSum += *st.demand
@@ -315,14 +374,21 @@ func summarize(steps []step, full float64) Summary {
 		}
 		burning := false
 		if st.gas != nil {
-			switch {
-			case st.demand == nil:
+			part := partOf(st)
+			switch part {
+			case partUnknown:
 				sum.UnknownL += *st.gas
-			case *st.demand > 0:
+			case partHeating:
 				sum.HeatingL += *st.gas
 				burning = *st.gas >= minBurnL
 			default:
 				sum.WaterL += *st.gas
+			}
+			if st.eur != nil {
+				eur[part] += *st.eur
+				anyPriced = anyPriced || *st.gas > 0
+			} else {
+				missing[part] = true
 			}
 			if st.demand != nil {
 				sum.Minutes += int(Step.Minutes())
@@ -354,32 +420,65 @@ func summarize(steps []step, full float64) Summary {
 		sum.BurnSpanMin = ptr(round1(float64(runSteps) * Step.Minutes() / float64(runs)))
 	}
 	sum.HeatingL, sum.WaterL, sum.UnknownL = round1(sum.HeatingL), round1(sum.WaterL), round1(sum.UnknownL)
+	for part, dst := range []**float64{&sum.HeatingEUR, &sum.WaterEUR, &sum.UnknownEUR} {
+		// a part without gas costs 0 only when the period had prices
+		if !missing[part] && anyPriced {
+			*dst = ptr(round2(eur[part]))
+		}
+	}
 	return sum
+}
+
+// the parts the gas of a step is split into
+const (
+	partHeating = iota
+	partWater
+	partUnknown
+)
+
+func partOf(st step) int {
+	switch {
+	case st.demand == nil:
+		return partUnknown
+	case *st.demand > 0:
+		return partHeating
+	default:
+		return partWater
+	}
 }
 
 // points turns the steps into chart points, per Step or summed per hour.
 func points(steps []step, hourly bool) []Point {
 	out := []Point{}
-	add := func(p *Point, st step) {
+	// priced: false once a step with gas of the point has no price
+	add := func(p *Point, st step, priced *bool) {
 		if st.gas == nil {
 			return
 		}
 		if p.HeatingL == nil {
-			p.HeatingL, p.WaterL, p.UnknownL = ptr(0), ptr(0), ptr(0)
+			p.HeatingL, p.WaterL, p.UnknownL, p.EUR = ptr(0), ptr(0), ptr(0), ptr(0)
 		}
-		switch {
-		case st.demand == nil:
-			*p.UnknownL += *st.gas
-		case *st.demand > 0:
-			*p.HeatingL += *st.gas
-		default:
-			*p.WaterL += *st.gas
+		*[]*float64{p.HeatingL, p.WaterL, p.UnknownL}[partOf(st)] += *st.gas
+		if st.eur == nil {
+			*priced = false
+		} else {
+			*p.EUR += *st.eur
+		}
+	}
+	// done sets the point's euros once all its steps are added
+	done := func(p *Point, priced bool) {
+		if !priced {
+			p.EUR = nil
+		} else if p.EUR != nil {
+			*p.EUR = round4(*p.EUR)
 		}
 	}
 	if !hourly {
 		for _, st := range steps {
 			p := Point{T: st.t, DemandPct: st.demand}
-			add(&p, st)
+			priced := true
+			add(&p, st, &priced)
+			done(&p, priced)
 			out = append(out, p)
 		}
 		return out
@@ -387,10 +486,12 @@ func points(steps []step, hourly bool) []Point {
 	var cur *Point
 	var dSum float64
 	var dN int
+	priced := true
 	flush := func() {
 		if cur == nil {
 			return
 		}
+		done(cur, priced)
 		if dN > 0 {
 			cur.DemandPct = ptr(round1(dSum / float64(dN)))
 		}
@@ -405,9 +506,9 @@ func points(steps []step, hourly bool) []Point {
 		h := st.t.Truncate(time.Hour)
 		if cur == nil || !cur.T.Equal(h) {
 			flush()
-			cur, dSum, dN = &Point{T: h}, 0, 0
+			cur, dSum, dN, priced = &Point{T: h}, 0, 0, true
 		}
-		add(cur, st)
+		add(cur, st, &priced)
 		if st.demand != nil {
 			dSum += *st.demand
 			dN++
@@ -420,3 +521,7 @@ func points(steps []step, hourly bool) []Point {
 func ptr(v float64) *float64 { return &v }
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
+
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+func round4(v float64) float64 { return math.Round(v*10000) / 10000 }

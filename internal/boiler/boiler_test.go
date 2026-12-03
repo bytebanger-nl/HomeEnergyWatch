@@ -2,6 +2,9 @@ package boiler
 
 import (
 	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -179,5 +182,120 @@ func TestViewCoarseMeter(t *testing.T) {
 	s := res.Summary
 	if !res.Coarse || s.FullLPerH != nil || s.BurnPct != nil || s.Burns != 0 || s.HeatingL != 0 || s.UnknownL != 4800 {
 		t.Fatalf("coarse %v summary %+v", res.Coarse, s)
+	}
+}
+
+// prices is a fake price port: eur per m³ where ok says so; reads counts
+// how often the prices were read.
+func prices(eur float64, ok func(time.Time) bool, reads *int) GasPrices {
+	return func(_ context.Context, from, to time.Time) (func(time.Time) (float64, bool), error) {
+		*reads++
+		return func(t time.Time) (float64, bool) {
+			if t.Before(from) || !t.Before(to) || !ok(t) {
+				return 0, false
+			}
+			return eur, true
+		}, nil
+	}
+}
+
+func always(time.Time) bool { return true }
+
+// The gas is priced per step from one read of the prices.
+func TestViewPrices(t *testing.T) {
+	litres := []float64{0, 30, 0, 0, 150, 100, 100, 0, 40, 0, 0, 0}
+	fs := &fakeStore{minutes: meter(litres), demand: map[string][]store.PluginPoint{"z1": demandAt(0, 0, 15, 50, 30, 12, 45, 10)}}
+	reads := 0
+	svc := &Service{Store: fs,
+		Zones: func() []Zone { return []Zone{{ID: "z1", Name: "Woonkamer", Metric: "heating"}} },
+		Price: prices(1.5, always, &reads),
+		Now:   func() time.Time { return day.Add(time.Hour) }}
+	res, err := svc.View(context.Background(), "p1", day, day.Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := res.Summary
+	// 390 L heating and 30 L hot water at € 1,50 per m³
+	if s.HeatingEUR == nil || *s.HeatingEUR != 0.59 || s.WaterEUR == nil || *s.WaterEUR != 0.05 || s.UnknownEUR == nil || *s.UnknownEUR != 0 {
+		t.Errorf("euros: heating %v water %v unknown %v", s.HeatingEUR, s.WaterEUR, s.UnknownEUR)
+	}
+	if reads != 1 {
+		t.Errorf("prices read %d times, want once", reads)
+	}
+	if p := res.Points[4]; p.EUR == nil || *p.EUR != 0.225 {
+		t.Errorf("step 4: %v", p.EUR)
+	}
+	if p := res.Points[0]; p.EUR == nil || *p.EUR != 0 {
+		t.Errorf("step 0 without gas costs nothing: %v", p.EUR)
+	}
+
+	// without a contract no part has euros, also not one without gas
+	svc.Price = prices(0, func(time.Time) bool { return false }, &reads)
+	if res, _ = svc.View(context.Background(), "p1", day, day.Add(24*time.Hour)); res.Summary.HeatingEUR != nil || res.Summary.UnknownEUR != nil {
+		t.Errorf("without contract: %+v", res.Summary)
+	}
+
+	// a contract from 00:15: the hot water and the steps without gas before
+	// it cost nothing, so every part has euros
+	svc.Price = prices(1.5, func(t time.Time) bool { return !t.Before(day.Add(15 * time.Minute)) }, &reads)
+	res, _ = svc.View(context.Background(), "p1", day.Add(10*time.Minute), day.Add(24*time.Hour))
+	if s := res.Summary; s.HeatingEUR == nil || *s.HeatingEUR != 0.59 || s.WaterEUR == nil || *s.WaterEUR != 0 {
+		t.Errorf("contract from 00:15: heating %v water %v", s.HeatingEUR, s.WaterEUR)
+	}
+
+	// without a price port there are no euros
+	svc.Price = nil
+	if res, _ = svc.View(context.Background(), "p1", day, day.Add(24*time.Hour)); res.Summary.HeatingEUR != nil || res.Points[4].EUR != nil {
+		t.Errorf("without prices: %+v", res.Summary)
+	}
+}
+
+// Reading the prices fails: the view still shows the litres, without euros.
+func TestViewPricesFail(t *testing.T) {
+	litres := []float64{0, 30, 0, 0, 150, 100, 100, 0, 40, 0, 0, 0}
+	svc := &Service{Store: &fakeStore{minutes: meter(litres)},
+		Price: func(context.Context, time.Time, time.Time) (func(time.Time) (float64, bool), error) {
+			return nil, errors.New("database locked")
+		},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Now: func() time.Time { return day.Add(time.Hour) }}
+	res, err := svc.View(context.Background(), "p1", day, day.Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := res.Summary; s.UnknownL != 420 || s.UnknownEUR != nil || s.WaterEUR != nil || res.Points[0].EUR != nil {
+		t.Errorf("summary %+v, point 0 %v", s, res.Points[0].EUR)
+	}
+}
+
+// A day without contract leaves the euros of the period out, and per hour
+// only the hours with a price have euros.
+func TestViewPricesMissing(t *testing.T) {
+	litres := make([]float64, 36) // three hours, no zones: unknown gas
+	for i := range litres {
+		litres[i] = 10
+	}
+	reads := 0
+	svc := &Service{Store: &fakeStore{minutes: meter(litres)},
+		Price: prices(2, func(at time.Time) bool { return at.Before(day.Add(time.Hour)) }, &reads), // a contract for the first hour only
+		Now:   func() time.Time { return day.Add(3 * time.Hour) }}
+	res, err := svc.View(context.Background(), "p1", day.Add(-time.Hour), day.Add(72*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := res.Summary; s.UnknownEUR != nil || s.HeatingEUR == nil || *s.HeatingEUR != 0 {
+		t.Errorf("summary: unknown %v heating %v", s.UnknownEUR, s.HeatingEUR)
+	}
+	if len(res.Points) != 4 {
+		t.Fatalf("%d points", len(res.Points))
+	}
+	if p := res.Points[0]; p.EUR != nil {
+		t.Errorf("hour without gas data: %v", p.EUR)
+	}
+	if p := res.Points[1]; p.EUR == nil || *p.EUR != 0.24 {
+		t.Errorf("first hour: 120 L at € 2: %v", p.EUR)
+	}
+	if p := res.Points[2]; p.EUR != nil {
+		t.Errorf("hour without contract: %v", p.EUR)
 	}
 }

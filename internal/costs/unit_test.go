@@ -53,3 +53,40 @@ func TestUnitPricesNoContract(t *testing.T) {
 		t.Errorf("%+v, want nothing before the contract", u)
 	}
 }
+
+// GasUnitPrices gives every moment of a period the gas price UnitPrices
+// gives it: across gas days, a contract change and a day without contract.
+func TestGasUnitPricesRange(t *testing.T) {
+	day := date(2026, 6, 10)
+	fx := newFixture(t, day.AddDate(0, 0, 5))
+	fx.contract(t, Contract{Name: "Dynamisch", Start: "2026-06-09", End: "2026-06-10", Type: TypeDynamic,
+		Gas: Gas{MarkupCt: 5, TaxCt: 60}})
+	fx.contract(t, Contract{Name: "Vast", Start: "2026-06-12", Type: TypeFixed, Gas: Gas{RateCt: 80, TaxCt: 60}})
+	// gas day prices from 06:00 two days before, the last day without one
+	fx.prices(t, prices.GasMarket, day.Add(-42*time.Hour), 24*time.Hour, 0.4, 0.5)
+	from, to := day.Add(-24*time.Hour), day.Add(72*time.Hour)
+	price, err := fx.c.GasUnitPrices(context.Background(), from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	priced := 0
+	for at := from; at.Before(to); at = at.Add(time.Hour) {
+		u, err := fx.c.UnitPrices(context.Background(), at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eur, ok := price(at)
+		if ok != u.HasGas || !near(eur, u.GasEUR) {
+			t.Errorf("%s: range %v %v, unit %+v", at, eur, ok, u)
+		}
+		if ok {
+			priced++
+		}
+	}
+	if priced == 0 || priced == 96 {
+		t.Errorf("%d of 96 hours priced, want some", priced)
+	}
+	if _, ok := price(to); ok {
+		t.Error("a moment after the period is not priced")
+	}
+}
