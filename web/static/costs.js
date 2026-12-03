@@ -4,7 +4,7 @@
 // ("electricity" or "gas", Stroom and Gas in the tab) on the same data.
 import { columnChart } from "./charts.js";
 import { state } from "./app.js";
-import { h, api, energy, gas, liters, dates } from "./util.js";
+import { h, api, energy, gas, liters, dates, legendItem } from "./util.js";
 
 const eurFmt = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
 export const eur = (v) => (v == null ? "–" : eurFmt.format(v));
@@ -389,11 +389,6 @@ export function chartCard() {
   return { node, title, sub, legend, chart, table };
 }
 
-export function legendItem(color, text) {
-  const key = h("span", { class: "key" });
-  key.style.background = color;
-  return h("span", {}, key, text);
-}
 
 export function tile(label, value, hint, cls) {
   return h("div", { class: "card tile" },

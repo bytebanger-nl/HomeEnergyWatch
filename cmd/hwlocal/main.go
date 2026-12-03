@@ -23,6 +23,7 @@ import (
 	_ "time/tzdata" // time zone data for Windows and minimal containers
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
+	"github.com/bytebanger-nl/homeenergywatch/internal/boiler"
 	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/control"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
@@ -654,7 +655,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 			path: filepath.Join(dataDir, entsoeTokenFile), names: cfg.priceSources,
 			fromEnv: tokenFromEnv, token: cfg.entsoeToken, svc: priceSvc, log: log,
 		},
-		Manager: mgr, Recorder: rec, Hub: hub, Plugins: plugins, Control: ctl, Tiles: st, Outages: st, Notices: st, Log: log, Web: web.Files(),
+		Manager: mgr, Recorder: rec, Hub: hub, Plugins: plugins,
+		Boiler: &boiler.Service{Store: st, Zones: boilerZones(plugins)}, Control: ctl, Tiles: st, Outages: st, Notices: st, Log: log, Web: web.Files(),
 		Auth:            login,
 		Ista:            istaSvc,
 		Compare:         comparer,

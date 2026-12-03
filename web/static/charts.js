@@ -279,6 +279,8 @@ function drawLine(container, opts) {
  * Optional markerIndex draws a line at that bucket (with markerLabel above
  * it) and, with markerColor, draws that bucket's bars in that colour;
  * dimBeforeMarker fades the bars before it (e.g. quarter hours that passed).
+ * stacked: true stacks the up series in one lane (the parts of one total,
+ * e.g. gas for heating and for hot water), with square ends.
  */
 export function columnChart(container, opts) {
   const render = () => drawColumns(container, opts);
@@ -299,6 +301,10 @@ function drawColumns(container, opts) {
   container.replaceChildren(svg);
   let max = 0, min = 0;
   for (const b of opts.buckets) {
+    if (opts.stacked) {
+      max = Math.max(max, opts.series.reduce((a, s) => a + (s.sign >= 0 ? b.values[s.key] || 0 : 0), 0));
+      continue;
+    }
     for (const s of opts.series) {
       const v = b.values[s.key];
       if (v == null) continue;
@@ -324,13 +330,14 @@ function drawColumns(container, opts) {
   const up = opts.series.filter((s) => s.sign >= 0 && !s.total);
   const down = opts.series.filter((s) => s.sign < 0 && !s.total);
   const totals = opts.series.filter((s) => s.total);
-  const base = Math.max(up.length, down.length, 1);
+  const base = opts.stacked ? 1 : Math.max(up.length, down.length, 1);
   const lanes = base + totals.length;
   const barW = Math.max(1, Math.min(24, (band - 2) / lanes - (band > 6 ? 2 : 0.5)));
-  const r = Math.min(4, barW / 2);
-  // column with rounded data end, square at the baseline
-  const column = (cx, v, color) => {
-    const y0 = y(0), y1 = y(v);
+  const r = opts.stacked ? 0 : Math.min(4, barW / 2);
+  // column with rounded data end, square at the baseline (or at from, the
+  // top of the part below it when stacked)
+  const column = (cx, v, color, from = 0) => {
+    const y0 = y(from), y1 = y(from + v);
     const h = Math.abs(y0 - y1);
     if (h < 0.5) return null;
     const rr = Math.min(r, h);
@@ -362,7 +369,16 @@ function drawColumns(container, opts) {
         }
       });
     };
-    place(up, 1, (base - up.length) / 2);
+    if (opts.stacked) {
+      let acc = 0;
+      for (const s of up) {
+        const v = b.values[s.key];
+        if (!v) continue;
+        const mark = column(center, v, s.color, acc);
+        acc += v;
+        if (mark) marks.push(mark);
+      }
+    } else place(up, 1, (base - up.length) / 2);
     place(down, -1, (base - down.length) / 2);
     place(totals, 1, base);
     if (opts.markIncomplete && b.complete === false) el("circle", { cx: center, cy: y(0) - 5, r: 3, class: "incomplete-mark" }, svg);

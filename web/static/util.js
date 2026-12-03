@@ -177,6 +177,13 @@ export async function api(method, path, body) {
   return data;
 }
 
+/** A legend entry: a coloured key and its text (shared by the chart views). */
+export function legendItem(color, text) {
+  const key = h("span", { class: "key" });
+  key.style.background = color;
+  return h("span", {}, key, text);
+}
+
 export const val = (device, key) => device?.reading?.values?.[key];
 /** Whether a device measures gas (a P1 meter with a gas meter behind it). */
 export const measuresGas = (d) => val(d, "gas_m3") != null;

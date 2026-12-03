@@ -158,7 +158,10 @@ internal/plugin/
   laatste meting, waarmee het rapport de historie leest.
   `ProviderInfo.HeatHours` zegt hoe de verwarmde uren tellen: `on` (MHI: aan
   is aan), `meter` (Tuya: de gekoppelde meter boven 20% van zijn hoogste
-  vermogen, minstens 10 W) of `demand` (tado: warmtevraag > 0).
+  vermogen, minstens 10 W) of `demand` (tado: warmtevraag > 0). Bij
+  `demand` heeft de apparaatweergave `heat_demand: true`; de PWA toont dan
+  *CV-ketel* (`GET /api/boiler`, `internal/boiler`: het gas van de P1-meter
+  naast de warmtevraag van zulke zones).
 - `PUT /api/plugins/devices/{id}/meter` — een tussenstekker of kWh-meter
   koppelen (`{meter: "<apparaat-id>"}`, leeg ontkoppelt). Eén meter per
   apparaat (unieke index op `plugin_device_meters.plugin_device_id`); één

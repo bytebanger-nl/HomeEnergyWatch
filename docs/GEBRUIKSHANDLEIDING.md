@@ -210,6 +210,42 @@ verschil tussen de meterstand voor en na het gat gelijk over die kwartieren.
 Het totaal klopt dan, alleen de verdeling binnen het gat is geschat. Bij
 stroom en gas blijft een gat leeg, omdat hun prijs per uur of dag verschilt.
 
+### CV-ketel
+
+![Het gas per 5 minuten, verdeeld over verwarming en warm water, met daaronder de warmtevraag van tado](img/handleiding/cv-ketel.png)
+
+Heb je een slimme meter met gas en tado, dan staat bij **Gas**, weergave
+*Verbruik*, voor *Vandaag*, *Gisteren* en *7 dagen* de kaart **CV-ketel**. De
+staven zijn het gas per 5 minuten (bij 7 dagen per uur):
+
+- **Verwarming**: een tado-zone vroeg om warmte;
+- **Warm water**: geen zone vroeg om warmte, dus de ketel maakte warm water
+  (douchen, de kraan);
+- **Onbekend**: van tado was op dat moment niets bekend.
+
+De lijn eronder is de warmtevraag van tado (*Vraag*; met meer kamers de
+hoogste). De regel onderaan zegt hoeveel procent van de tijd de ketel brandde,
+hoeveel brandbeurten er waren en hoe lang die gemiddeld duurden, de liters per
+soort en het vol vermogen van de ketel. Dat vol vermogen leert de app zelf:
+een van de grootste hoeveelheden gas die de ketel in de afgelopen week in 5
+minuten voor verwarming gebruikte (niet de allergrootste, zodat één uitschieter
+het niet bepaalt). Meldt je gasmeter maar eens per uur (DSMR 4), dan staat dat
+boven de grafiek en blijven de brandbeurten weg.
+
+Lees het als een schatting:
+
+- het werkt alleen met een slimme meter die het gas elke 5 minuten doorgeeft
+  (DSMR 5), en alleen voor de dagen waarvan de gateway nog minuutgegevens
+  heeft;
+- tado wordt elk kwartier uitgelezen, dus de vraag is grof;
+- een ketel die lang op een laag vermogen brandt, lijkt hier een kortere
+  brandbeurt op vol vermogen (de regel noemt daarom ook de langst mogelijke
+  lengte);
+- warm water terwijl een kamer om warmte vraagt, telt als verwarming.
+
+Op het dashboard zet je dezelfde grafiek in een eigen tegel met
+[**+ CV-ketel**](#dashboardtegel-maken).
+
 ### Vergelijken met eerdere jaren
 
 ![Het verbruik per maand van dit contract naast vorig jaar en het gemiddelde](img/handleiding/vk-eerdere-jaren.png)
@@ -647,6 +683,9 @@ maak je een eigen tegel voor het [dashboard](#eigen-tegels-klimaattegels).
   krijgt een schakelaar of de knop *Uitvoeren*, met eronder wat hij doet
   (bijvoorbeeld *Regelt: …*) en, als hij regelt, het doel met − en +. De
   marge stel je in bij Automatisering.
+- **+ CV-ketel**: de grafiek van [CV-ketel](#cv-ketel) (gas naast de
+  warmtevraag van tado) over 6 uur, 24 uur of 7 dagen, met een eigen naam als
+  je wilt. Alleen met een slimme meter met gas en tado.
 
 ---
 

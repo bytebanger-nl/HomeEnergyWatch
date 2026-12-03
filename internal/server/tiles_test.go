@@ -66,6 +66,7 @@ func TestDashboardTilesAPI(t *testing.T) {
 		{`{"name":"x","items":[{"type":"chart","series":[]}]}`, "lijnen"},
 		{`{"name":"x","items":[{"type":"chart","series":[{"device":"d1","metric":"t"}],"hours":5}]}`, "periode"},
 		{`{"name":"x","items":[{"type":"control","device":"d1"}]}`, "bediening"},
+		{`{"name":"x","items":[{"type":"boiler","hours":12}]}`, "periode"},
 		{`{"name":"x","items":[{"type":"gauge","device":"d1"}]}`, "onbekende soort"},
 	} {
 		w := do(h, "POST", "/api/dashboard/tiles", lan, bad.body, ct)
@@ -92,6 +93,15 @@ func TestDashboardTilesAPI(t *testing.T) {
 	var b store.DashboardTile
 	if w.Code != http.StatusCreated || decode(w.Body.Bytes(), &b) != nil {
 		t.Fatalf("add second: %d %s", w.Code, w.Body)
+	}
+	// a boiler item: default 24 h, no device or other stray fields
+	w = do(h, "POST", "/api/dashboard/tiles", lan, `{"name":"CV-ketel","size":"wide","items":[{"type":"boiler","device":"d1","metric":"x"}]}`, ct)
+	var c store.DashboardTile
+	if w.Code != http.StatusCreated || decode(w.Body.Bytes(), &c) != nil || string(c.Items) != `[{"type":"boiler","hours":24}]` {
+		t.Fatalf("add boiler: %d %s", w.Code, w.Body)
+	}
+	if w = do(h, "DELETE", "/api/dashboard/tiles/"+itoa(c.ID), lan, "", ct); w.Code >= 300 {
+		t.Fatalf("delete boiler: %d", w.Code)
 	}
 
 	w = do(h, "PUT", "/api/dashboard/tiles/"+itoa(a.ID), lan, `{"name":"Buiten","size":"wide","items":[]}`, ct)

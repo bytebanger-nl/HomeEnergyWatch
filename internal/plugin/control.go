@@ -68,6 +68,7 @@ func (m *Manager) setControl(p Provider, rec *store.PluginInstance, on bool) err
 func (m *Manager) decorate(li *liveInstance, v *DeviceView, d store.PluginDevice) {
 	v.CanLinkMeter = canLinkMeter(li.rec.Type)
 	v.CanRegulate = canRegulate(li.rec.Type)
+	v.HeatDemand = heatDemand(li.rec.Type)
 	if v.CanLinkMeter {
 		v.Meter = m.meters[d.ID]
 	}

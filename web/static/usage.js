@@ -7,6 +7,8 @@
 // settlement period and today is not offered. A contract period is a contract from its start to its end, with
 // contracts that continue one another (a tariff change at the same
 // supplier) taken together; ‹ and › go to the previous or next one.
+// Under Gas, Verbruik shows for the last days the CV-ketel panel too
+// (boiler.js): the gas per 5 minutes next to tado's heating demand.
 // Vergelijk (compare.js) sets the running contract period, up to
 // yesterday, next to the same dates of every earlier year, per month.
 import { state, subscribe } from "./app.js";
@@ -16,6 +18,7 @@ import { heatingPanel, hasHeating, heatingRange, roomName } from "./heating.js";
 import { h, api, dates, val, measuresGas } from "./util.js";
 import { downloadReport } from "./reports.js";
 import { comparePanel } from "./compare.js";
+import { boilerPanel, hasBoiler } from "./boiler.js";
 
 /**
  * The kinds of the Soort choice. base is the timeline the panels and the API
@@ -42,6 +45,8 @@ const PERIODS = [
 ];
 // a saved view "weken" (heating, removed) falls back to Verbruik
 const VIEWS = [["verbruik", "Verbruik"], ["kosten", "Kosten"], ["net", "Net"]];
+// the periods with minute data, for the CV-ketel panel
+const BOILER_PERIODS = new Set(["today", "yesterday", "week"]);
 const HEATING_PERIODS = new Set(["yesterday", "week", "month", "year", "contract", "all", "compare"]);
 const COST_KINDS = new Set(["p1", "socket", "kwh"]); // and water
 const NET_KINDS = new Set(["p1", "kwh"]);
@@ -179,6 +184,7 @@ export function renderUsage(view, opts = {}) {
 
   const history = historyPanel();
   const compare = comparePanel();
+  const boiler = boilerPanel();
   const heating = heatingPanel(() => { if (ui.kind === "heating") draw(); });
   // stored ista data counts too: the account may have no devices added
   let istaData = false, istaChecked = false;
@@ -210,7 +216,7 @@ export function renderUsage(view, opts = {}) {
       periodRow,
       contractInfo,
       viewRow),
-    notice, history.node, costs.energy.node, costs.water.node, heating.node, compare.node,
+    notice, history.node, boiler.node, costs.energy.node, costs.water.node, heating.node, compare.node,
   );
 
   const save = () => prefs.set({ kind: ui.kind, device: ui.device, period: ui.period, view: ui.view });
@@ -236,6 +242,7 @@ export function renderUsage(view, opts = {}) {
   }
 
   function draw() {
+    boiler.hide();
     if (ui.kind === "water" && !hasWater() && state.loaded) ui.kind = "energy";
     if (ui.kind === "gas" && !hasGas() && state.loaded) ui.kind = "energy";
     if (ui.kind === "heating" && !hasIsta() && state.loaded && istaChecked) ui.kind = "energy";
@@ -336,6 +343,7 @@ export function renderUsage(view, opts = {}) {
       panel.load(whole ? "" : device.id, p, part);
     } else {
       history.load(device, p, viewId, view.clientWidth, part);
+      if (part === "gas" && BOILER_PERIODS.has(ui.period) && hasBoiler()) boiler.load(p.from, p.to);
     }
   }
 

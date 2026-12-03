@@ -12,6 +12,8 @@ export default [
   { name: 'vk-keuzes', hash: '#/verbruik', sel: "q('.usage-filters')" },
   { name: 'vk-verbruik-dag', hash: '#/verbruik', sel: "[qv('.usage-panel .summary'), ...qav('.usage-panel .chart-card').slice(0, 2)]" },
   { name: 'vk-verbruik-jaar', hash: '#/verbruik', steps: "click('Jaar')", sel: "qav('.usage-panel .chart-card').filter(vis)[0]" },
+  // needs a tado zone and some hours of gas: in data/shots add the tado plugin (sim) first
+  { name: 'cv-ketel', hash: '#/verbruik?kind=gas&view=verbruik', wait: 2500, sel: "qv('[aria-label=\"CV-ketel\"]')" },
   { name: 'vk-eerdere-jaren', hash: '#/verbruik?period=compare&view=verbruik', wait: 2500, sel: "qv('.years-card')" },
   { name: 'vk-kosten', hash: '#/kosten', steps: "click('Maand')", sel: "[qv('.usage-panel .summary'), qv('.usage-panel .chart-card')]" },
   { name: 'vk-onvolledig', hash: '#/kosten', steps: "qv('.incomplete-tile').click()", sel: "qv('.gaps-card')", maxH: 900 },

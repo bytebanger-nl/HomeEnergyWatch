@@ -19,6 +19,7 @@ import (
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
 	"github.com/bytebanger-nl/homeenergywatch/internal/backup"
+	"github.com/bytebanger-nl/homeenergywatch/internal/boiler"
 	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
 	"github.com/bytebanger-nl/homeenergywatch/internal/control"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
@@ -49,7 +50,9 @@ type Info struct {
 type Server struct {
 	Manager  *gateway.Manager
 	Recorder *history.Recorder
-	Hub      *gateway.Hub
+	// Boiler sets the gas next to the heating demand (optional)
+	Boiler *boiler.Service
+	Hub    *gateway.Hub
 	// Plugins is the generic read-only integration manager (optional).
 	Plugins *plugin.Manager
 	// Control sends every command to a device (checked, tried again).
@@ -143,6 +146,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/history/energy", s.energyHistory)
 	mux.HandleFunc("GET /api/history/grid", s.gridHistory)
 	mux.HandleFunc("GET /api/history/compare", s.compareYears)
+	mux.HandleFunc("GET /api/boiler", s.boilerView)
 	mux.HandleFunc("POST /api/import", s.importCSV)
 	mux.HandleFunc("GET /api/prices", s.priceRange)
 	mux.HandleFunc("POST /api/prices/fetch", s.fetchPrices)
@@ -534,6 +538,26 @@ func (s *Server) rateHistory(w http.ResponseWriter, r *http.Request) {
 		series = []history.RatePoint{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"from": from, "to": to, "step_s": int(step.Seconds()), "points": series})
+}
+
+// boilerView serves the gas meter's usage per 5 minutes next to the heating
+// demand of the central heating zones (boiler.Service).
+func (s *Server) boilerView(w http.ResponseWriter, r *http.Request) {
+	if s.Boiler == nil {
+		writeError(w, http.StatusNotFound, "niet beschikbaar")
+		return
+	}
+	id, from, to, ok := s.historyRange(w, r, boiler.MaxSpan)
+	if !ok {
+		return
+	}
+	res, err := s.Boiler.View(r.Context(), id, from, to)
+	if err != nil {
+		s.Log.Error("boiler view", "err", err)
+		writeError(w, http.StatusInternalServerError, "historie niet beschikbaar")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // gridHistory serves per-phase voltage, current and power (from minute

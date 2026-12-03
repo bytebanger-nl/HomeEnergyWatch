@@ -63,6 +63,10 @@ type DeviceView struct {
 	IsRoomSensor  bool   `json:"is_room_sensor,omitempty"`
 	// CanRegulate: the type allows a regulate action (ProviderInfo).
 	CanRegulate bool `json:"can_regulate,omitempty"`
+	// HeatDemand: the type reports the heating demand of a central heating
+	// zone (ProviderInfo.HeatHours HeatDemand, tado), which the boiler view
+	// sets next to the gas meter.
+	HeatDemand bool `json:"heat_demand,omitempty"`
 	// Controls are what can be set on this device; only present when the
 	// provider can control devices and the user allowed it for the instance
 	// and did not turn it off for this device.
@@ -520,6 +524,12 @@ func isRoomSensor(typ string) bool {
 func canLinkMeter(typ string) bool {
 	p, ok := provider(typ)
 	return ok && p.Info().CanLinkMeter
+}
+
+// heatDemand reports whether devices of a plugin type report heating demand.
+func heatDemand(typ string) bool {
+	p, ok := provider(typ)
+	return ok && p.Info().HeatHours == HeatDemand
 }
 
 // canRegulate reports whether devices of a plugin type may be regulated.

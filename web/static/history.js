@@ -4,7 +4,7 @@
 // ("electricity" or "gas", from Stroom and Gas in the tab) shows only that
 // part of the energy; null shows both.
 import { lineChart, columnChart } from "./charts.js";
-import { h, api, power, energy, gas, liters, flow, valueUnit, dates, fmt } from "./util.js";
+import { h, api, power, energy, gas, liters, flow, valueUnit, dates, fmt, legendItem } from "./util.js";
 
 function bucketTitle(bucket, start) {
   const d = new Date(start);
@@ -105,12 +105,6 @@ function chartCard() {
   const node = h("section", { class: "card chart-card" },
     h("div", { class: "chart-head" }, h("div", {}, title, sub), legend), chart, toggle, table);
   return { node, title, sub, legend, chart, table, toggle };
-}
-
-function legendItem(color, label) {
-  const key = h("span", { class: "key" });
-  key.style.background = color;
-  return h("span", {}, key, label);
 }
 
 function table(headers, rows) {

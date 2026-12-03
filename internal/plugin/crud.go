@@ -183,7 +183,7 @@ func (m *Manager) AddDevice(ctx context.Context, pluginID string, c Candidate, n
 	return DeviceView{
 		ID: dev.ID, PluginID: rec.ID, PluginType: rec.Type, PluginName: rec.Name,
 		Name: dev.Name, Address: dev.Address, Enabled: true, CanLinkMeter: canLinkMeter(rec.Type),
-		CanRegulate: canRegulate(rec.Type),
+		CanRegulate: canRegulate(rec.Type), HeatDemand: heatDemand(rec.Type),
 	}, nil
 }
 

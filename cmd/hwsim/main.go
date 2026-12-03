@@ -48,23 +48,27 @@ type device struct {
 	v2Port      int // 0 = no API v2
 	v1          bool
 
-	mu          sync.Mutex
-	importKWh   float64
-	exportKWh   float64
-	importT1    float64 // P1: the part of importKWh counted at the low tariff
-	exportT1    float64
-	gasM3       float64
-	waterM3     float64
-	powerOn     bool
-	soc         float64
-	cycles      float64
-	lastPower   float64
-	lastFlow    float64
-	token       string
-	pressAt     time.Time
-	last        time.Time
-	phases      int
-	powerFn     func(t time.Time) float64
+	mu        sync.Mutex
+	importKWh float64
+	exportKWh float64
+	importT1  float64 // P1: the part of importKWh counted at the low tariff
+	exportT1  float64
+	gasM3     float64
+	waterM3   float64
+	powerOn   bool
+	soc       float64
+	cycles    float64
+	lastPower float64
+	lastFlow  float64
+	token     string
+	pressAt   time.Time
+	last      time.Time
+	phases    int
+	powerFn   func(t time.Time) float64
+	// boilerFn reports whether the room's central heating burns (the
+	// tado zone's demand): the P1's gas follows it, plus now and then hot
+	// water, so the gateway's CV-ketel view has something to show
+	boilerFn    func() bool
 	gasLastStep time.Time
 	// grid events of a P1: sags and swells per phase, power failures
 	sags, swells      [3]int
@@ -98,7 +102,8 @@ func main() {
 	start := time.Now()
 	devices := []*device{
 		{productType: "HWE-P1", productName: "P1 Meter", serial: "5c2fafa1b2c3", port: *base + 1, v2Port: *base + 443, v1: true, phases: 3,
-			importKWh: 12345.678, exportKWh: 4321.123, importT1: 4938.271, exportT1: 1728.449, gasM3: 3456.789, powerFn: householdPower},
+			importKWh: 12345.678, exportKWh: 4321.123, importT1: 4938.271, exportT1: 1728.449, gasM3: 3456.789, powerFn: householdPower,
+			boilerFn: func() bool { cv, _ := rm.Heating(); return cv }},
 		{productType: "HWE-SKT", productName: "Energy Socket", serial: "3c39e7a1b001", port: *base + 2, v1: true, powerOn: true,
 			importKWh: 123.4, powerFn: fridgePower},
 		{productType: "HWE-SKT", productName: "Energy Socket", serial: "3c39e7a1b002", port: *base + 3, v1: true, powerOn: true,
@@ -322,7 +327,14 @@ func (d *device) tick() {
 	if d.productType == "HWE-P1" && now.Sub(d.gasLastStep) >= 5*time.Minute {
 		d.gasLastStep = now.Truncate(5 * time.Minute)
 		hour := now.Hour()
-		if hour < 9 || hour > 16 {
+		if d.boilerFn != nil {
+			switch {
+			case d.boilerFn(): // burning: about 1.2 m³/h
+				d.gasM3 += 0.085 + 0.025*mrand.Float64()
+			case mrand.Float64() < 0.03: // hot water
+				d.gasM3 += 0.02 + 0.04*mrand.Float64()
+			}
+		} else if hour < 9 || hour > 16 {
 			d.gasM3 += 0.04 + 0.03*mrand.Float64()
 		} else {
 			d.gasM3 += 0.01

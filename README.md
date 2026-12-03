@@ -103,7 +103,9 @@ tegelijk te bedienen.
 ### 🌡️ Klimaat, water en verwarming
 Plugins voor **Mitsubishi Heavy**-airco's (WF-RAC), **tado°**,
 **Tuya / Smart Life** en **ista**-radiatormeters, met bediening, historie,
-gekoppelde stroommeters en eigen dashboardtegels. Waterverbruik en
+gekoppelde stroommeters en eigen dashboardtegels. **CV-ketel**: het gas per
+5 minuten naast de warmtevraag van tado, gesplitst in verwarming en warm
+water, met hoe vaak en hoe lang de ketel brandt. Waterverbruik en
 waterkosten (met de 300 m³-grens van de belasting), en verwarmingsverbruik
 per kamer met de kosten volgens je ista-afrekening.
 

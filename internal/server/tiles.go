@@ -29,6 +29,8 @@ const (
 //   - status: a device's state as a label (Metric, a text or on/off, plus
 //     optionally a number Metric2: "Verwarmen · 22 °C")
 //   - chart: one or more numeric metrics (Series) over the last Hours
+//   - boiler: the gas meter's gas per 5 minutes next to the heating demand
+//     of the central heating zones over the last Hours (boiler package)
 //   - control: one control of the device (Device, Control), optionally
 //     with the device's name (ShowDevice: "Modus · Airco"); or a manual
 //     action (Rule, the id of an automation that starts by hand), shown as
@@ -175,8 +177,17 @@ func (b tileBody) check(known func(string) bool, manual func(int64) bool) (store
 			}
 			it.Device, it.Metric, it.Control, it.Metric2, it.Target = "", "", "", "", ""
 			it.ShowDevice, it.ShowTrend, it.ShowRange = false, false, false
+		case "boiler":
+			if it.Hours == 0 {
+				it.Hours = 24
+			}
+			if !tileHours[it.Hours] {
+				return t, fmt.Errorf("onderdeel %d: een periode van %d uur kan niet (6, 24 of 168)", n, it.Hours)
+			}
+			it.Device, it.Metric, it.Control, it.Metric2, it.Target, it.Series = "", "", "", "", "", nil
+			it.ShowDevice, it.ShowTrend, it.ShowRange = false, false, false
 		default:
-			return t, fmt.Errorf("onderdeel %d: onbekende soort %q (value, status, chart, control)", n, it.Type)
+			return t, fmt.Errorf("onderdeel %d: onbekende soort %q (value, status, chart, control, boiler)", n, it.Type)
 		}
 		items = append(items, it)
 	}
