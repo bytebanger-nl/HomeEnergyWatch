@@ -1774,6 +1774,12 @@ sluit; hooguit vijf minuten per opdracht.
 
 ## Bekende beperkingen
 
+- **Instellingen en wijzigingen.** De waarschuwing voor niet-opgeslagen wijzigingen
+  geldt voor de formulieren die je expliciet opslaat: Prognose, Prijsbronnen
+  (ENTSO-E-token), E-mail, de schema's onder Rapporten, Beveiliging (wachtwoord,
+  token), Toegang op afstand, de back-upmap, en het toevoegen of bewerken van
+  een plugin of plugin-apparaat. Instellingen die meteen opgeslagen worden
+  (schakelaars, de volgorde van tabbladen) en het zoekveld niet.
 - Kosten: energiebelasting is één tarief per kWh/m³ (geen staffels boven
   10.000 kWh of 170.000 m³); de dagcache staat in het geheugen en wordt na
   een herstart opnieuw opgebouwd.

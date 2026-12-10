@@ -1,7 +1,9 @@
-// Instellingen: the gateway's settings (history import, price sources,
-// the forecast's percentages, security, remote access, reports and e-mail,
-// backup, gateway information), the order of the tab row, then the plugins
-// (plugins.js). #/instellingen/prognose opens the forecast settings.
+// Instellingen: a left menu of categories with the chosen setting on the right
+// (desktop), or a searchable overview that opens one setting (phone). Every
+// setting is one section below; the route is #/instellingen/<key>. The router
+// (app.js) re-renders a route on each change, so only the chosen section is
+// built and its cleanup runs when the user goes elsewhere. Old links keep
+// working (#/instellingen/prognose).
 import { state, subscribe, tabList } from "./app.js";
 import { h, api } from "./util.js";
 import { importCard, entsoeCard, accessCard, tailscaleServeCard, gatewayCard } from "./devices.js";
@@ -9,28 +11,128 @@ import { securityCard } from "./security.js";
 import { reportsCard, mailCard } from "./reports.js";
 import { renderPlugins } from "./plugins.js";
 import { backupCard } from "./backup.js";
+import { track, saveTracked, fieldsOf } from "./unsaved.js";
 import { numberInput, field, PERCENT_LABEL, percentValue, percentSource } from "./costs.js";
 
+const heading = (text) => h("h2", { class: "section-title" }, text);
+
+// key: the route part; words: synonyms the search also matches; render(body)
+// builds the section and returns its cleanup (optional).
+const SECTIONS = [
+  { key: "prijsbronnen", group: "Energie", title: "Prijsbronnen", words: "entso-e stroomprijs gasprijs tarieven markt",
+    render: (b) => b.append(heading("Prijsbronnen"), entsoeCard()) },
+  { key: "prognose", group: "Energie", title: "Prognose (geavanceerd)", words: "voorspelling percentage marge verwachting",
+    render: (b) => { const f = forecastCard(); b.append(heading("Prognose (geavanceerd)"), f.node); f.open(); } },
+  { key: "historie", group: "Gegevens", title: "Historie importeren", words: "import csv meter export geschiedenis",
+    render: (b) => b.append(heading("Historie importeren"), importCard()) },
+  { key: "backup", group: "Gegevens", title: "Back-up", words: "backup herstel map nas bewaren",
+    render: (b) => b.append(heading("Back-up"), backupCard()) },
+  { key: "rapporten", group: "Rapportage", title: "Rapporten", words: "pdf rapport maand verbruik",
+    render: (b) => b.append(heading("Rapporten"), reportsCard().node) },
+  { key: "email", group: "Rapportage", title: "E-mail", words: "mail smtp verzenden rapport",
+    render: (b) => b.append(heading("E-mail"), mailCard(() => {})) },
+  { key: "beveiliging", group: "Toegang", title: "Beveiliging", words: "wachtwoord login sessie token inloggen",
+    render: (b) => b.append(heading("Beveiliging"), securityCard()) },
+  { key: "afstand", group: "Toegang", title: "Toegang op afstand", words: "tailscale remote https lan buitenaf funnel",
+    render: (b) => b.append(heading("Toegang op afstand"), accessCard(), tailscaleServeCard()) },
+  { key: "tabbladen", group: "Applicatie", title: "Tabbladen", words: "volgorde menu tab rij",
+    render: (b) => { const order = tabOrderCard(); b.append(heading("Tabbladen"), order.node); return order.cleanup; } },
+  { key: "plugins", group: "Applicatie", title: "Plugins", words: "koppeling integratie tado homekit mhi tuya apparaten",
+    render: (b) => renderPlugins(b) },
+  { key: "gateway", group: "Applicatie", title: "Gateway", words: "versie info log over systeem",
+    render: (b) => { const g = gatewayCard(); b.append(heading("Gateway"), g.node); return g.cleanup; } },
+];
+const GROUPS = ["Energie", "Gegevens", "Rapportage", "Toegang", "Applicatie"];
+
+/** The left menu (desktop) or the overview (phone), with a search that filters it. */
+// the key whose overview link gets the focus back after the back link (phone)
+let focusBack = null;
+
+function settingsNav(selected) {
+  const search = h("input", { type: "search", class: "settings-search", placeholder: "Zoeken in instellingen", "aria-label": "Zoeken in instellingen" });
+  const none = h("p", { class: "muted", hidden: true }, "Geen instelling gevonden.");
+  const groups = GROUPS.map((group) => {
+    const items = SECTIONS.filter((s) => s.group === group).map((s) => {
+      const link = h("a", { href: `#/instellingen/${s.key}` }, s.title);
+      if (s.key === selected) link.setAttribute("aria-current", "page");
+      return { section: s, li: h("li", {}, link) };
+    });
+    return { group, items, box: h("div", { class: "settings-group" }, h("h3", {}, group), h("ul", {}, ...items.map((i) => i.li))) };
+  });
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    let any = false;
+    for (const g of groups) {
+      let shown = 0;
+      for (const it of g.items) {
+        const match = !q || `${it.section.title} ${it.section.words}`.toLowerCase().includes(q);
+        it.li.hidden = !match;
+        if (match) shown++;
+      }
+      g.box.hidden = shown === 0;
+      any = any || shown > 0;
+    }
+    none.hidden = any;
+  });
+  return h("nav", { class: "settings-nav", "aria-label": "Instellingen" }, search, none, ...groups.map((g) => g.box));
+}
+
+const phone = window.matchMedia("(max-width: 640px)");
+
 export function renderSettings(view, sub) {
-  const gateway = gatewayCard();
-  const forecast = forecastCard();
-  const order = tabOrderCard();
-  const reports = reportsCard();
-  view.append(
-    h("h2", { class: "section-title" }, "Historie importeren"), importCard(),
-    h("h2", { class: "section-title" }, "Prijsbronnen"), entsoeCard(),
-    h("h2", { class: "section-title" }, "Prognose (geavanceerd)"), forecast.node,
-    h("h2", { class: "section-title" }, "Beveiliging"), securityCard(),
-    h("h2", { class: "section-title" }, "Toegang op afstand"), accessCard(), tailscaleServeCard(),
-    h("h2", { class: "section-title", id: "rapporten" }, "Rapporten"), reports.node,
-    h("h2", { class: "section-title" }, "E-mail"), mailCard(reports.reload),
-    h("h2", { class: "section-title" }, "Back-up"), backupCard(),
-    h("h2", { class: "section-title" }, "Gateway"), gateway.node,
-    h("h2", { class: "section-title" }, "Tabbladen"), order.node,
-  );
-  const plugins = renderPlugins(view);
-  if (sub === "prognose") forecast.open();
-  return () => { gateway.cleanup(); order.cleanup(); plugins?.(); };
+  const current = SECTIONS.find((s) => s.key === sub);
+  // desktop shows the first setting when none is chosen; a phone shows only the overview
+  const defaultKey = () => (phone.matches ? null : SECTIONS[0].key);
+  const body = h("div", { class: "settings-body" });
+  const back = h("a", { class: "settings-back", href: "#/instellingen" }, "‹ Alle instellingen");
+  back.addEventListener("click", () => { focusBack = current?.key ?? null; });
+  const nav = settingsNav(current?.key ?? defaultKey());
+  const root = h("div", { class: "settings", "data-open": current ? "true" : null },
+    nav,
+    h("div", { class: "settings-content" }, back, body));
+  view.append(root);
+
+  // a mounted section stays mounted when the screen is resized or rotated, so what
+  // was typed in it stays and its unsaved-changes guard keeps working
+  let cleanup = null;
+  let mounted = null;
+  const mount = (section) => {
+    if (!section || section.key === mounted) return;
+    if (typeof cleanup === "function") cleanup();
+    body.replaceChildren();
+    mounted = section.key;
+    const c = section.render(body);
+    cleanup = typeof c === "function" ? c : null;
+  };
+  const mark = () => {
+    const key = current?.key ?? defaultKey();
+    for (const a of nav.querySelectorAll("a[href]")) {
+      if (a.getAttribute("href") === `#/instellingen/${key}`) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+  };
+  if (current) mount(current);
+  else if (!phone.matches) mount(SECTIONS[0]);
+  if (current) {
+    // a chosen setting moves the focus to its heading (screen readers announce it)
+    const title = body.querySelector("h2");
+    if (title) { title.tabIndex = -1; title.focus(); }
+  } else if (focusBack) {
+    const link = root.querySelector(`a[href="#/instellingen/${focusBack}"]`);
+    focusBack = null;
+    link?.focus();
+  }
+  // crossing the phone width: the overview shows no selection; the first setting
+  // is drawn on a desktop when nothing is chosen (once, then it stays)
+  const onWidth = () => {
+    if (!current && !phone.matches) mount(SECTIONS[0]);
+    mark();
+  };
+  phone.addEventListener("change", onWidth);
+  return () => {
+    phone.removeEventListener("change", onWidth);
+    if (typeof cleanup === "function") cleanup();
+  };
 }
 
 /** The order of the tab row: move a tab up or down; saved at once for every client. */
@@ -149,7 +251,7 @@ function forecastCard() {
       inputs[row.key] = input;
       const now = nowText(data, row);
       const auto = now.length ? `Automatisch nu: ${now.join(", ")}.` : `Automatisch: ${percentValue(row.used, def[row.key])} (standaard).`;
-      const reset = h("button", { class: "btn-ghost", type: "button", onclick: () => { input.value = ""; } }, "Automatisch");
+      const reset = h("button", { class: "btn-ghost", type: "button", onclick: () => { input.value = ""; guard.changed(); } }, "Automatisch");
       return h("div", { class: "forecast-row" }, field(row.label, h("div", { class: "row" }, input, reset), `${row.hint} ${auto}`));
     });
     const trend = h("select", { "aria-label": "Trend" },
@@ -180,15 +282,28 @@ function forecastCard() {
     const save = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
     const all = h("button", { class: "btn", type: "button" }, "Alles automatisch");
     const form = h("form", {}, ...errors, ...rows, h("div", { class: "row form-actions" }, save, all));
-    const submit = async (body, done) => {
+    const guard = track(form);
+    // the stored values as the form shows them, one per field in fieldsOf order
+    const valuesOf = (res) => {
+      const set = res.settings || {}, def = res.defaults || {};
+      const byEl = new Map([
+        [trend, set.trend === false ? "off" : ""],
+        [weatherSel, set.weather === false ? "off" : ""],
+        [station, String(set.weather_station ?? def.weather_station)],
+      ]);
+      for (const [key, input] of Object.entries(inputs)) byEl.set(input, set[key] == null ? "" : String(set[key]));
+      return fieldsOf(form).map((el) => (byEl.has(el) ? byEl.get(el) : ""));
+    };
+    // one action at a time: a save or a reset disables both buttons until it ends
+    // run returns a note when the result needs one (kept input); otherwise done shows
+    const act = async (run, done) => {
       save.disabled = all.disabled = true;
       report("", false);
       try {
-        const res = await api("PUT", "/api/settings/forecast", body);
-        render(res);
-        report(done, false);
+        report((await run()) || done, false);
       } catch (e) {
         report(e.message, true);
+      } finally {
         save.disabled = all.disabled = false;
       }
     };
@@ -201,10 +316,25 @@ function forecastCard() {
       if (trend.value === "off") body.trend = false;
       if (weatherSel.value === "off") body.weather = false;
       if (Number(station.value) !== def.weather_station) body.weather_station = Number(station.value);
-      submit(body, "Opgeslagen. De prognose rekent hier vanaf nu mee.");
+      act(async () => {
+        const { kept } = await saveTracked(guard, () => api("PUT", "/api/settings/forecast", body), render);
+        return kept ? "Opgeslagen. Je hebt intussen nieuwe wijzigingen die nog niet zijn opgeslagen." : undefined;
+      }, "Opgeslagen. De prognose rekent hier vanaf nu mee.");
     });
-    all.addEventListener("click", () => submit({}, "Alles staat weer op automatisch."));
+    // "Alles automatisch": the stored values come from the response, not from assumptions;
+    // only input typed during the request stays
+    all.addEventListener("click", () => {
+      const sent = guard.begin();
+      act(async () => {
+        const res = await api("PUT", "/api/settings/forecast", {});
+        guard.reset(valuesOf(res), sent);
+        if (guard.dirty()) return "Alles staat weer op automatisch. Je hebt intussen nieuwe wijzigingen die nog niet zijn opgeslagen.";
+        render(res);
+        return undefined;
+      }, "Alles staat weer op automatisch.");
+    });
     body.replaceChildren(form);
+    guard.loaded(); // the values shown now are the saved ones
   }
 
   api("GET", "/api/settings/forecast").then(render).catch((e) => body.replaceChildren(h("p", { class: "form-error" }, e.message)));

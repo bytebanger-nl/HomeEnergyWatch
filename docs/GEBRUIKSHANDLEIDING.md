@@ -700,6 +700,28 @@ maak je een eigen tegel voor het [dashboard](#eigen-tegels-klimaattegels).
 
 ## 10. Instellingen
 
+Instellingen staan in categorieën. Op een computer zie je links het menu
+(Energie, Gegevens, Rapportage, Toegang, Applicatie) en rechts de gekozen
+instelling. Op de telefoon zie je eerst het overzicht; tik een instelling aan
+en met *‹ Alle instellingen* kom je terug. Het zoekveld boven het menu filtert
+op naam en op trefwoorden (bijvoorbeeld *wachtwoord*, *mail* of *tado*).
+
+<p>
+  <img src="img/handleiding/instellingen-desktop.png" alt="Instellingen op een computer: het menu links, de prognose-instelling rechts" width="720">
+  <img src="img/handleiding/instellingen-desktop-donker.png" alt="Dezelfde instelling in het donkere thema" width="720">
+</p>
+<p>
+  <img src="img/handleiding/instellingen-telefoon-overzicht.png" alt="Instellingen op een telefoon: het overzicht met categorieën" width="240">
+  <img src="img/handleiding/instellingen-telefoon-sectie.png" alt="Een instelling op een telefoon, met de terugknop boven de kop" width="240">
+</p>
+
+**Wijzigingen die nog niet zijn opgeslagen**: heb je een veld gewijzigd en ga je
+weg (een andere instelling, een ander tabblad, terug of vooruit in de browser, of
+Instellingen zelf), dan vraagt de app of je ze wilt verliezen. Kies *Annuleren*
+om op de pagina te blijven. Na *Opslaan* komt die vraag niet meer. Een wijziging
+die de app zelf doet (bijvoorbeeld de knop *Automatisch* bij de prognose) telt
+ook als wijziging die je nog moet opslaan.
+
 ### Historie, prijsbronnen, beveiliging en toegang
 
 **Historie importeren**: exporteer in de HomeWizard Energy-app je gegevens

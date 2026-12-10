@@ -6,6 +6,9 @@
 // toegevoegd", "Alles toevoegen" adds the rest in one go. The devices of a
 // plugin are a collapsible block (closed by default, remembered per plugin
 // in this browser); the plugin's own buttons stay visible.
+import { scope } from "./scope.js";
+import { pairFlow } from "./pairing.js";
+import { track } from "./unsaved.js";
 import { h, api } from "./util.js";
 import { istaStatusText } from "./heating.js";
 import { fmtMetric } from "./klimaat.js";
@@ -22,20 +25,25 @@ export function renderPlugins(view) {
   );
 
   let types = [];
-  const timers = new Set(); // auth status polls, cleared when leaving the view
+  const life = scope(); // the section: stopped when leaving the view
+  // one scope per drawing of the list: a redraw stops the polls of the drawing before
+  let pass = scope();
   // open scan results per plugin id: {cands, names: address -> typed name,
   // errors: address -> message, busy}; they survive reload()
   const scans = new Map();
 
   async function reload() {
+    pass.close();
+    const mine = (pass = scope());
     root.replaceChildren(h("p", { class: "muted" }, "Laden…"));
     let data;
     try {
       data = await api("GET", "/api/plugins");
     } catch (e) {
-      root.replaceChildren(note("Kon plugins niet laden: " + e.message, "error"));
+      if (!mine.closed) root.replaceChildren(note("Kon plugins niet laden: " + e.message, "error"));
       return;
     }
+    if (mine.closed) return; // left the view, or a newer drawing took over
     types = data.types || [];
     const instances = data.instances || [];
     try {
@@ -43,6 +51,7 @@ export function renderPlugins(view) {
       tabs = t.tabs || [];
       maxTabs = t.max || 3;
     } catch { tabs = []; }
+    if (mine.closed) return;
     root.replaceChildren();
     if (!instances.length) {
       root.append(note("Nog geen plugins toegevoegd.", "info"));
@@ -158,17 +167,15 @@ export function renderPlugins(view) {
 
   // ista: how far fetching is, refreshed while it runs
   function istaBlock(inst) {
+    const mine = pass; // the drawing this block belongs to
     const line = h("p", { class: "muted small" }, "");
     const update = async () => {
       let acc;
       try { acc = (await api("GET", "/api/ista")).accounts.find((a) => a.account === inst.id); } catch { return; }
-      if (!line.isConnected && line.dataset.seen) return; // left the view or reloaded
-      line.dataset.seen = "1";
+      if (mine.closed) return; // left the view, or a newer drawing took over
+
       line.textContent = inst.enabled ? istaStatusText(acc) : "Uitgeschakeld: er wordt niets opgehaald.";
-      if (acc?.state === "syncing") {
-        const t = setTimeout(() => { timers.delete(t); update(); }, 5000);
-        timers.add(t);
-      }
+      if (acc?.state === "syncing") mine.timeout(update, 5000);
     };
     update();
     return line;
@@ -186,34 +193,26 @@ export function renderPlugins(view) {
     return box;
   }
 
+  // the tado sign-in: the flow itself lives in pairing.js; this only draws it
   async function connect(inst, box) {
     box.replaceChildren(h("p", { class: "muted small" }, "Inlogcode ophalen…"));
-    let ch;
-    try {
-      ch = await api("POST", `/api/plugins/${inst.id}/auth`);
-    } catch (e) {
-      box.replaceChildren(note("Kon inloggen niet starten: " + e.message, "error"));
-      return;
-    }
-    const link = ch.verification_uri_complete || ch.verification_uri;
-    box.replaceChildren(...[
-      h("p", {}, ch.message || "Open de link en keur het verzoek goed in je browser:"),
-      link ? h("p", {}, h("a", { href: link, target: "_blank", rel: "noopener" }, link)) : null,
-      ch.user_code ? h("p", { class: "muted" }, "Code: ", h("strong", {}, ch.user_code)) : null,
-      h("p", { class: "muted small" }, "Zodra je in tado hebt goedgekeurd, verschijnen je kamers via ‘Kamers ophalen’."),
-    ].filter(Boolean));
-    const started = Date.now();
-    const timer = setInterval(async () => {
-      let s;
-      try { s = await api("GET", `/api/plugins/${inst.id}/auth`); } catch { return; }
-      if (s.connected) {
-        clearInterval(timer); timers.delete(timer); reload();
-      } else if (!s.pending && Date.now() - started > 6000) {
-        clearInterval(timer); timers.delete(timer);
-        box.append(note(s.message || "Niet verbonden.", "error"));
-      }
-    }, 5000);
-    timers.add(timer);
+    await pairFlow({
+      life: pass, // this drawing: a redraw of the list stops the poll
+      start: () => api("POST", `/api/plugins/${inst.id}/auth`),
+      show: (ch) => {
+        const link = ch.verification_uri_complete || ch.verification_uri;
+        box.replaceChildren(...[
+          h("p", {}, ch.message || "Open de link en keur het verzoek goed in je browser:"),
+          link ? h("p", {}, h("a", { href: link, target: "_blank", rel: "noopener" }, link)) : null,
+          ch.user_code ? h("p", { class: "muted" }, "Code: ", h("strong", {}, ch.user_code)) : null,
+          h("p", { class: "muted small" }, "Zodra je in tado hebt goedgekeurd, verschijnen je kamers via ‘Kamers ophalen’."),
+        ].filter(Boolean));
+      },
+      poll: () => api("GET", `/api/plugins/${inst.id}/auth`),
+      onConnected: () => reload(),
+      onFailed: (message) => box.append(note(message, "error")),
+      onError: (e) => box.replaceChildren(note("Kon inloggen niet starten: " + e.message, "error")),
+    });
   }
 
   function deviceRow(d) {
@@ -228,16 +227,25 @@ export function renderPlugins(view) {
       h("button", { class: "btn-link", title: "Hernoemen", onclick: editName }, "Hernoemen"));
     function editName() {
       const input = h("input", { class: "input", value: d.name || "" });
+      // a form: Enter saves it, and unsaved edits are caught on leaving Instellingen
+      const form = h("form", { class: "plugin-name-form", onsubmit: (e) => { e.preventDefault(); save(); } },
+        input,
+        h("button", { class: "btn", type: "submit" }, "Opslaan"),
+        h("button", { class: "btn-ghost", type: "button", onclick: showName }, "Annuleren"));
+      const guard = track(form);
+      guard.loaded();
       const save = async () => {
+        const sent = guard.begin();
         try {
           await api("PATCH", `/api/plugins/devices/${d.id}`, { name: input.value.trim() });
+          if (life.closed) return;
+          guard.saved(sent);
+          if (guard.dirty()) return; // typed during the save: keep the field
           reload();
-        } catch (e) { input.after(h("span", { class: "error-text small" }, " " + e.message)); }
+        } catch (e) { if (!life.closed) input.after(h("span", { class: "error-text small" }, " " + e.message)); }
       };
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") showName(); });
-      nameWrap.replaceChildren(input,
-        h("button", { class: "btn", onclick: save }, "Opslaan"),
-        h("button", { class: "btn-ghost", onclick: showName }, "Annuleren"));
+      input.addEventListener("keydown", (e) => { if (e.key === "Escape") showName(); });
+      nameWrap.replaceChildren(form);
       input.focus();
       input.select();
     }
@@ -378,9 +386,12 @@ export function renderPlugins(view) {
         const address = fields.address?.value.trim();
         const config = {};
         for (const f of info.device_form || []) if (f.key !== "address") config[f.key] = fields[f.key]?.value.trim() || "";
+        const sent = guard.begin();
         try {
           await api("POST", `/api/plugins/${inst.id}/devices`, { address, name: fields.name?.value.trim(), config });
-          reload();
+          guard.saved(sent);
+          if (guard.dirty()) form.querySelector(".form-err").textContent = "Toegevoegd. Je hebt intussen nieuwe invoer; laad de sectie opnieuw om die te zien.";
+          else reload();
         } catch (err) { form.querySelector(".form-err").textContent = err.message; }
       },
     });
@@ -391,6 +402,8 @@ export function renderPlugins(view) {
     form.append(h("div", { class: "plugin-bar" },
       h("button", { class: "btn", type: "submit" }, "Toevoegen"),
       h("span", { class: "form-err error-text" })));
+    const guard = track(form);
+    guard.loaded(); // the empty fields are the saved state
     card.append(form);
   }
 
@@ -417,9 +430,12 @@ export function renderPlugins(view) {
         e.preventDefault();
         const config = {};
         for (const f of info.instance_form || []) config[f.key] = fields[f.key]?.value.trim() || "";
+        const sent = guard.begin();
         try {
           await api("POST", "/api/plugins", { type: info.type, name: fields.name?.value.trim(), config });
-          reload();
+          guard.saved(sent);
+          if (guard.dirty()) form.querySelector(".form-err").textContent = "Toegevoegd. Je hebt intussen nieuwe invoer; laad de sectie opnieuw om die te zien.";
+          else reload();
         } catch (err) { form.querySelector(".form-err").textContent = err.message; }
       },
     });
@@ -429,11 +445,13 @@ export function renderPlugins(view) {
     form.append(h("div", { class: "plugin-bar" },
       h("button", { class: "btn", type: "submit" }, "Toevoegen"),
       h("span", { class: "form-err error-text" })));
+    const guard = track(form);
+    guard.loaded(); // the empty fields are the saved state
     return form;
   }
 
   reload();
-  return () => timers.forEach((t) => clearInterval(t));
+  return () => { life.close(); pass.close(); };
 }
 
 // ---- small helpers ----

@@ -8,6 +8,7 @@ import { renderSettings } from "./settings.js";
 import { renderKlimaat } from "./klimaat.js";
 import { renderBerichten, inboxIcon } from "./berichten.js";
 import { api, orderKeys } from "./util.js";
+import { confirmLeave } from "./unsaved.js";
 import { authStatus, showLogin } from "./security.js";
 
 const LIVE_WINDOW_MS = 10 * 60 * 1000;
@@ -306,7 +307,26 @@ function markCurrentTab() {
   }
 }
 
+// History position of the view on screen. A cancelled navigation returns to it:
+// a traversal (back, forward) goes back by the difference, a new entry is undone
+// with back(). The restore itself fires hashchange once; that one is ignored.
+let shownHash = null;
+let shownIdx = 0;
+let restoring = false;
+
 function route() {
+  if (restoring) { restoring = false; return; }
+  const idx = history.state?.idx;
+  if (shownHash !== null && location.hash !== shownHash && !confirmLeave()) {
+    restoring = true;
+    if (idx === undefined) history.back();
+    else if (idx !== shownIdx) history.go(shownIdx - idx);
+    else { restoring = false; history.replaceState({ idx: shownIdx }, ""); }
+    return;
+  }
+  shownHash = location.hash;
+  shownIdx = idx ?? shownIdx + 1;
+  history.replaceState({ idx: shownIdx }, "");
   const { name, sub } = currentRoute();
   const render = routes[name] || renderLive;
   markCurrentTab();

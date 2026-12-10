@@ -2,6 +2,7 @@
 // month or week, and the e-mail settings they need. The cards live under
 // Instellingen; "Verbruik en Kosten" downloads the period it shows.
 import { h, api } from "./util.js";
+import { track, saveTracked } from "./unsaved.js";
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -210,6 +211,8 @@ export function reportsCard() {
       title, picker.node,
       h("label", { class: "switch" }, enabled, h("span", {}, "Aan")),
       h("div", { class: "row" }, save, cancel), msg);
+    const guard = track(form);
+    guard.loaded();
     cancel.addEventListener("click", () => { form.remove(); onClose?.(); if (sc) render(); });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -220,8 +223,12 @@ export function reportsCard() {
       };
       save.disabled = true;
       try {
-        await api(sc ? "PUT" : "POST", sc ? `/api/reports/schedules/${sc.id}` : "/api/reports/schedules", body);
-        await load();
+        const { kept } = await saveTracked(guard, () => api(sc ? "PUT" : "POST", sc ? `/api/reports/schedules/${sc.id}` : "/api/reports/schedules", body), () => load());
+        if (kept) {
+          msg.textContent = "Opgeslagen. Je hebt intussen nieuwe wijzigingen die nog niet zijn opgeslagen.";
+          msg.hidden = false;
+          save.disabled = false;
+        }
       } catch (err) {
         msg.textContent = err.message;
         msg.hidden = false;
@@ -282,13 +289,19 @@ export function mailCard(onChange) {
     const def = { starttls: "587", tls: "465", none: "25" };
     if (!port.value || Object.values(def).includes(port.value)) port.value = def[security.value];
   });
-  async function put(body, done) {
+  // a save: nothing changes on failure; typed input stays if it changed during the save
+  async function put(body, done, sent) {
     save.disabled = off.disabled = true;
     report("", false);
     try {
       const m = await api("PUT", "/api/settings/mail", body);
-      show(m);
-      report(done, false);
+      if (sent !== null) guard.saved(sent);
+      if (guard.dirty()) {
+        report(done + " Je hebt intussen nieuwe wijzigingen die nog niet zijn opgeslagen.", false);
+      } else {
+        show(m);
+        guard.loaded();
+      }
       onChange?.();
     } catch (e) {
       report(e.message, true);
@@ -296,12 +309,13 @@ export function mailCard(onChange) {
       save.disabled = off.disabled = false;
     }
   }
+  const guard = track(form);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    put({ host: host.value.trim(), port: Number(port.value) || 0, security: security.value, user: user.value.trim(), password: pass.value, from: from.value.trim() }, "Opgeslagen. Stuur een testmail om te kijken of het werkt.");
+    put({ host: host.value.trim(), port: Number(port.value) || 0, security: security.value, user: user.value.trim(), password: pass.value, from: from.value.trim() }, "Opgeslagen. Stuur een testmail om te kijken of het werkt.", guard.begin());
   });
   off.addEventListener("click", () => {
-    if (confirm("E-mail uitzetten? Geplande rapporten worden dan niet meer verstuurd.")) put({ host: "", port: 0, security: "", user: "", from: "", clear_password: true }, "E-mail staat uit.");
+    if (confirm("E-mail uitzetten? Geplande rapporten worden dan niet meer verstuurd.")) put({ host: "", port: 0, security: "", user: "", from: "", clear_password: true }, "E-mail staat uit.", null);
   });
   test.addEventListener("click", async () => {
     if (!testTo.value.trim()) { testTo.focus(); return; }
@@ -318,6 +332,6 @@ export function mailCard(onChange) {
       test.textContent = "Testmail sturen";
     }
   });
-  api("GET", "/api/settings/mail").then(show).catch(() => { status.textContent = "Instelling niet beschikbaar."; });
+  api("GET", "/api/settings/mail").then((m) => { show(m); guard.loaded(); }).catch(() => { status.textContent = "Instelling niet beschikbaar."; });
   return form;
 }

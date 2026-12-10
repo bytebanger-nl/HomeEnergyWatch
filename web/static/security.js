@@ -3,6 +3,7 @@
 // open to everyone on the network, as it always was; once one is set every
 // browser logs in once and stays logged in while it is used (90 days).
 import { h, api, ago, dates } from "./util.js";
+import { track } from "./unsaved.js";
 
 /** GET /api/auth; null when the gateway cannot be reached. */
 export async function authStatus() {
@@ -110,13 +111,17 @@ function setupCard(reload) {
     userField(),
     h("div", { class: "row" }, ...np.nodes, button),
     msg);
+  const guard = track(form);
+  guard.loaded(); // empty fields: nothing to save yet
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const bad = np.check();
     if (bad) return msg.show(bad);
     button.disabled = true;
+    const sent = guard.begin();
     try {
       await api("PUT", "/api/auth/password", { password: np.value() });
+      guard.saved(sent);
       reload();
     } catch (err) {
       msg.show(err.message);
@@ -151,13 +156,17 @@ function enabledCards(reload) {
     h("div", { class: "row" }, ...np.nodes, change),
     h("div", { class: "row" }, off),
     msg);
+  const guard = track(form);
+  guard.loaded(); // empty fields: nothing to save yet
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const bad = np.check();
     if (bad) return msg.show(bad);
     change.disabled = true;
+    const sent = guard.begin();
     try {
       await api("PUT", "/api/auth/password", { current: current.value, password: np.value() });
+      guard.saved(sent);
       reload();
     } catch (err) {
       msg.show(err.message);
@@ -255,12 +264,16 @@ function tokensCard() {
         },
       }, "Intrekken"))));
   };
+  const guard = track(form);
+  guard.loaded(); // empty fields: nothing to save yet
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     create.disabled = true;
     msg.show("");
+    const sent = guard.begin();
     try {
       const t = await api("POST", "/api/auth/tokens", { name: name.value, scope: scope.value });
+      guard.saved(sent);
       const field = h("input", { type: "text", readonly: true, value: t.secret, "aria-label": "Nieuw token", spellcheck: "false" });
       const copy = h("button", { class: "btn", type: "button" }, "Kopiëren");
       copy.addEventListener("click", async () => {

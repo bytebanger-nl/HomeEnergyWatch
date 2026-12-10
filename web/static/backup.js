@@ -5,6 +5,7 @@
 // the backups at another folder, and only when the setting is not fixed by
 // HWLOCAL_BACKUP_DIR or -backup-dir.
 import { h, api, dates } from "./util.js";
+import { track } from "./unsaved.js";
 
 const size = (bytes) => bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(bytes / 1e3))} kB`;
 
@@ -22,29 +23,50 @@ export function backupCard() {
     const input = h("input", { type: "text", value: st.source === "default" ? "" : st.dir || "", placeholder: st.default_dir || "", "aria-label": "Doelmap van de back-ups", disabled: blocked });
     const msg = h("div", { class: "form-error", role: "alert", hidden: true });
     const fail = (e) => { msg.textContent = e.message; msg.hidden = false; };
-    const save = h("button", { class: "btn", type: "button", disabled: blocked }, "Map opslaan");
+    const save = h("button", { class: "btn", type: "submit", disabled: blocked }, "Map opslaan");
     const reset = h("button", { class: "btn secondary", type: "button", disabled: blocked || st.source === "default" }, "Standaardmap herstellen");
-    const put = async (dir) => {
+    // guard: only the folder form is tracked (blocked: nothing to save)
+    let guard = null;
+    let busy = false; // one save or reset at a time
+    // isReset: the stored folder is the response's, not what was typed
+    const run = async (request, isReset) => {
+      if (busy || !guard) return;
+      busy = true;
+      save.disabled = reset.disabled = true;
       msg.hidden = true;
+      const sent = guard.begin();
       try {
-        render(await api("PUT", "/api/settings/backup/dir", { dir }));
+        const res = await request();
+        if (isReset) guard.reset([res.source === "default" ? "" : res.dir || ""], sent);
+        else guard.saved(sent);
+        if (guard.dirty()) {
+          msg.textContent = (isReset ? "Standaardmap hersteld." : "Map opgeslagen.") + " Je hebt intussen een nieuwe map ingevoerd die nog niet is opgeslagen.";
+          msg.hidden = false;
+          save.disabled = reset.disabled = false;
+        } else {
+          render(res);
+        }
       } catch (e) {
         fail(e);
+        save.disabled = reset.disabled = false;
+      } finally {
+        busy = false;
       }
     };
-    save.addEventListener("click", () => put(input.value.trim()));
-    reset.addEventListener("click", () => put(""));
+    reset.addEventListener("click", () => run(() => api("PUT", "/api/settings/backup/dir", { dir: "" }), true));
+    const form = blocked ? null : h("form", { onsubmit: (e) => { e.preventDefault(); run(() => api("PUT", "/api/settings/backup/dir", { dir: input.value.trim() }), false); } },
+      h("label", {}, "Nieuwe map (op de gateway, bijv. D:\\Back-ups of \\\\NAS\\hwlocal)", input),
+      h("p", { class: "secondary" }, "Het pad wordt op de gateway gecontroleerd. Bestaande back-ups blijven waar ze staan; de lijst toont na het wisselen alleen de back-ups in de nieuwe map. Een NAS of netwerkshare moet bereikbaar zijn voor de service-account."),
+      h("div", { class: "row form-actions" }, save, reset),
+      msg);
+    if (form) { guard = track(form); guard.loaded(); }
     return h("div", {},
       h("p", {}, "Map: ", h("code", {}, st.enabled ? st.dir : "uit"), h("span", { class: "secondary" }, ` (${sourceText[st.source] || st.source})`)),
       st.locked
         ? h("p", { class: "secondary" }, "Deze map is vastgezet door de start-instelling. Wijzigen kan alleen door die instelling aan te passen en de gateway te herstarten.")
         : st.folder_needs_password
           ? h("p", { class: "secondary" }, "De back-upmap wijzigen vraagt een wachtwoord. Stel dat in via Instellingen → Beveiliging en log daarna in.")
-          : h("div", {},
-          h("label", {}, "Nieuwe map (op de gateway, bijv. D:\\Back-ups of \\\\NAS\\hwlocal)", input),
-          h("p", { class: "secondary" }, "Het pad wordt op de gateway gecontroleerd. Bestaande back-ups blijven waar ze staan; de lijst toont na het wisselen alleen de back-ups in de nieuwe map. Een NAS of netwerkshare moet bereikbaar zijn voor de service-account."),
-          h("div", { class: "row form-actions" }, save, reset),
-          msg));
+          : form);
   }
 
   function render(st) {
@@ -79,7 +101,8 @@ export function backupCard() {
         now.textContent = "Nu back-up maken";
       }
     });
-    node.replaceChildren(
+    // a native replaceChildren writes a null child as the text "null": keep real nodes only
+    node.replaceChildren(...[
       h("p", { class: "secondary" },
         `Elke dag om ${st.at} maakt de gateway een back-up van de database, de sleutel voor de opgeslagen wachtwoorden en de instellingen. Terugzetten: stop de gateway en gebruik 'hwlocal restore'.`),
       folder,
@@ -88,7 +111,7 @@ export function backupCard() {
       list,
       h("div", { class: "row form-actions" }, now),
       msg,
-    );
+    ].filter(Boolean));
   }
 
   api("GET", "/api/settings/backup").then(render).catch((e) => node.replaceChildren(h("p", { class: "form-error" }, e.message)));

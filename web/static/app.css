@@ -726,3 +726,30 @@ table.data.first-nowrap td:first-child { white-space: nowrap; }
 .notice-inline { color: var(--text); background: var(--surface-2); padding: 8px 10px; border-radius: 8px; }
 input.port { width: 6.5em; }
 .pdf-button { margin-left: auto; }
+
+/* Instellingen: categories on the left, the chosen setting on the right; on a
+   phone the overview and the setting are shown one at a time */
+.settings { display: grid; grid-template-columns: minmax(190px, 240px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.settings-nav { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 14px; }
+.settings-search { width: 100%; }
+.settings-group h3 { margin: 0 0 4px; padding: 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.settings-group ul { list-style: none; margin: 0; padding: 0; }
+.settings-group a { display: block; padding: 8px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
+.settings-group a:hover { background: var(--surface-2); }
+.settings-group a[aria-current="page"] { background: var(--surface-2); font-weight: 600; }
+.settings-back { display: none; }
+.settings-nav a:focus-visible, .settings-back:focus-visible, .settings-search:focus-visible, .settings-body h2:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.settings-content { min-width: 0; }
+@media (max-width: 640px) {
+  .settings { grid-template-columns: minmax(0, 1fr); }
+  .settings-nav { position: static; }
+  .settings-group a { padding: 12px 10px; }
+  .settings[data-open] .settings-nav { display: none; }
+  .settings:not([data-open]) .settings-content { display: none; }
+  .settings[data-open] .settings-back { display: inline-block; margin-bottom: 8px; color: var(--text-2); text-decoration: none; }
+  /* the overview shows no chosen setting: no highlight on phones */
+  .settings:not([data-open]) .settings-group a[aria-current="page"] { background: none; font-weight: 400; }
+}
+.port-input { max-width: 8em; }

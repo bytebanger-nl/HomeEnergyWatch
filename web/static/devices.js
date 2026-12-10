@@ -3,6 +3,7 @@
 // information are exported for Instellingen (settings.js).
 import { state, subscribe, applyDevice } from "./app.js";
 import { h, api, statusPill, ago, energy, gas, liters, dates } from "./util.js";
+import { track } from "./unsaved.js";
 import { outageLine } from "./outages.js";
 
 export function renderDevices(view) {
@@ -202,13 +203,17 @@ export function entsoeCard() {
     message.style.color = error ? "" : "var(--success-text)";
     message.hidden = !text;
   };
+  const guard = track(form);
   const submit = async (token) => {
     save.disabled = remove.disabled = true;
     report("", false);
     if (token) save.textContent = "Controleren…";
+    const sent = guard.begin();
     try {
       const st = await api("PUT", "/api/settings/entsoe", { token });
-      input.value = "";
+      // the token is cleared only if it was not changed during the save
+      if (input.value.trim() === token) input.value = "";
+      if (input.value === "") guard.loaded(); else guard.saved(sent);
       show(st);
       report(st.warning || (token ? "Token opgeslagen en in gebruik." : "Token verwijderd."), false);
     } catch (err) {
@@ -226,13 +231,13 @@ export function entsoeCard() {
   remove.addEventListener("click", () => {
     if (confirm("ENTSO-E-token verwijderen?")) submit("");
   });
-  api("GET", "/api/settings/entsoe").then(show).catch(() => { status.textContent = "Instelling niet beschikbaar."; });
+  api("GET", "/api/settings/entsoe").then((st) => { show(st); guard.loaded(); }).catch(() => { status.textContent = "Instelling niet beschikbaar."; });
   return form;
 }
 
 /** Remote access: Tailscale on/off and extra host names, applied at once by the gateway. */
 export function accessCard() {
-  const toggle = h("input", { type: "checkbox", role: "switch", "aria-label": "Toegang via Tailscale" });
+  const toggle = h("input", { type: "checkbox", role: "switch", "aria-label": "Toegang via Tailscale", "data-autosave": "" });
   const status = h("p", { class: "secondary" }, "Laden…");
   const hosts = h("input", { type: "text", placeholder: "bijv. pc.tail1234.ts.net", "aria-label": "Extra hostnamen, kommagescheiden", autocomplete: "off", spellcheck: "false" });
   const save = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
@@ -263,11 +268,18 @@ export function accessCard() {
     message.style.color = error ? "" : "var(--success-text)";
     message.hidden = !text;
   };
+  const guard = track(form);
   const submit = async (tailscale, names, done) => {
     toggle.disabled = save.disabled = true;
     report("", false);
+    const sent = guard.begin();
     try {
-      show(await api("PUT", "/api/settings/access", { tailscale, hosts: names }));
+      const st = await api("PUT", "/api/settings/access", { tailscale, hosts: names });
+      guard.saved(sent);
+      // keep what was typed during the save; otherwise show the stored hosts
+      const typed = guard.dirty();
+      show(st, typed);
+      if (!typed) guard.loaded();
       report(done, false);
     } catch (err) {
       show(current, true); // keep what was typed
@@ -288,7 +300,7 @@ export function accessCard() {
     e.preventDefault();
     submit(current.setting, names(), "Hostnamen opgeslagen.");
   });
-  api("GET", "/api/settings/access").then(show).catch(() => { status.textContent = "Instelling niet beschikbaar."; toggle.disabled = save.disabled = true; });
+  api("GET", "/api/settings/access").then((st) => { show(st); guard.loaded(); }).catch(() => { status.textContent = "Instelling niet beschikbaar."; toggle.disabled = save.disabled = true; });
   // Tailscale Serve adds the MagicDNS name to the host names
   const reload = () => {
     if (!form.isConnected) return window.removeEventListener("hw:access", reload); // the view was left
@@ -310,7 +322,7 @@ function linkified(text) {
 /** Tailscale Serve: the gateway sets up `tailscale serve` on an HTTPS port chosen here, after checking it is free. */
 export function tailscaleServeCard() {
   const status = h("p", { class: "secondary" }, "Laden…");
-  const port = h("input", { type: "number", min: 1, max: 65535, step: 1, value: 443, inputmode: "numeric", "aria-label": "Poort voor Tailscale Serve", style: "max-width:8em" });
+  const port = h("input", { type: "number", min: 1, max: 65535, step: 1, value: 443, inputmode: "numeric", "aria-label": "Poort voor Tailscale Serve", class: "port-input" });
   const save = h("button", { class: "btn primary", type: "submit" }, "Instellen");
   const off = h("button", { class: "btn", type: "button", hidden: true }, "Uitzetten");
   const used = h("p", { class: "secondary", hidden: true });
@@ -321,6 +333,7 @@ export function tailscaleServeCard() {
     h("div", { class: "row" }, port, save, off),
     used, message);
 
+  const guard = track(form);
   let current = null;
   const report = (text, error) => {
     message.replaceChildren(linkified(text));
@@ -354,11 +367,17 @@ export function tailscaleServeCard() {
     off.hidden = !st.ports.length;
     off.disabled = false;
   };
-  const call = async (method, body, done) => {
+  // sent: the form values a save stores (null for the off action, which stores none)
+  const call = async (method, body, done, sent) => {
     save.disabled = off.disabled = true;
     report("", false);
     try {
-      show(await api(method, "/api/settings/tailscale-serve", body));
+      const st = await api(method, "/api/settings/tailscale-serve", body);
+      if (sent !== null) guard.saved(sent);
+      // keep the port typed during the request; otherwise show the stored one
+      const typed = guard.dirty();
+      show(st, typed);
+      if (!typed) guard.loaded();
       report(done, false);
       if (method === "PUT") window.dispatchEvent(new Event("hw:access"));
     } catch (err) {
@@ -374,14 +393,14 @@ export function tailscaleServeCard() {
       return;
     }
     status.textContent = "Tailscale instellen…";
-    call("PUT", { port: p }, `Tailscale Serve staat aan op poort ${p}.`);
+    call("PUT", { port: p }, `Tailscale Serve staat aan op poort ${p}.`, guard.begin());
   });
   off.addEventListener("click", () => {
     if (current && current.urls.includes(location.origin) &&
       !confirm("Je gebruikt dit adres nu. Na het uitzetten werkt het niet meer. Doorgaan?")) return;
-    call("DELETE", undefined, "Tailscale Serve staat uit.");
+    call("DELETE", undefined, "Tailscale Serve staat uit.", null);
   });
-  api("GET", "/api/settings/tailscale-serve").then((st) => show(st)).catch(() => { form.hidden = true; });
+  api("GET", "/api/settings/tailscale-serve").then((st) => { show(st); guard.loaded(); }).catch(() => { form.hidden = true; });
   return form;
 }
 
