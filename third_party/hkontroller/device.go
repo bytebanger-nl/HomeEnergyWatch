@@ -80,6 +80,14 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	// carry Go's default User-Agent (Go-http-client/1.1). An empty value omits it.
 	req.Header["User-Agent"] = []string{""}
 
+	if !r.d.cc.inBackground {
+		// Synchronous request: bound the write too (see below). The background
+		// event reader keeps its own, unbounded, reads.
+		if err := r.d.cc.Conn.SetDeadline(time.Now().Add(reqTimeout)); err != nil {
+			r.d.cc.close()
+			return nil, err
+		}
+	}
 	err := req.Write(r.d.cc)
 	if err != nil {
 		return nil, err
@@ -100,9 +108,30 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 
+	// HomeWizard fork: pair-verify uses this synchronous path without a
+	// context. A bridge that never answers would block forever, so the
+	// request and its body share one deadline; on failure the connection is
+	// closed and the next request reconnects.
+	conn := r.d.cc.Conn
+	if err := conn.SetDeadline(time.Now().Add(reqTimeout)); err != nil {
+		r.d.cc.close()
+		return nil, err
+	}
 	rd := bufio.NewReader(r.d.cc)
 	res, err := http.ReadResponse(rd, req)
 	if err != nil {
+		r.d.cc.close()
+		return nil, err
+	}
+	body, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil {
+		r.d.cc.close()
+		return nil, err
+	}
+	res.Body = io.NopCloser(bytes.NewReader(body))
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		r.d.cc.close()
 		return nil, err
 	}
 
