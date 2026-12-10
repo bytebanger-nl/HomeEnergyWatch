@@ -19,7 +19,7 @@ export function backupCard() {
   const node = h("section", { class: "card" }, h("p", { class: "secondary" }, "Laden…"));
 
   function folderSection(st) {
-    const blocked = st.locked || st.folder_needs_password;
+    const blocked = st.locked;
     const input = h("input", { type: "text", value: st.source === "default" ? "" : st.dir || "", placeholder: st.default_dir || "", "aria-label": "Doelmap van de back-ups", disabled: blocked });
     const msg = h("div", { class: "form-error", role: "alert", hidden: true });
     const fail = (e) => { msg.textContent = e.message; msg.hidden = false; };
@@ -54,19 +54,40 @@ export function backupCard() {
       }
     };
     reset.addEventListener("click", () => run(() => api("PUT", "/api/settings/backup/dir", { dir: "" }), true));
+    // the folder picker: browses the folders on the gateway (Windows drives or /)
+    const picker = h("div", { class: "folder-picker", hidden: true });
+    const showFolder = async (path) => {
+      picker.hidden = false;
+      picker.replaceChildren(h("p", { class: "secondary" }, "Laden…"));
+      try {
+        const l = await api("GET", "/api/settings/backup/browse" + (path ? `?path=${encodeURIComponent(path)}` : ""));
+        const up = l.path ? h("button", { class: "btn secondary", type: "button", onclick: () => showFolder(l.parent) }, "Omhoog") : null;
+        const choose = l.path ? h("button", { class: "btn", type: "button", onclick: () => { picker.hidden = true; input.value = l.path; run(() => api("PUT", "/api/settings/backup/dir", { dir: l.path }), false); } }, "Deze map kiezen") : null;
+        const close = h("button", { class: "btn secondary", type: "button", onclick: () => { picker.hidden = true; } }, "Sluiten");
+        const names = l.path ? l.dirs : l.roots;
+        const list = h("ul", {}, ...names.map((p) => h("li", {},
+          h("button", { class: "btn secondary", type: "button", onclick: () => showFolder(p) }, l.path ? p.split(/[\\/]/).pop() : p))));
+        picker.replaceChildren(
+          h("p", { class: "secondary" }, l.path || "Kies een station"),
+          h("div", { class: "row form-actions" }, up, choose, close),
+          names.length ? list : h("p", { class: "secondary" }, "Geen mappen hier."));
+      } catch (e) {
+        picker.replaceChildren(h("p", { class: "form-error", role: "alert" }, e.message));
+      }
+    };
+    const browse = h("button", { class: "btn secondary", type: "button", onclick: () => showFolder(input.value.trim()) }, "Bladeren…");
     const form = blocked ? null : h("form", { onsubmit: (e) => { e.preventDefault(); run(() => api("PUT", "/api/settings/backup/dir", { dir: input.value.trim() }), false); } },
       h("label", {}, "Nieuwe map (op de gateway, bijv. D:\\Back-ups of \\\\NAS\\hwlocal)", input),
       h("p", { class: "secondary" }, "Het pad wordt op de gateway gecontroleerd. Bestaande back-ups blijven waar ze staan; de lijst toont na het wisselen alleen de back-ups in de nieuwe map. Een NAS of netwerkshare moet bereikbaar zijn voor de service-account."),
-      h("div", { class: "row form-actions" }, save, reset),
+      h("div", { class: "row form-actions" }, browse, save, reset),
+      picker,
       msg);
     if (form) { guard = track(form); guard.loaded(); }
     return h("div", {},
       h("p", {}, "Map: ", h("code", {}, st.enabled ? st.dir : "uit"), h("span", { class: "secondary" }, ` (${sourceText[st.source] || st.source})`)),
       st.locked
         ? h("p", { class: "secondary" }, "Deze map is vastgezet door de start-instelling. Wijzigen kan alleen door die instelling aan te passen en de gateway te herstarten.")
-        : st.folder_needs_password
-          ? h("p", { class: "secondary" }, "De back-upmap wijzigen vraagt een wachtwoord. Stel dat in via Instellingen → Beveiliging en log daarna in.")
-          : form);
+        : form);
   }
 
   function render(st) {

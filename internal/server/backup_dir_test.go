@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,21 +53,40 @@ func jsonString(s string) string {
 	return string(b)
 }
 
-// Without a password the folder cannot be changed at all: LAN and CSRF are
-// not enough for a decision that moves the database and secret.key.
-func TestBackupDirNeedsPassword(t *testing.T) {
+// Without a password (login is optional) the folder can be changed from the LAN.
+func TestBackupDirWithoutPassword(t *testing.T) {
 	h, svc, _, _ := backupDirServer(t, false)
-	before, _ := svc.Current()
-	target := t.TempDir()
-	if w := putDir(h, lan, "", target); w.Code != http.StatusForbidden {
-		t.Fatalf("no password: %d %s", w.Code, w.Body)
+	target := filepath.Join(t.TempDir(), "nieuw")
+	if w := putDir(h, lan, "", target); w.Code != http.StatusOK {
+		t.Fatalf("no password, LAN: %d %s", w.Code, w.Body)
 	}
-	if dir, _ := svc.Current(); dir != before {
-		t.Fatalf("folder changed without a password: %q", dir)
+	if dir, _ := svc.Current(); dir != target {
+		t.Fatalf("folder not changed: %q", dir)
 	}
-	w := do(h, "GET", "/api/settings/backup", lan, "", nil)
-	if !strings.Contains(w.Body.String(), `"folder_needs_password":true`) {
-		t.Fatalf("status does not say a password is needed: %s", w.Body)
+}
+
+func TestBackupBrowseListsFoldersOnly(t *testing.T) {
+	h, _, _, _ := backupDirServer(t, false)
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "Backups"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "bestand.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := do(h, "GET", "/api/settings/backup/browse?path="+url.QueryEscape(root), lan, "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("browse: %d %s", w.Code, w.Body)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "Backups") || strings.Contains(body, "bestand.txt") {
+		t.Fatalf("expected only the folder: %s", body)
+	}
+	if w := do(h, "GET", "/api/settings/backup/browse?path="+url.QueryEscape(filepath.Join(root, "bestaat-niet")), lan, "", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("missing folder: %d", w.Code)
+	}
+	if w := do(h, "GET", "/api/settings/backup/browse?path=relatief", lan, "", nil); w.Code != http.StatusBadRequest {
+		t.Fatalf("relative path: %d", w.Code)
 	}
 }
 

@@ -183,6 +183,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/settings/backup", s.getBackups)
 	mux.HandleFunc("POST /api/settings/backup", s.makeBackup)
 	mux.HandleFunc("PUT /api/settings/backup/dir", s.setBackupDir)
+	mux.HandleFunc("GET /api/settings/backup/browse", s.browseBackupDir)
 	mux.HandleFunc("GET /api/settings/tabs", s.getTabOrder)
 	mux.HandleFunc("PUT /api/settings/tabs", s.putTabOrder)
 	mux.HandleFunc("GET /api/dashboard/layout", s.getDashboardLayout)

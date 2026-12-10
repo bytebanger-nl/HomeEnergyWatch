@@ -12,21 +12,25 @@ import (
 // and every password.
 func (s *Server) getBackups(w http.ResponseWriter, r *http.Request) {
 	if s.Backups == nil {
-		writeJSON(w, http.StatusOK, backupView{Status: backup.Status{Backups: []backup.Info{}}})
+		writeJSON(w, http.StatusOK, backup.Status{Backups: []backup.Info{}})
 		return
 	}
 	writeJSON(w, http.StatusOK, s.backupView())
 }
 
-// backupView is the backup status plus whether the folder can be changed
-// here (it needs a password, see setBackupDir).
-type backupView struct {
-	backup.Status
-	FolderNeedsPassword bool `json:"folder_needs_password"`
+// browseBackupDir lists the folders on the gateway for the folder picker
+// (?path=...; no path gives the drives or "/"). Only folder names are returned.
+func (s *Server) browseBackupDir(w http.ResponseWriter, r *http.Request) {
+	list, err := backup.Browse(r.URL.Query().Get("path"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
-func (s *Server) backupView() backupView {
-	return backupView{Status: s.Backups.Status(), FolderNeedsPassword: !s.Auth.Enabled()}
+func (s *Server) backupView() backup.Status {
+	return s.Backups.Status()
 }
 
 // makeBackup makes a backup now.
@@ -50,15 +54,9 @@ func (s *Server) setBackupDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "back-ups zijn niet ingeschakeld op deze gateway")
 		return
 	}
-	// A backup holds the database, secret.key and every password: moving it is
-	// a security decision. LAN and CSRF protection are not enough, so the change
-	// needs a password, and requireLogin (which runs before this handler) has
-	// then already checked a logged-in session or a control token. A read
-	// token cannot reach a PUT at all.
-	if !s.Auth.Enabled() {
-		writeError(w, http.StatusForbidden, "stel eerst een wachtwoord in (Instellingen → Beveiliging); de back-upmap wijzigen vereist inloggen")
-		return
-	}
+	// requireLogin runs before this handler: a read token cannot reach a PUT,
+	// and with a password set a logged-in session is needed. Without a
+	// password the folder can be changed from the LAN (CSRF and Host checks still apply).
 	var in struct {
 		Dir string `json:"dir"`
 	}
