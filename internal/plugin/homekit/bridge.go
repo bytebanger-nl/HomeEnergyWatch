@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hkontrol/hkontroller"
@@ -104,17 +105,43 @@ func formatSetupCode(code string) (string, error) {
 	return c[:3] + "-" + c[3:5] + "-" + c[5:], nil
 }
 
-// hkBridge is the hkontroller-backed bridge.
-type hkBridge struct {
+// session is one controller connection to the bridge: the controller with
+// the stored pairings and its device. mu serialises the calls on it.
+type session struct {
 	mu   sync.Mutex
-	dir  string
 	ctrl *hkontroller.Controller
 	dev  *hkontroller.Device
+}
+
+// hkBridge is the hkontroller-backed bridge. A session whose call never
+// returns keeps its lock; the caller's deadline then drops that session
+// (abandon), and the next call opens a fresh one, so one stuck connection
+// does not block the bridge for good.
+type hkBridge struct {
+	dir    string
+	name   string
+	ip     net.IP
+	port   int
+	cur    atomic.Pointer[session]
+	openMu sync.Mutex // serialises opening a session, not the calls
 }
 
 // controllerID names this gateway as a controller on the bridge; it is also
 // the controller name passed to hkontroller, which must match.
 const controllerID = "HomeEnergyWatch"
+
+// openSession loads the controller and its pairings from dir and adds the
+// bridge at ip:port.
+func openSession(dir, name string, ip net.IP, port int) (*session, error) {
+	ctrl, err := hkontroller.NewController(hkontroller.NewFsStore(filepath.Clean(dir)), controllerID)
+	if err != nil {
+		return nil, fmt.Errorf("homekit: sleutels: %w", err)
+	}
+	if err := ctrl.LoadPairings(); err != nil {
+		return nil, fmt.Errorf("homekit: pairings laden: %w", err)
+	}
+	return &session{ctrl: ctrl, dev: ctrl.AddAddressDevice(name, ip, port)}, nil
+}
 
 // newHKBridge prepares a bridge at host:port. Pairing keys and the controller
 // key live in dir (per instance, 0700); nothing connects until used.
@@ -123,51 +150,81 @@ func newHKBridge(dir, name, host string, port int) (*hkBridge, error) {
 	if ip == nil {
 		return nil, fmt.Errorf("homekit: %q is geen IP-adres", host)
 	}
-	ctrl, err := hkontroller.NewController(hkontroller.NewFsStore(filepath.Clean(dir)), controllerID)
+	s, err := openSession(dir, name, ip, port)
 	if err != nil {
-		return nil, fmt.Errorf("homekit: sleutels: %w", err)
+		return nil, err
 	}
-	if err := ctrl.LoadPairings(); err != nil {
-		return nil, fmt.Errorf("homekit: pairings laden: %w", err)
+	b := &hkBridge{dir: dir, name: name, ip: ip, port: port}
+	b.cur.Store(s)
+	return b, nil
+}
+
+// current returns the session in use, opening one when there is none.
+func (b *hkBridge) current() (*session, error) {
+	if s := b.cur.Load(); s != nil {
+		return s, nil
 	}
-	dev := ctrl.AddAddressDevice(name, ip, port)
-	return &hkBridge{dir: dir, ctrl: ctrl, dev: dev}, nil
+	b.openMu.Lock()
+	defer b.openMu.Unlock()
+	if s := b.cur.Load(); s != nil {
+		return s, nil
+	}
+	s, err := openSession(b.dir, b.name, b.ip, b.port)
+	if err != nil {
+		return nil, err
+	}
+	b.cur.Store(s)
+	return s, nil
+}
+
+// abandon drops a session whose call did not return in time. That call keeps
+// running in the background on the old session; the next call opens a new one.
+func (b *hkBridge) abandon(s *session) {
+	b.cur.CompareAndSwap(s, nil)
 }
 
 func (b *hkBridge) Paired() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.dev.IsPaired()
+	s, err := b.current()
+	if err != nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dev.IsPaired()
 }
 
 func (b *hkBridge) Pair(pin string) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	s, err := b.current()
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	code, err := formatSetupCode(pin)
 	if err != nil {
 		return err
 	}
-	return b.dev.PairSetup(code)
+	return s.dev.PairSetup(code)
 }
 
-// session makes sure the encrypted session is up (pair-verify), reconnecting
-// after a drop. Callers hold b.mu.
-func (b *hkBridge) session() error {
-	if b.dev.IsVerified() {
+// verify makes sure the encrypted session is up (pair-verify), reconnecting
+// after a drop. Callers hold s.mu.
+func (s *session) verify() error {
+	if s.dev.IsVerified() {
 		return nil
 	}
-	if !b.dev.IsPaired() {
+	if !s.dev.IsPaired() {
 		return errors.New("homekit: bridge is niet gekoppeld")
 	}
-	return b.dev.PairVerify()
+	return s.dev.PairVerify()
 }
 
-// lockCtx takes the bridge lock, or gives up when ctx is done. A session that
-// is stuck inside the library holds the lock; a later read must then fail at
-// its deadline instead of waiting forever.
-func (b *hkBridge) lockCtx(ctx context.Context) error {
+// lockCtx takes the session lock, or gives up when ctx is done. A call stuck
+// inside the library holds the lock; a later call must then fail at its
+// deadline instead of waiting forever.
+func (s *session) lockCtx(ctx context.Context) error {
 	for {
-		if b.mu.TryLock() {
+		if s.mu.TryLock() {
 			return nil
 		}
 		select {
@@ -179,27 +236,32 @@ func (b *hkBridge) lockCtx(ctx context.Context) error {
 }
 
 func (b *hkBridge) Accessories(ctx context.Context) ([]accessory, error) {
-	if err := b.lockCtx(ctx); err != nil {
+	s, err := b.current()
+	if err != nil {
 		return nil, err
 	}
-	defer b.mu.Unlock()
-	if err := b.session(); err != nil {
-		b.dev.Close()
+	if err := s.lockCtx(ctx); err != nil {
+		b.abandon(s)
+		return nil, err
+	}
+	defer s.mu.Unlock()
+	if err := s.verify(); err != nil {
+		s.dev.Close()
 		return nil, err
 	}
 	if err := ctxErr(ctx); err != nil {
 		return nil, err
 	}
-	if err := b.dev.GetAccessories(); err != nil {
-		b.dev.Close()
+	if err := s.dev.GetAccessories(); err != nil {
+		s.dev.Close()
 		return nil, err
 	}
 	var out []accessory
-	for _, a := range b.dev.Accessories() {
+	for _, a := range s.dev.Accessories() {
 		acc := accessory{Aid: a.Id}
-		for _, s := range a.Ss {
-			svc := service{Iid: s.Id, Type: string(s.Type.ToShort())}
-			for _, c := range s.Cs {
+		for _, sv := range a.Ss {
+			svc := service{Iid: sv.Id, Type: string(sv.Type.ToShort())}
+			for _, c := range sv.Cs {
 				svc.Chars = append(svc.Chars, characteristic{
 					Iid:   c.Iid,
 					Type:  string(c.Type.ToShort()),
@@ -215,28 +277,37 @@ func (b *hkBridge) Accessories(ctx context.Context) ([]accessory, error) {
 }
 
 func (b *hkBridge) Put(ctx context.Context, aid, iid uint64, value any) error {
-	if err := b.lockCtx(ctx); err != nil {
+	s, err := b.current()
+	if err != nil {
 		return err
 	}
-	defer b.mu.Unlock()
-	if err := b.session(); err != nil {
-		b.dev.Close()
+	if err := s.lockCtx(ctx); err != nil {
+		b.abandon(s)
+		return err
+	}
+	defer s.mu.Unlock()
+	if err := s.verify(); err != nil {
+		s.dev.Close()
 		return err
 	}
 	if err := ctxErr(ctx); err != nil {
 		return err
 	}
-	if err := b.dev.PutCharacteristic(aid, iid, value); err != nil {
-		b.dev.Close()
+	if err := s.dev.PutCharacteristic(aid, iid, value); err != nil {
+		s.dev.Close()
 		return err
 	}
 	return nil
 }
 
 func (b *hkBridge) Close() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.dev.Close()
+	s := b.cur.Load()
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dev.Close()
 }
 
 func ctxErr(ctx context.Context) error {
@@ -263,22 +334,26 @@ func parsePort(s string) int {
 // Device.Unpair emits an event that closes the connection before the request
 // is sent, and the call then hangs.
 func (b *hkBridge) Unpair(ctx context.Context) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.dev.IsPaired() {
-		if err := b.session(); err != nil {
-			b.dev.Close()
+	s, err := b.current()
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dev.IsPaired() {
+		if err := s.verify(); err != nil {
+			s.dev.Close()
 			return err
 		}
 		if err := ctxErr(ctx); err != nil {
-			b.dev.Close()
+			s.dev.Close()
 			return err
 		}
-		if err := b.dev.PairRemove(controllerID); err != nil {
-			b.dev.Close()
+		if err := s.dev.PairRemove(controllerID); err != nil {
+			s.dev.Close()
 			return fmt.Errorf("bridge heeft de koppeling niet opgeheven: %w", err)
 		}
 	}
-	b.dev.Close()
+	s.dev.Close()
 	return os.RemoveAll(b.dir)
 }
