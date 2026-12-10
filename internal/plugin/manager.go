@@ -462,14 +462,36 @@ type batchTarget struct {
 	devices []store.PluginDevice
 }
 
+// batchTimeout bounds one read of a batch. The poll cycle waits for every
+// batch, so a read that does not return in time must not hold up the others.
+var batchTimeout = 20 * time.Second
+
 func (m *Manager) pollBatch(ctx context.Context, b batchTarget) {
-	pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	pctx, cancel := context.WithTimeout(ctx, batchTimeout)
 	defer cancel()
 	devs := make([]Device, len(b.devices))
 	for i, d := range b.devices {
 		devs[i] = Device{ID: d.ID, Name: d.Name, Address: d.Address, Config: d.Config}
 	}
-	results, err := b.inst.PollAll(pctx, devs)
+	// The read runs apart: a provider that ignores its context and never
+	// returns is reported offline after the deadline, and the cycle goes on.
+	type outcome struct {
+		results map[string]Reading
+		err     error
+	}
+	done := make(chan outcome, 1) // buffered: a read that returns late does not block
+	go func() {
+		results, err := b.inst.PollAll(pctx, devs)
+		done <- outcome{results, err}
+	}()
+	var results map[string]Reading
+	var err error
+	select {
+	case o := <-done:
+		results, err = o.results, o.err
+	case <-pctx.Done():
+		err = errors.New("geen antwoord van de plugin op tijd")
+	}
 	if ctx.Err() != nil {
 		return
 	}

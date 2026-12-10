@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/hkontrol/hkontroller"
 )
@@ -161,8 +162,26 @@ func (b *hkBridge) session() error {
 	return b.dev.PairVerify()
 }
 
+// lockCtx takes the bridge lock, or gives up when ctx is done. A session that
+// is stuck inside the library holds the lock; a later read must then fail at
+// its deadline instead of waiting forever.
+func (b *hkBridge) lockCtx(ctx context.Context) error {
+	for {
+		if b.mu.TryLock() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
 func (b *hkBridge) Accessories(ctx context.Context) ([]accessory, error) {
-	b.mu.Lock()
+	if err := b.lockCtx(ctx); err != nil {
+		return nil, err
+	}
 	defer b.mu.Unlock()
 	if err := b.session(); err != nil {
 		b.dev.Close()
@@ -196,7 +215,9 @@ func (b *hkBridge) Accessories(ctx context.Context) ([]accessory, error) {
 }
 
 func (b *hkBridge) Put(ctx context.Context, aid, iid uint64, value any) error {
-	b.mu.Lock()
+	if err := b.lockCtx(ctx); err != nil {
+		return err
+	}
 	defer b.mu.Unlock()
 	if err := b.session(); err != nil {
 		b.dev.Close()
