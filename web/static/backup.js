@@ -9,6 +9,14 @@ import { track } from "./unsaved.js";
 
 const size = (bytes) => bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(bytes / 1e3))} kB`;
 
+// the folder icon of the picker rows (static markup)
+const FOLDER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const iconSpan = () => {
+  const span = h("span", { class: "folder-icon" });
+  span.innerHTML = FOLDER_ICON;
+  return span;
+};
+
 const sourceText = {
   default: "standaardmap (<datamap>/backups)",
   user: "ingesteld in de app",
@@ -65,18 +73,20 @@ export function backupCard() {
         const choose = l.path ? h("button", { class: "btn", type: "button", onclick: () => { picker.hidden = true; input.value = l.path; run(() => api("PUT", "/api/settings/backup/dir", { dir: l.path }), false); } }, "Deze map kiezen") : null;
         const close = h("button", { class: "btn secondary", type: "button", onclick: () => { picker.hidden = true; } }, "Sluiten");
         const names = l.path ? l.dirs : l.roots;
-        const list = h("ul", {}, ...names.map((p) => h("li", {},
-          h("button", { class: "btn secondary", type: "button", onclick: () => showFolder(p) }, l.path ? p.split(/[\\/]/).pop() : p))));
+        // one row per folder: a folder icon, the name and an arrow into it
+        const list = h("ul", { class: "folder-list" }, ...names.map((p) => h("li", {},
+          h("button", { class: "folder-row", type: "button", onclick: () => showFolder(p) },
+            iconSpan(), h("span", {}, l.path ? p.split(/[\\/]/).pop() : p)))));
         picker.replaceChildren(
-          h("p", { class: "secondary" }, l.path || "Kies een station"),
-          h("div", { class: "row form-actions" }, up, choose, close),
+          h("p", { class: "folder-picker-head" }, l.path || "Kies een station"),
+          h("div", { class: "folder-picker-actions" }, up, choose, close),
           names.length ? list : h("p", { class: "secondary" }, "Geen mappen hier."));
       } catch (e) {
         picker.replaceChildren(h("p", { class: "form-error", role: "alert" }, e.message));
       }
     };
     const browse = h("button", { class: "btn secondary", type: "button", onclick: () => showFolder(input.value.trim()) }, "Bladeren…");
-    const form = blocked ? null : h("form", { onsubmit: (e) => { e.preventDefault(); run(() => api("PUT", "/api/settings/backup/dir", { dir: input.value.trim() }), false); } },
+    const form = blocked ? null : h("form", { class: "folder-form", onsubmit: (e) => { e.preventDefault(); run(() => api("PUT", "/api/settings/backup/dir", { dir: input.value.trim() }), false); } },
       h("label", {}, "Nieuwe map (op de gateway, bijv. D:\\Back-ups of \\\\NAS\\hwlocal)", input),
       h("p", { class: "secondary" }, "Het pad wordt op de gateway gecontroleerd. Bestaande back-ups blijven waar ze staan; de lijst toont na het wisselen alleen de back-ups in de nieuwe map. Een NAS of netwerkshare moet bereikbaar zijn voor de service-account."),
       h("div", { class: "row form-actions" }, browse, save, reset),

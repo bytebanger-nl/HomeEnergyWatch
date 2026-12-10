@@ -737,8 +737,20 @@ input.port { width: 6.5em; }
 .settings-group a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; color: var(--text); text-decoration: none; }
 .settings-group h3 { display: flex; align-items: center; gap: 8px; }
 .settings-icon { display: inline-flex; flex: none; width: 18px; height: 18px; color: var(--text-2); }
-.folder-picker { margin-top: 8px; }
-.folder-picker ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.folder-form label { display: block; }
+.folder-form input[type="text"] { display: block; width: 100%; margin-top: 4px; }
+/* the folder picker: a bordered panel, the path, the actions, then one row per folder */
+.folder-picker { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.folder-picker-head { margin: 0 0 10px; font-weight: 600; word-break: break-all; }
+.folder-picker-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.folder-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; border-top: 1px solid var(--border); }
+.folder-list li + li { border-top: 1px solid var(--border); }
+.folder-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 6px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.folder-row:hover { background: var(--surface); }
+.folder-row > span:last-child { overflow-wrap: anywhere; }
+.folder-row::after { content: "\203A"; margin-left: auto; padding-left: 8px; font-size: 20px; line-height: 1; color: var(--muted); }
+.folder-icon { display: inline-flex; flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.folder-icon svg { width: 100%; height: 100%; }
 .settings-icon svg { width: 100%; height: 100%; }
 .section-title .settings-icon { width: 22px; height: 22px; margin-right: 8px; vertical-align: -4px; }
 .settings-group a:hover { background: var(--surface-2); }
