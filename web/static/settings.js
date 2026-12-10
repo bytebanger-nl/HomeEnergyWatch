@@ -16,6 +16,38 @@ import { numberInput, field, PERCENT_LABEL, percentValue, percentSource } from "
 
 const heading = (text) => h("h2", { class: "section-title" }, text);
 
+// Line icons (24x24, stroke = currentColor, so they follow the text colour).
+// Static markup only; nothing user-supplied goes in here.
+const svgIcon = (body) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+const ICONS = {
+  bolt: svgIcon('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+  database: svgIcon('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'),
+  trend: svgIcon('<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>'),
+  download: svgIcon('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/>'),
+  drive: svgIcon('<rect x="3" y="11" width="18" height="7" rx="2"/><path d="M5 11l2-6h10l2 6"/><path d="M7 15h.01"/>'),
+  document: svgIcon('<path d="M6 3h8l4 4v14H6z"/><path d="M9 13h6M9 17h6"/>'),
+  bars: svgIcon('<path d="M4 20V10M10 20V4M16 20v-7"/>'),
+  mail: svgIcon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+  shield: svgIcon('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>'),
+  lock: svgIcon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  globe: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>'),
+  sliders: svgIcon('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>'),
+  layout: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>'),
+  puzzle: svgIcon('<path d="M4 4h6v3a2 2 0 1 1 4 0V4h6v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4z"/>'),
+  network: svgIcon('<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/>'),
+};
+// the icon for each category and each setting (by key)
+const GROUP_ICON = { Energie: "bolt", Gegevens: "database", Rapportage: "document", Toegang: "shield", Applicatie: "sliders" };
+const ITEM_ICON = {
+  prijsbronnen: "database", prognose: "trend", historie: "download", backup: "drive", rapporten: "bars",
+  email: "mail", beveiliging: "lock", afstand: "globe", tabbladen: "layout", plugins: "puzzle", gateway: "network",
+};
+const iconSpan = (name) => {
+  const span = h("span", { class: "settings-icon" });
+  span.innerHTML = ICONS[name] ?? "";
+  return span;
+};
+
 // key: the route part; words: synonyms the search also matches; render(body)
 // builds the section and returns its cleanup (optional).
 const SECTIONS = [
@@ -53,11 +85,11 @@ function settingsNav(selected) {
   const none = h("p", { class: "muted", hidden: true }, "Geen instelling gevonden.");
   const groups = GROUPS.map((group) => {
     const items = SECTIONS.filter((s) => s.group === group).map((s) => {
-      const link = h("a", { href: `#/instellingen/${s.key}` }, s.title);
+      const link = h("a", { href: `#/instellingen/${s.key}` }, iconSpan(ITEM_ICON[s.key]), s.title);
       if (s.key === selected) link.setAttribute("aria-current", "page");
       return { section: s, li: h("li", {}, link) };
     });
-    return { group, items, box: h("div", { class: "settings-group" }, h("h3", {}, group), h("ul", {}, ...items.map((i) => i.li))) };
+    return { group, items, box: h("div", { class: "settings-group" }, h("h3", {}, iconSpan(GROUP_ICON[group]), group), h("ul", {}, ...items.map((i) => i.li))) };
   });
   search.addEventListener("input", () => {
     const q = search.value.trim().toLowerCase();
@@ -103,6 +135,8 @@ export function renderSettings(view, sub) {
     mounted = section.key;
     const c = section.render(body);
     cleanup = typeof c === "function" ? c : null;
+    // the section's icon in front of its heading
+    body.querySelector("h2.section-title")?.prepend(iconSpan(ITEM_ICON[section.key]));
   };
   const mark = () => {
     const key = current?.key ?? defaultKey();
