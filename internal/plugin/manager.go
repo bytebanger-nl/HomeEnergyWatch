@@ -452,6 +452,7 @@ func (m *Manager) pollDue(ctx context.Context, force bool, only string) {
 		}(b)
 	}
 	wg.Wait()
+	m.markStale(ctx, time.Now())
 }
 
 // batchTarget is one instance whose devices are read together (BatchPoller).
