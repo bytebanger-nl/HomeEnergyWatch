@@ -38,6 +38,7 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/outage"
 	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 	"github.com/bytebanger-nl/homeenergywatch/internal/plugin/hwbattery"
+	_ "github.com/bytebanger-nl/homeenergywatch/internal/plugin/homekit" // register the HomeKit provider
 	_ "github.com/bytebanger-nl/homeenergywatch/internal/plugin/mhi"  // register the MHI provider
 	"github.com/bytebanger-nl/homeenergywatch/internal/plugin/tado"   // register the tado provider
 	_ "github.com/bytebanger-nl/homeenergywatch/internal/plugin/tuya" // register the Tuya provider

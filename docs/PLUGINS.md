@@ -463,3 +463,28 @@ heeft, draait dan migratie 10 opnieuw — maak die daarom idempotent
 
 - [HANDLEIDING.md](HANDLEIDING.md) — gebruikersreferentie (configuratie, API, deployment).
 - `docs/CONTRACTS.md` — het kosten-/contractenmodel.
+
+## HomeKit (lokaal, tado-thermostaten via de bridge)
+
+Type `homekit` leest en bedient thermostaten lokaal via HomeKit Accessory
+Protocol (HAP over IP), zonder tado-cloud. Eén instance is één bridge (IP-adres
+en poort, eventueel de koppelcode bij de eerste koppeling); elke
+thermostaat-accessoire op die bridge is een apparaat, gevonden via "Scannen".
+
+- **Koppelen:** eenmalig met de 8 cijfers van de bridge. Het koppelsleutelpaar
+  staat in de instance-map (`homekit-<id>`, 0700), zoals de tado-tokens.
+  De koppelcode blijft in de (versleutelde) instance-config staan; hij wordt na
+  de koppeling niet meer gebruikt.
+- **Gas:** de verwarmingsstand wordt binair gemeld (100% als de ketel gevraagd
+  wordt, anders 0%). Die telt mee in het gasmodel, net als een tado-zone.
+  Staan de tado-cloud en HomeKit tegelijk aan voor dezelfde thermostaat, dan
+  tellen beide mee; schakel er één uit.
+- **Bediening:** doeltemperatuur (5–25 °C, stap 0,5) en stand (uit, verwarmen,
+  automatisch). Een wijziging geldt pas als de bridge hem terugleest.
+- **Beperkingen:** geen events (de bridge wordt elke 60 s gelezen); het IP-adres
+  van de bridge is handmatig (niet via mDNS: op dit netwerk adverteert de bridge
+  `_hap._tcp` niet zichtbaar); alleen thermostaten, geen sensoren.
+- **Patch:** `third_party/hkontroller` is een lokale kopie van hkontroller
+  (Apache-2.0) met twee aanpassingen: geen standaard `User-Agent` (de bridge
+  antwoordt daar niet op) en `AddAddressDevice`, zodat een apparaat op een vast
+  adres kan worden geregistreerd.
