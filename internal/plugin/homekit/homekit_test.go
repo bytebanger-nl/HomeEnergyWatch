@@ -19,9 +19,21 @@ type fakeBridge struct {
 	noEcho   bool // ignore writes (the bridge accepted but did not change)
 	putCalls []string
 	readErr  error
+
+	unpaired  int
+	unpairErr error
 }
 
 func (f *fakeBridge) Paired() bool { return f.paired }
+
+func (f *fakeBridge) Unpair(context.Context) error {
+	f.unpaired++
+	if f.unpairErr != nil {
+		return f.unpairErr
+	}
+	f.paired = false
+	return nil
+}
 
 func (f *fakeBridge) Pair(pin string) error {
 	f.pairPIN = pin
@@ -270,5 +282,42 @@ func TestControlsRangeAndKeys(t *testing.T) {
 func TestPortDefault(t *testing.T) {
 	if parsePort("") != 80 || parsePort("abc") != 80 || parsePort("8080") != 8080 {
 		t.Fatal("port parsing")
+	}
+}
+
+func TestCloseNeverUnpairs(t *testing.T) {
+	b := bridgeWith(19, 21, stateHeat)
+	in := newInstance(b, "")
+	in.Close()
+	if b.unpaired != 0 || !b.paired {
+		t.Fatalf("Close must keep the pairing: unpaired=%d paired=%v", b.unpaired, b.paired)
+	}
+}
+
+func TestUnpairLiftsPairingWhenCalled(t *testing.T) {
+	b := bridgeWith(19, 21, stateHeat)
+	if err := newInstance(b, "").Unpair(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if b.unpaired != 1 || b.paired {
+		t.Fatalf("unpair: calls=%d paired=%v", b.unpaired, b.paired)
+	}
+}
+
+func TestUnpairFailureKeepsPairing(t *testing.T) {
+	b := bridgeWith(19, 21, stateHeat)
+	b.unpairErr = errors.New("bridge onbereikbaar")
+	if err := newInstance(b, "").Unpair(context.Background()); err == nil {
+		t.Fatal("failed unpair must be an error")
+	}
+	if !b.paired {
+		t.Fatal("failed unpair must not report the pairing as lifted")
+	}
+}
+
+func TestProviderInfoAllowsUnpair(t *testing.T) {
+	info := provider{}.Info()
+	if !info.CanUnpair || info.Type != "homekit" {
+		t.Fatalf("info = %+v", info)
 	}
 }

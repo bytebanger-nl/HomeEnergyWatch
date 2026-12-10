@@ -479,6 +479,7 @@ thermostaat-accessoire op die bridge is een apparaat, gevonden via "Scannen".
   wordt, anders 0%). Die telt mee in het gasmodel, net als een tado-zone.
   Staan de tado-cloud en HomeKit tegelijk aan voor dezelfde thermostaat, dan
   tellen beide mee; schakel er één uit.
+- **Verwijderen:** bij het verwijderen van de instance vraagt de PWA of de koppeling op de bridge ook opgeheven moet worden (standaard nee). Alleen bij ja wordt de koppeling op de bridge opgeheven en de lokale sleutels verwijderd. Lukt dat niet, dan blijft de instance staan.
 - **Bediening:** doeltemperatuur (5–25 °C, stap 0,5) en stand (uit, verwarmen,
   automatisch). Een wijziging geldt pas als de bridge hem terugleest.
 - **Beperkingen:** geen events (de bridge wordt elke 60 s gelezen); het IP-adres

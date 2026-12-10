@@ -79,6 +79,10 @@ type ProviderInfo struct {
 	// manager clamps it to a sane range. Cloud providers (rate limits) use a
 	// large value; local ones a small one.
 	IntervalSeconds int `json:"interval_seconds"`
+	// CanUnpair: an instance of this type holds a pairing with its device (a
+	// HomeKit bridge). Deleting it asks the user whether to lift that pairing
+	// too; only then Unpairer.Unpair runs.
+	CanUnpair bool `json:"can_unpair,omitempty"`
 }
 
 // Env is handed to a provider when it builds an instance: a per-instance data
@@ -251,6 +255,14 @@ type Control struct {
 	// Hidden controls still work (Manager.Set, rules saved earlier) but
 	// the PWA offers them nowhere: a control replaced by a clearer one.
 	Hidden bool `json:"hidden,omitempty"`
+}
+
+// Unpairer is implemented by instances that hold a pairing with their device
+// (HomeKit). Unpair lifts that pairing on the device and removes the local keys.
+// It runs only when the user asked for it while deleting the instance; if it
+// fails the instance is kept.
+type Unpairer interface {
+	Unpair(ctx context.Context) error
 }
 
 // Controller is implemented by instances that can change their devices.

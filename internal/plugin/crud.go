@@ -134,8 +134,26 @@ func (m *Manager) UpdateInstance(ctx context.Context, id string, name *string, e
 	return m.instanceView(rec.ID), nil
 }
 
-// DeleteInstance removes an instance and its devices.
-func (m *Manager) DeleteInstance(ctx context.Context, id string) error {
+// DeleteInstance removes an instance and its devices. With unpair, a provider
+// that holds a pairing with its device first lifts that pairing (Unpairer);
+// if that fails, or the instance is not running, the instance is kept so
+// the user can try again or delete it without unpairing.
+func (m *Manager) DeleteInstance(ctx context.Context, id string, unpair bool) error {
+	if unpair {
+		m.mu.Lock()
+		li := m.live[id]
+		m.mu.Unlock()
+		if li == nil {
+			return errors.New("plugin is niet actief; de koppeling kan niet worden opgeheven")
+		}
+		u, ok := li.inst.(Unpairer)
+		if !ok {
+			return errors.New("dit type heeft geen koppeling om op te heffen")
+		}
+		if err := u.Unpair(ctx); err != nil {
+			return fmt.Errorf("koppeling niet opgeheven, plugin niet verwijderd: %w", err)
+		}
+	}
 	if err := m.store.DeletePlugin(ctx, id); err != nil {
 		return err
 	}

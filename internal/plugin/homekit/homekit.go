@@ -1,7 +1,7 @@
-// Package homekit reads and controls tado thermostats (and other HomeKit
-// thermostats) over HomeKit Accessory Protocol on the LAN, without the tado
-// cloud. One instance is one HomeKit-over-IP bridge (a tado Internet Bridge);
-// each thermostat on it is a device. Pairing happens once per bridge with the
+// Package homekit reads and controls HomeKit thermostats over HomeKit Accessory
+// Protocol on the LAN, without a cloud. One instance is one HomeKit-over-IP
+// bridge (for example a tado Internet Bridge); each thermostat on it is a device.
+// Pairing happens once per bridge with the
 // setup code; the pairing keys stay in the instance's data directory.
 //
 // Heating is read as a binary demand (the boiler is asked for heat or not), so
@@ -36,16 +36,17 @@ type provider struct{}
 func (provider) Info() plugin.ProviderInfo {
 	return plugin.ProviderInfo{
 		Type:        "homekit",
-		Name:        "HomeKit thermostaten (tado via lokale bridge)",
-		Description: "Leest en bedient tado-thermostaten lokaal via de HomeKit-bridge. Geen cloud nodig. Bij de eerste koppeling de koppelcode van de bridge invoeren.",
+		Name:        "HomeKit-thermostaten (lokaal)",
+		Description: "Leest en bedient HomeKit-thermostaten lokaal via de bridge, zonder cloud. Bij de eerste koppeling de koppelcode van de bridge invoeren.",
 		InstanceForm: []plugin.Field{
 			{Key: "host", Label: "IP-adres van de bridge", Type: plugin.FieldText, Required: true,
-				Help: "Het adres van de tado Internet Bridge op je netwerk, bijvoorbeeld 192.168.1.50."},
+				Help: "Het IP-adres van de HomeKit-bridge op je netwerk, bijvoorbeeld de tado Internet Bridge (192.168.1.50)."},
 			{Key: "port", Label: "Poort", Type: plugin.FieldNumber, Default: "80"},
 			{Key: "setup_code", Label: "Koppelcode", Type: plugin.FieldPassword, Secret: true,
 				Help: "Alleen bij de eerste koppeling: de 8 cijfers van de bridge. Daarna niet meer nodig."},
 		},
 		CanScan:         true,
+		CanUnpair:       true,
 		IsRoomSensor:    true,
 		HeatHours:       plugin.HeatDemand,
 		IntervalSeconds: 60,
@@ -156,6 +157,14 @@ func (in *instance) Poll(ctx context.Context, dev plugin.Device) (plugin.Reading
 
 // Close drops the bridge session; the pairing stays.
 func (in *instance) Close() { in.br.Close() }
+
+// Unpair lifts the pairing on the bridge and deletes the local keys. The
+// manager calls it only when the user asked for it while deleting.
+func (in *instance) Unpair(ctx context.Context) error {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.br.Unpair(ctx)
+}
 
 // Controls: a temperature and a mode, for every thermostat.
 func (in *instance) Controls(dev plugin.Device) []plugin.Control {

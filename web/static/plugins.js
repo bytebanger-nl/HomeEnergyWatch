@@ -274,7 +274,16 @@ export function renderPlugins(view) {
 
   async function removeInstance(inst) {
     if (!confirm(`Plugin "${inst.name}" en al zijn apparaten verwijderen?`)) return;
-    await api("DELETE", `/api/plugins/${inst.id}`);
+    // a pairing with the device (HomeKit bridge): ask before lifting it; the default is to keep it
+    let unpair = false;
+    if (typeInfo(inst.type).can_unpair) {
+      unpair = confirm("Ook de koppeling met de bridge opheffen?\n\nOK: de koppeling wordt op de bridge opgeheven en de sleutels hier verwijderd. Daarna moet je opnieuw koppelen met de koppelcode.\n\nAnnuleren: alleen hier verwijderen; de koppeling op de bridge blijft staan.");
+    }
+    try {
+      await api("DELETE", `/api/plugins/${inst.id}${unpair ? "?unpair=1" : ""}`);
+    } catch (e) {
+      alert(e.message);
+    }
     reload();
   }
   async function removeDevice(d) {

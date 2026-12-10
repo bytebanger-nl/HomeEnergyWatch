@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 )
 
 // bridge is the HAP transport the provider works against: one HomeKit-over-IP
-// bridge (a tado Internet Bridge, or any HAP accessory with thermostats). The
+// bridge (for example a tado Internet Bridge, or any HAP accessory with thermostats). The
 // real implementation wraps hkontroller; tests use a fake. Nothing above this
 // file sees hkontroller types.
 type bridge interface {
@@ -29,6 +30,9 @@ type bridge interface {
 	Put(ctx context.Context, aid, iid uint64, value any) error
 	// Close drops the session; the pairing stays.
 	Close()
+	// Unpair removes this controller's pairing on the bridge, then the local
+	// keys. Nothing is removed locally unless the bridge let go first.
+	Unpair(ctx context.Context) error
 }
 
 // accessory, service and characteristic are plain copies of the HAP model,
@@ -102,9 +106,14 @@ func formatSetupCode(code string) (string, error) {
 // hkBridge is the hkontroller-backed bridge.
 type hkBridge struct {
 	mu   sync.Mutex
+	dir  string
 	ctrl *hkontroller.Controller
 	dev  *hkontroller.Device
 }
+
+// controllerID names this gateway as a controller on the bridge; it is also
+// the controller name passed to hkontroller, which must match.
+const controllerID = "HomeEnergyWatch"
 
 // newHKBridge prepares a bridge at host:port. Pairing keys and the controller
 // key live in dir (per instance, 0700); nothing connects until used.
@@ -113,7 +122,7 @@ func newHKBridge(dir, name, host string, port int) (*hkBridge, error) {
 	if ip == nil {
 		return nil, fmt.Errorf("homekit: %q is geen IP-adres", host)
 	}
-	ctrl, err := hkontroller.NewController(hkontroller.NewFsStore(filepath.Clean(dir)), "HomeEnergyWatch")
+	ctrl, err := hkontroller.NewController(hkontroller.NewFsStore(filepath.Clean(dir)), controllerID)
 	if err != nil {
 		return nil, fmt.Errorf("homekit: sleutels: %w", err)
 	}
@@ -121,7 +130,7 @@ func newHKBridge(dir, name, host string, port int) (*hkBridge, error) {
 		return nil, fmt.Errorf("homekit: pairings laden: %w", err)
 	}
 	dev := ctrl.AddAddressDevice(name, ip, port)
-	return &hkBridge{ctrl: ctrl, dev: dev}, nil
+	return &hkBridge{dir: dir, ctrl: ctrl, dev: dev}, nil
 }
 
 func (b *hkBridge) Paired() bool {
@@ -219,11 +228,36 @@ func ctxErr(ctx context.Context) error {
 }
 
 // parsePort reads the configured port; the default is HAP's usual 80 on a
-// tado bridge.
+// HAP bridge.
 func parsePort(s string) int {
 	n, err := strconv.Atoi(s)
 	if err != nil || n <= 0 || n > 65535 {
 		return 80
 	}
 	return n
+}
+
+// Unpair removes this controller from the bridge (PairRemove) and deletes the
+// local pairing and keys. It calls PairRemove directly: hkontroller's
+// Device.Unpair emits an event that closes the connection before the request
+// is sent, and the call then hangs.
+func (b *hkBridge) Unpair(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.dev.IsPaired() {
+		if err := b.session(); err != nil {
+			b.dev.Close()
+			return err
+		}
+		if err := ctxErr(ctx); err != nil {
+			b.dev.Close()
+			return err
+		}
+		if err := b.dev.PairRemove(controllerID); err != nil {
+			b.dev.Close()
+			return fmt.Errorf("bridge heeft de koppeling niet opgeheven: %w", err)
+		}
+	}
+	b.dev.Close()
+	return os.RemoveAll(b.dir)
 }

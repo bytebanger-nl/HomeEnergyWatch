@@ -18,7 +18,7 @@ const (
 // Current heating/cooling state: 2 means the boiler is asked for heat right now.
 const curHeating = 2
 
-// Setpoint range and step of a tado thermostat (HAP reports the exact range;
+// Setpoint range and step of a HomeKit thermostat (HAP reports the exact range;
 // these match the bridge's values and keep the PWA slider sane).
 const (
 	setpointMin  = 5.0

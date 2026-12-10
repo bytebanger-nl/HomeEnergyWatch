@@ -268,7 +268,9 @@ func (s *Server) updatePlugin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deletePlugin(w http.ResponseWriter, r *http.Request) {
-	if err := s.Plugins.DeleteInstance(r.Context(), r.PathValue("id")); err != nil {
+	// ?unpair=1: also lift the pairing with the device (only when the user asked)
+	unpair := r.URL.Query().Get("unpair") == "1"
+	if err := s.Plugins.DeleteInstance(r.Context(), r.PathValue("id"), unpair); err != nil {
 		pluginError(w, err)
 		return
 	}
