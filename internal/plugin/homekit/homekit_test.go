@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 )
@@ -321,3 +322,29 @@ func TestProviderInfoAllowsUnpair(t *testing.T) {
 		t.Fatalf("info = %+v", info)
 	}
 }
+
+// blockingBridge's Close never returns, like a device close waiting on a stuck
+// connection.
+type blockingBridge struct {
+	fakeBridge
+	block chan struct{}
+}
+
+func (b *blockingBridge) Close() { <-b.block }
+
+func TestCloseDoesNotWaitForStuckBridge(t *testing.T) {
+	b := &blockingBridge{fakeBridge: fakeBridge{paired: true}, block: make(chan struct{})}
+	defer close(b.block)
+	done := make(chan struct{})
+	go func() {
+		newInstance2(b).Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close waited for a stuck bridge; the manager lock would be held")
+	}
+}
+
+func newInstance2(b bridge) *instance { return &instance{br: b} }

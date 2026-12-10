@@ -156,7 +156,10 @@ func (in *instance) Poll(ctx context.Context, dev plugin.Device) (plugin.Reading
 }
 
 // Close drops the bridge session; the pairing stays.
-func (in *instance) Close() { in.br.Close() }
+// The manager calls Close while it holds its own lock, so Close must never
+// wait: closing a connection to a stuck bridge can block for a long time, and
+// that would freeze every plugin and the plugin API.
+func (in *instance) Close() { go in.br.Close() }
 
 // Unpair lifts the pairing on the bridge and deletes the local keys. The
 // manager calls it only when the user asked for it while deleting.
