@@ -25,11 +25,29 @@ func newBackups(cfg config, dataDir string, st *store.Store, loc *time.Location,
 	if cfg.backupKeep < 1 {
 		return nil, fmt.Errorf("HWLOCAL_BACKUP_KEEP moet minstens 1 zijn, niet %d", cfg.backupKeep)
 	}
-	dir, err := backupDir(cfg.backupDir, dataDir)
-	if err != nil {
-		return nil, err
+	// The folder: HWLOCAL_BACKUP_DIR or -backup-dir when set (locked: the PWA
+	// cannot change it); otherwise the folder chosen in the PWA; otherwise
+	// <data dir>/backups.
+	defaultDir := filepath.Join(dataDir, "backups")
+	dir, source, locked := defaultDir, backup.SourceDefault, false
+	if strings.TrimSpace(cfg.backupDir) != "" {
+		if dir, err = backupDir(cfg.backupDir, dataDir); err != nil {
+			return nil, err
+		}
+		source, locked = backup.SourceOverride, true
+	} else {
+		// a missing setting is the default; a read error is a failure, never a
+		// silent fall back to the default folder
+		saved, err := st.Setting(context.Background(), backup.SettingKey)
+		if err != nil {
+			return nil, fmt.Errorf("back-upmap uit de instellingen lezen: %w", err)
+		}
+		if saved != "" {
+			dir, source = saved, backup.SourceUser
+		}
 	}
-	s := &backup.Service{Store: st, DataDir: dataDir, Dir: dir, Keep: cfg.backupKeep, At: at, Loc: loc, Version: version, Log: log}
+	s := &backup.Service{Store: st, DataDir: dataDir, Dir: dir, Keep: cfg.backupKeep, At: at, Loc: loc, Version: version, Log: log,
+		Source: source, Locked: locked, DefaultDir: defaultDir}
 	s.Notify = func(ctx context.Context, title, body string) {
 		notices.Add(notice.KindBackup, "", title, body)
 		if push == nil {

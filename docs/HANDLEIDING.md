@@ -1218,8 +1218,24 @@ tabbladen, het ENTSO-E-token en certificaten. Logbestanden, de
   je ook de bewaarde back-ups en maak je er meteen een met *Nu back-up
   maken*.
 - Een back-up bevat de sleutel en alle wachtwoorden, met rechten `600`. De
-  app kan hem daarom niet downloaden en de map niet wijzigen; dat gaat
-  alleen via de configuratie.
+  app kan hem daarom niet downloaden.
+- **Doelmap wijzigen.** Bij **Instellingen → Back-up** staat de actieve map.
+  Vul een andere absolute map in (bijvoorbeeld `D:\Back-ups` of
+  `\\NAS\hwlocal`) en kies *Map opslaan*; *Standaardmap herstellen* zet hem
+  terug op `<datamap>\backups`. Wijzigen vraagt een wachtwoord (*Instellingen →
+  Beveiliging*) en een ingelogde sessie of een token met control-rechten; zonder
+  wachtwoord kan de map niet worden gewijzigd. De gateway controleert het pad: het moet
+  absoluut zijn, geen schijfroot, niet binnen de datamap, zonder symlink of
+  junction, en de service moet er kunnen schrijven (de map wordt zo nodig
+  aangemaakt). Een ongeldig of onbereikbaar pad geeft een melding en laat de
+  vorige map ongewijzigd. Een wijziging wordt bewaard en overleeft een
+  herstart. Bestaande back-ups worden niet verplaatst of verwijderd; de lijst
+  toont na het wisselen de back-ups in de nieuwe map. Tijdens een lopende
+  back-up kun je de map niet wijzigen; probeer het daarna opnieuw.
+- **Vastgezet.** Staat `HWLOCAL_BACKUP_DIR` of `-backup-dir` ingesteld, dan
+  is die map vast: de app toont dat en laat de map niet wijzigen. Wijzig dan
+  die instelling en herstart de gateway. `off` in die instelling zet de
+  back-ups uit, ook in de app.
 - Windows-service: die draait als LocalSystem en kan niet op een
   netwerkschijf schrijven die met jouw account gekoppeld is. Gebruik een
   lokale map (bijvoorbeeld een tweede schijf), of een UNC-pad
@@ -1704,8 +1720,9 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/settings/tailscale-serve` | Tailscale Serve: beschikbaar (of `problem`), MagicDNS-naam, de https-poorten en adressen van deze gateway (`ports`, `urls`) en de poorten van andere apps (`used`) |
 | `PUT /api/settings/tailscale-serve` | `{"port": 8443}`: controleert of de poort vrij is (anders 409), zet Tailscale Serve aan en verplaatst een eerdere poort van de gateway; niet via een Tailscale-IP-adres |
 | `DELETE /api/settings/tailscale-serve` | haalt de Serve-poorten van deze gateway weg; die van andere apps blijven |
-| `GET /api/settings/backup` | de back-up: `enabled`, `dir`, `at`, `keep`, `next`, de laatste poging sinds de start (`last`: `file`, `size`, `at`, `error`), de bewaarde back-ups (`backups`, nieuwste eerst) en `running`; een back-up zelf is nooit te downloaden |
+| `GET /api/settings/backup` | de back-up: `enabled`, `dir`, `source` (`default`, `user` of `override`), `locked`, `default_dir`, `folder_needs_password`, `at`, `keep`, `next`, de laatste poging sinds de start (`last`: `file`, `size`, `at`, `error`), de bewaarde back-ups (`backups`, nieuwste eerst) en `running`; een back-up zelf is nooit te downloaden |
 | `POST /api/settings/backup` | nu een back-up maken; geeft hetzelfde als `GET`, `409` als back-ups uit staan |
+| `PUT /api/settings/backup/dir` | de doelmap zetten (`{"dir": "D:\\Back-ups"}`; lege `dir` = standaardmap); geeft hetzelfde als `GET`; vereist een ingelogde sessie of een control-token (een read-token of geen login: `401`/`403`); zonder ingesteld wachtwoord `403`; `400` bij een ongeldig pad, `409` als er een back-up loopt of de map vastgezet is |
 | `GET /api/settings/tabs` | volgorde van de tabbladen: `{"order": [...]}`, leeg = standaard |
 | `PUT /api/settings/tabs` | `{"order": ["dashboard", "tab:2", "verbruik", ...]}`: vaste tabbladen bij naam (`dashboard`, `verbruik`, `meldingen`, `automatisering`, `apparaten`, `klimaat`, `instellingen`), eigen tabbladen als `tab:<id>`; `[]` zet de standaardvolgorde terug. Alle open apps krijgen de nieuwe volgorde meteen (stream-event `tab_order`) |
 | `POST /api/client-errors` | een fout uit de PWA naar de log: `{"kind": "error"\|"rejection", "message", "source", "line", "column", "stack", "page"}`; antwoord `204`, ook als de limiet van 30 per minuut is bereikt |

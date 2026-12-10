@@ -71,6 +71,10 @@ type Status struct {
 	Last    *Result   `json:"last,omitempty"` // the latest attempt since the start
 	Backups []Info    `json:"backups"`        // newest first
 	Running bool      `json:"running"`
+	// Source says where the folder comes from: default, user or override.
+	Source     string `json:"source"`
+	Locked     bool   `json:"locked"` // set by HWLOCAL_BACKUP_DIR or -backup-dir
+	DefaultDir string `json:"default_dir"`
 }
 
 // Service makes the backups.
@@ -89,13 +93,24 @@ type Service struct {
 	Log     *slog.Logger
 	// Notify reports a failed backup (optional).
 	Notify func(ctx context.Context, title, body string)
+	// Source says where Dir comes from (SourceDefault, SourceUser, SourceOverride).
+	Source string
+	// Locked: the folder is set by HWLOCAL_BACKUP_DIR or -backup-dir, so the PWA
+	// cannot change it until that setting is changed and the gateway restarted.
+	Locked bool
+	// DefaultDir is <data dir>/backups, the folder when none is chosen.
+	DefaultDir string
 
 	now func() time.Time // tests
 
-	run    sync.Mutex // one backup at a time
-	mu     sync.Mutex
-	last   *Result
-	active bool
+	run     sync.Mutex // one backup at a time
+	mu      sync.Mutex
+	last    *Result
+	active  bool
+	changed chan struct{} // signalled when the folder changes
+
+	afterSnapshot func()                               // tests: runs between the snapshot and the listing
+	after         func(time.Duration) <-chan time.Time // tests: the scheduler wait
 }
 
 func (s *Service) clock() time.Time {
@@ -122,7 +137,14 @@ func (s *Service) log() *slog.Logger {
 func (s *Service) keep() int { return max(s.Keep, 1) }
 
 // Enabled reports whether backups are made.
-func (s *Service) Enabled() bool { return s != nil && s.Dir != "" }
+func (s *Service) Enabled() bool { return s != nil && s.dir() != "" }
+
+// dir returns the folder in use (under the lock; SetDir changes it).
+func (s *Service) dir() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Dir
+}
 
 // ParseTime parses a time of day "HH:MM".
 func ParseTime(v string) (time.Duration, error) {
@@ -149,26 +171,47 @@ func (s *Service) next(now time.Time) time.Time {
 const startDelay = 2 * time.Minute
 
 // Run makes a backup every day at At, and one shortly after the start when
-// the newest backup is more than a day old (the gateway was off at At).
+// the newest backup is more than a day old (the gateway was off at At). It
+// keeps running while no folder is set and re-plans when the folder changes.
 func (s *Service) Run(ctx context.Context) {
-	if !s.Enabled() {
-		return
-	}
-	wait := time.Until(s.next(s.clock()))
-	if list, err := s.List(); err == nil && (len(list) == 0 || s.clock().Sub(list[0].At) > 25*time.Hour) {
-		wait = min(wait, startDelay)
-	}
+	first := true
 	for {
-		t := time.NewTimer(wait)
+		if !s.Enabled() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.changedCh():
+			}
+			first = true
+			continue
+		}
+		wait := time.Until(s.next(s.clock()))
+		if first {
+			if list, err := s.List(); err == nil && (len(list) == 0 || s.clock().Sub(list[0].At) > 25*time.Hour) {
+				wait = min(wait, startDelay)
+			}
+			first = false
+		}
+		fire := s.waitFor(wait)
 		select {
 		case <-ctx.Done():
-			t.Stop()
 			return
-		case <-t.C:
+		case <-s.changedCh():
+			first = true
+			continue
+		case <-fire:
 		}
 		s.Make(ctx) // a failure is logged and pushed by Make
-		wait = time.Until(s.next(s.clock()))
 	}
+}
+
+// waitFor returns a channel that fires after d. Tests replace it (after) to
+// drive the scheduler without waiting.
+func (s *Service) waitFor(d time.Duration) <-chan time.Time {
+	if s.after != nil {
+		return s.after(d)
+	}
+	return time.After(d)
 }
 
 // Make writes a backup now and removes the oldest beyond Keep.
@@ -197,32 +240,35 @@ func (s *Service) Make(ctx context.Context) (Info, error) {
 	s.active, s.last = false, r
 	s.mu.Unlock()
 	if err != nil {
-		s.log().Warn("back-up mislukt", "dir", s.Dir, "err", err)
+		s.log().Warn("back-up mislukt", "dir", s.dir(), "err", err)
 		if s.Notify != nil {
 			s.Notify(ctx, "Back-up mislukt", err.Error())
 		}
 		return info, err
 	}
-	s.log().Info("back-up gemaakt", "file", filepath.Join(s.Dir, info.File), "bytes", info.Size, "took", s.clock().Sub(started).Round(time.Millisecond))
+	s.log().Info("back-up gemaakt", "file", filepath.Join(s.dir(), info.File), "bytes", info.Size, "took", s.clock().Sub(started).Round(time.Millisecond))
 	return info, nil
 }
 
 // Status returns the settings, the latest attempt and the backups.
 func (s *Service) Status() Status {
-	st := Status{Enabled: s.Enabled(), Keep: s.keep(), Backups: []Info{}}
+	// One snapshot of the configuration and the latest attempt, taken under a
+	// single lock: the response never mixes an old and a new folder. The
+	// folder listing (possibly a slow NAS) runs after the lock is released, so
+	// it never blocks a folder change, a backup or another status call.
+	sn := s.snapshot()
+	st := Status{Enabled: sn.dir != "", Keep: s.keep(), Backups: []Info{},
+		Source: sn.source, Locked: sn.locked, DefaultDir: sn.defaultDir, Dir: sn.dir,
+		Running: sn.active, Last: sn.last}
 	st.At = fmt.Sprintf("%02d:%02d", int(s.At/time.Hour), int(s.At%time.Hour/time.Minute))
 	if !st.Enabled {
 		return st
 	}
-	st.Dir, st.Next = s.Dir, s.next(s.clock())
-	s.mu.Lock()
-	st.Running = s.active
-	if s.last != nil {
-		r := *s.last
-		st.Last = &r
+	st.Next = s.next(s.clock())
+	if s.afterSnapshot != nil {
+		s.afterSnapshot() // tests only
 	}
-	s.mu.Unlock()
-	if list, err := s.List(); err == nil {
+	if list, err := listDir(sn.dir, s.loc()); err == nil {
 		st.Backups = list
 	} else if st.Last == nil {
 		st.Last = &Result{Error: err.Error()}
@@ -230,9 +276,32 @@ func (s *Service) Status() Status {
 	return st
 }
 
+// snapshot is the folder configuration and the latest attempt, read together.
+type snapshot struct {
+	dir, source, defaultDir string
+	locked, active          bool
+	last                    *Result
+}
+
+func (s *Service) snapshot() snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sn := snapshot{dir: s.Dir, source: s.Source, defaultDir: s.DefaultDir, locked: s.Locked, active: s.active}
+	if s.last != nil {
+		r := *s.last
+		sn.last = &r
+	}
+	return sn
+}
+
 // List returns the backups in Dir, newest first.
 func (s *Service) List() ([]Info, error) {
-	entries, err := os.ReadDir(s.Dir)
+	return listDir(s.dir(), s.loc())
+}
+
+// listDir lists the backups in dir, newest first; loc reads their time stamps.
+func listDir(dir string, loc *time.Location) ([]Info, error) {
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return []Info{}, nil
 	}
@@ -245,7 +314,7 @@ func (s *Service) List() ([]Info, error) {
 		if e.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
 			continue
 		}
-		at, err := time.ParseInLocation(stamp, strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix), s.loc())
+		at, err := time.ParseInLocation(stamp, strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix), loc)
 		if err != nil {
 			continue
 		}
@@ -266,7 +335,7 @@ func (s *Service) prune() error {
 		return err
 	}
 	for _, b := range list[min(len(list), s.keep()):] {
-		if err := os.Remove(filepath.Join(s.Dir, b.File)); err != nil {
+		if err := os.Remove(filepath.Join(s.dir(), b.File)); err != nil {
 			return fmt.Errorf("oude back-up niet verwijderd: %w", err)
 		}
 	}
@@ -276,12 +345,17 @@ func (s *Service) prune() error {
 // write makes the zip: first in a temporary file next to it, renamed when
 // complete, so a half-written backup never looks like one.
 func (s *Service) write(ctx context.Context, now time.Time) (Info, error) {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+	// The folder was checked when it was chosen; a link put in its place
+	// afterwards must not redirect the backup, so the path is checked again.
+	if err := noLinks(s.dir()); err != nil {
+		return Info{}, err
+	}
+	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
 		return Info{}, fmt.Errorf("map voor back-ups: %w", err)
 	}
 	at := now.In(s.loc()).Truncate(time.Minute)
 	name := prefix + at.Format(stamp) + suffix
-	tmp, err := os.CreateTemp(s.Dir, ".tmp-"+prefix+"*")
+	tmp, err := os.CreateTemp(s.dir(), ".tmp-"+prefix+"*")
 	if err != nil {
 		return Info{}, fmt.Errorf("map voor back-ups: %w", err)
 	}
@@ -293,7 +367,7 @@ func (s *Service) write(ctx context.Context, now time.Time) (Info, error) {
 
 	// the database copy goes to the temporary directory first: it cannot
 	// be streamed into the zip
-	dbDir, err := os.MkdirTemp(s.Dir, ".tmp-db-*")
+	dbDir, err := os.MkdirTemp(s.dir(), ".tmp-db-*")
 	if err != nil {
 		tmp.Close()
 		return Info{}, err
@@ -330,7 +404,7 @@ func (s *Service) write(ctx context.Context, now time.Time) (Info, error) {
 	if err != nil {
 		return Info{}, fmt.Errorf("back-up schrijven: %w", err)
 	}
-	final := filepath.Join(s.Dir, name)
+	final := filepath.Join(s.dir(), name)
 	if err := os.Rename(tmpName, final); err != nil {
 		return Info{}, fmt.Errorf("back-up schrijven: %w", err)
 	}
@@ -385,7 +459,7 @@ func addFile(zw *zip.Writer, rel, path string) error {
 // dataFiles lists the files of the data directory that go into a backup
 // besides the database, as slash-separated paths relative to it.
 func (s *Service) dataFiles() ([]string, error) {
-	backupDir, _ := filepath.Abs(s.Dir)
+	backupDir, _ := filepath.Abs(s.dir())
 	var out []string
 	err := filepath.WalkDir(s.DataDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

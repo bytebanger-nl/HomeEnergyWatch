@@ -735,7 +735,8 @@ van de tellerstand, of vraagt hij het je.
   instellingen. Je ziet hier waar die staat, wanneer de laatste gemaakt is
   en welke bewaard blijven; met *Nu back-up maken* maak je er meteen een.
   Waar de back-ups heen gaan en hoe je er een terugzet, staat in de
-  handleiding (*Back-up en terugzetten*).
+  handleiding (*Back-up en terugzetten*). De map waar de back-ups heen
+  gaan, kun je hier zelf wijzigen (*Map opslaan*, of *Standaardmap herstellen*).
 - **Gateway**: de versie, hoe vaak er wordt uitgelezen en de tijdzone.
 - **Beveiliging**: zet een wachtwoord op de app, met sessies per apparaat en
   API-tokens voor andere programma's.
