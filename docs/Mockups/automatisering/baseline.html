@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ontwerpbaseline Automatisering (#167)</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f7;--surface:#fcfcfb;--surface-2:#f0efec;--text:#0b0b0b;--text-2:#52514e;--muted:#898781;--border:rgba(11,11,11,.10);--accent:#2a78d6;--good:#0ca30c;--warning:#fab219;--critical:#d03b3b;--import:#2a78d6;--export:#eb6834}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--surface:#1a1a19;--surface-2:#262624;--text:#f0efec;--text-2:#c3c2b7;--border:rgba(255,255,255,.10);--accent:#3987e5;--import:#3987e5;--export:#d95926}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:15px/1.45 system-ui,"Segoe UI",sans-serif;padding:24px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;color:var(--text-2);margin:28px 0 10px}
+.frame{border:1px dashed var(--muted);border-radius:16px;padding:16px;margin-bottom:24px}
+.md{display:grid;grid-template-columns:260px minmax(0,1fr);gap:24px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px}
+.nav input{width:100%;border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:7px 10px;color:var(--text)}
+.btn{border:1px solid var(--border);background:var(--surface-2);border-radius:10px;padding:7px 14px;font-weight:500;font-size:14px;color:var(--text);display:inline-block}
+.btn.primary{background:var(--accent);color:#fff;border-color:transparent}.btn.danger{color:var(--critical)}
+.grp{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2);margin:14px 10px 4px}
+.row{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px}
+.row.sel{background:var(--surface-2);font-weight:600}.row small{display:block;font-weight:400;color:var(--text-2);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted)}.dot.on{background:var(--good)}.dot.run{background:var(--accent)}.dot.warn{background:var(--warning)}
+.head{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}.head h3{margin:0;font-size:20px}
+.pill{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--border);display:inline-flex;gap:6px;align-items:center}
+.tabs{display:inline-flex;background:var(--surface-2);border-radius:10px;padding:3px;gap:2px;margin:14px 0}
+.tabs span{padding:5px 12px;border-radius:8px;font-size:14px;color:var(--text-2)}.tabs span.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--border)}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:14px}.sw i{width:42px;height:24px;border-radius:999px;background:var(--good);position:relative}.sw i:after{content:"";position:absolute;top:3px;left:21px;width:18px;height:18px;border-radius:50%;background:#fff}
+.box{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-top:12px}
+.box h4{margin:0 0 8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2)}
+ol{margin:0;padding-left:0;list-style:none;display:grid;gap:6px}ol li{display:flex;gap:10px;align-items:baseline}
+.n{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--surface-2);font-size:12px;font-weight:600;align-items:center;justify-content:center;flex:none}
+.tune{display:flex;gap:18px;flex-wrap:wrap;align-items:center}.tune b{min-width:4.5em;text-align:center}.tb{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}
+.band{position:relative;height:28px;border-radius:8px;background:var(--surface-2);margin:10px 0 4px}.band .in{position:absolute;left:40%;width:20%;top:0;bottom:0;background:color-mix(in srgb,var(--good) 30%,transparent);border-left:2px solid var(--good);border-right:2px solid var(--good)}.band .t{position:absolute;left:50%;top:-4px;bottom:-4px;border-left:2px dashed var(--text-2)}.band .now{position:absolute;left:28%;top:4px;width:20px;height:20px;border-radius:50%;background:var(--export);border:2px solid var(--surface)}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.ed .card{margin-bottom:12px}.ed .card h4{margin:0 0 10px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2);display:flex;gap:8px;align-items:center}
+.f{display:grid;gap:4px;margin-bottom:10px}.f label{font-size:13px;color:var(--text-2)}.in{border:1px solid var(--border);border-radius:10px;padding:7px 10px;background:var(--surface)}
+.seg{display:inline-flex;gap:8px;flex-wrap:wrap}.opt{border:1px solid var(--border);border-radius:10px;padding:8px 12px}.opt.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.act{border:1px solid var(--border);border-radius:10px;padding:8px 10px;display:flex;gap:10px;align-items:center}.act .sp{flex:1}.act .ic{color:var(--text-2)}
+.hint{font-size:12px;color:var(--muted)}
+.g4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.phone{width:390px;display:inline-block;vertical-align:top;margin-right:24px}
+</style></head><body>
+<h1>Automatisering — ontwerpbaseline (#167)</h1>
+<p class="hint">Referentie vóór de implementatie: indeling, hiërarchie en interactie zoals goedgekeurd. Kleuren en vormen zijn de bestaande tokens van app.css (licht en donker). Inhoud: de bestaande template ‘Verwarmen: eerst CV, dan airco’.</p>
+
+<h2>A. Desktop — overzicht (master-detail)</h2>
+<div class="frame md" id="desktop">
+ <div class="nav">
+  <span class="btn primary" style="width:100%;text-align:center;margin-bottom:10px">+ Nieuwe automatisering</span>
+  <input placeholder="Zoeken in automatiseringen">
+  <div class="grp">⚡ Automatische regels</div>
+  <div class="row sel"><span class="dot run"></span><div>Verwarmen naar 19<small>Regelt · 18,9 °C</small></div></div>
+  <div class="row"><span class="dot on"></span><div>Wasmachine in goedkoopste uren<small>Klaar om af te gaan</small></div></div>
+  <div class="row"><span class="dot"></span><div>Airco bij open raam<small>Uitgeschakeld</small></div></div>
+  <div class="grp">▶ Handmatige acties</div>
+  <div class="row"><span class="dot"></span><div>Snel opwarmen<small>Uit</small></div></div>
+ </div>
+ <div class="card">
+  <div class="head"><div style="flex:1"><h3>Verwarmen naar 19</h3>
+   <div style="margin-top:6px"><span class="pill"><span class="dot run"></span>Regelt</span> <span class="hint">Laatst afgegaan 2 uur geleden · Woonkamer: temperatuur 21 °C</span></div></div>
+   <span class="sw"><i></i>Ingeschakeld</span><span class="btn">⋯</span></div>
+  <div class="tabs"><span class="on">Overzicht</span><span>Bewerken</span><span>Grafiek</span></div>
+  <div class="box"><h4>Temperatuurregeling</h4>
+   <div class="tune"><span>Doel</span><span class="tb">−</span><b>19,0 °C</b><span class="tb">+</span><span>Marge</span><span class="tb">−</span><b>± 0,2</b><span class="tb">+</span></div>
+   <div class="band"><div class="in"></div><div class="t"></div><div class="now"></div></div><div class="scale"><span>18</span><span>18,8 · 19 · 19,2</span><span>20</span></div>
+   <p class="hint">Nu: tado 18,9 °C · airco ingesteld op 21 °C · volgende controle 14:30</p></div>
+  <div class="box"><h4>Als — alle voorwaarden gelden, meteen</h4><ol><li>• elke dag 06:30–22:00</li><li>• tado: temperatuur lager dan 18,5 °C</li><li>• Airco: aan is nee</li></ol></div>
+  <div class="box"><h4>Dan — in deze volgorde</h4><ol>
+   <li><span class="n">1</span>tado: doeltemperatuur 19 °C</li><li><span class="n">2</span>wachten tot tado: temperatuur minstens 19 °C, hooguit 30 minuten</li>
+   <li><span class="n">3</span>tado: modus Schema</li><li><span class="n">4</span>Airco: modus Verwarmen</li><li><span class="n">5</span>Airco: aan</li><li><span class="n">6</span>Airco: temperatuur 21 °C</li>
+   <li><span class="n">7</span>Airco: temperatuur regelen op tado 19 ± 0,2 °C</li></ol></div>
+  <div class="box"><h4>Als de voorwaarden niet meer gelden</h4><p class="hint" style="margin:0">Niets.</p></div>
+ </div>
+</div>
+
+<h2>B. Bewerken — één editor met kaarten (geen wizard)</h2>
+<div class="frame ed" id="editor" style="max-width:900px">
+ <div class="card"><h4>1 · Algemeen</h4><div class="f"><label>Naam</label><div class="in">Verwarmen naar 19</div><span class="hint">ook de titel van een pushmelding</span></div>
+  <div class="seg"><span class="opt on"><b>Automatisch</b><br><span class="hint">als de voorwaarden gelden</span></span><span class="opt"><b>Handmatig</b><br><span class="hint">vanaf het dashboard of hier</span></span></div></div>
+ <div class="card"><h4>2 · Als</h4><div class="seg"><span class="opt on">alle voorwaarden</span><span class="opt">één voorwaarde</span></div>
+  <div class="act" style="margin-top:10px"><span class="ic">🕑</span><span class="sp">Tijd · binnen · ma–zo · 06:30 tot 22:00</span><span class="hint">tijdzone van de gateway</span></div>
+  <div class="act" style="margin-top:6px"><span class="ic">🌡</span><span class="sp">tado · Temperatuur · lager dan · 18,5 °C</span><span class="hint">nu: 18,1 °C</span></div>
+  <div class="act" style="margin-top:6px"><span class="ic">⏻</span><span class="sp">Airco · Aan · is · nee</span></div>
+  <p><span class="btn">+ Voorwaarde</span></p><div class="f"><label>Gedurende</label><div class="in" style="width:200px">0 minuten</div><span class="hint">0 = meteen; een korte onderbreking start de tijd opnieuw</span></div></div>
+ <div class="card"><h4>3 · Dan — uitvoeringsvolgorde</h4>
+  <div class="act"><span class="n">1</span><span class="sp">tado: doeltemperatuur 19 °C</span><span>↑ ↓ ✕ ▸</span></div>
+  <div class="act" style="margin-top:6px"><span class="n">2</span><span class="sp">Wachten tot tado: temperatuur minstens 19 °C, hooguit 30 min</span><span>↑ ↓ ✕ ▾</span></div>
+  <div class="act" style="margin-top:6px"><span class="n">3</span><span class="sp">tado: modus Schema</span><span>↑ ↓ ✕ ▸</span></div>
+  <div class="act" style="margin-top:6px"><span class="n">4–6</span><span class="sp">Airco: modus Verwarmen · Aan · 21 °C (drie afzonderlijke acties)</span></div>
+  <div class="act" style="margin-top:6px"><span class="n">7</span><span class="sp">Regelen: Airco op tado 19 ± 0,2 °C (altijd de laatste)</span><span>✕ ▾</span></div>
+  <p><span class="btn">+ Socket schakelen</span> <span class="btn">+ Apparaat bedienen</span> <span class="btn">+ Wachtstap</span> <span class="btn">+ Regelen</span> <span class="btn">+ Pushmelding</span></p></div>
+ <div class="card"><h4>4 · Als de voorwaarden niet meer gelden (optioneel)</h4><p class="hint">Handmatig: ‘Bij uitzetten’.</p><span class="btn">+ Socket schakelen</span> <span class="btn">+ Apparaat bedienen</span> <span class="btn">+ Pushmelding</span></div>
+ <div class="card"><h4>5 · Pushmeldingen</h4><div class="f"><label>Tekst van de melding (optioneel)</label><div class="in hint">leeg = de voorwaarden met hun waarde</div></div></div>
+ <p><span class="btn primary">Opslaan</span> <span class="btn">Annuleren</span></p>
+</div>
+
+<h2>C. Temperatuurregeling — vier groepen (uitgeklapte actie 7)</h2>
+<div class="frame g4" id="regulate" style="max-width:900px">
+ <div class="card"><h4 style="margin-top:0">Gewenste kamertemperatuur</h4><p>Meetbron: tado · Temperatuur <span class="hint">nu 18,9 °C</span></p><p>Doel 19 · Marge ± 0,2</p><div class="band"><div class="in"></div><div class="t"></div><div class="now"></div></div><div class="scale"><span>18,8</span><span>19</span><span>19,2</span></div></div>
+ <div class="card"><h4 style="margin-top:0">Apparaatinstellingen</h4><p>Airco · Temperatuur</p><p>Correctie: doel + 2 → begint op 21 °C</p><p>Ondergrens doel − 1 · bovengrens doel + 4 → tussen 18 en 23 °C</p></div>
+ <div class="card"><h4 style="margin-top:0">Regelgedrag</h4><p>Elke 15 minuten een stap van 0,5 °C</p><p>☐ Eerst snel naar het doel</p><p class="hint">Boven doel + marge een stap omlaag, onder doel − marge omhoog; daartussen blijft hij staan.</p></div>
+ <div class="card"><h4 style="margin-top:0">Stoppen en meldingen</h4><p>Stopt als het apparaat uit gaat</p><p>☑ ook als het tijdvenster eindigt · ☑ dan uitzetten</p><p>☐ Pushmelding bij elke stap en bij stoppen</p></div>
+</div>
+
+<h2>D. Mobiel — lijst → detail → terug</h2>
+<div id="mobile">
+ <div class="frame phone"><span class="btn primary" style="width:100%;text-align:center">+ Nieuwe automatisering</span><div style="margin-top:10px" class="nav"><input placeholder="Zoeken"></div>
+  <div class="grp">⚡ Automatische regels</div><div class="row"><span class="dot run"></span><div style="flex:1">Verwarmen naar 19<small>Regelt · 18,9 °C</small></div>›</div><div class="row"><span class="dot on"></span><div style="flex:1">Wasmachine<small>Klaar om af te gaan</small></div>›</div>
+  <div class="grp">▶ Handmatige acties</div><div class="row"><span class="dot"></span><div style="flex:1">Snel opwarmen<small>Uit</small></div>›</div></div>
+ <div class="frame phone"><p class="hint" style="margin-top:0">‹ Alle automatiseringen</p><div class="card"><div class="head"><h3 style="flex:1">Verwarmen naar 19</h3><span class="btn">⋯</span></div><p><span class="pill"><span class="dot run"></span>Regelt</span></p><span class="sw"><i></i>Ingeschakeld</span>
+  <div class="tabs"><span class="on">Overzicht</span><span>Bewerken</span><span>Grafiek</span></div>
+  <div class="tune"><span>Doel</span><span class="tb">−</span><b>19,0</b><span class="tb">+</span></div><div class="band"><div class="in"></div><div class="t"></div><div class="now"></div></div></div></div>
+</div>
+</body></html>

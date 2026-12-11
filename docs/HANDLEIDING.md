@@ -1000,7 +1000,7 @@ Er zijn twee soorten regels, elk op een eigen tabblad:
   automatisering kan iets anders doen zodra haar voorwaarden **niet meer**
   gelden (bijvoorbeeld de airco weer uit en de CV terug op schema).
 
-*Kopiëren* op de kaart van een regel opent het formulier met een kopie
+*Kopiëren* (op de kaart van een melding, onder **⋯** bij een automatisering) opent het formulier met een kopie
 (naam + *Kopie*); de kopie staat na opslaan uit, zodat ze niet naast het
 origineel hetzelfde apparaat bestuurt.
 
@@ -1041,15 +1041,18 @@ Een regel heeft:
   wachten.*, *Bijgeregeld van 21 °C naar 21,5 °C.* of *Gestopt.* (met de
   reden, zoals *Gestopt: Airco staat uit.*). Het schakelen en bedienen
   wordt gecontroleerd en zo nodig herhaald, net als vanuit de app (zie
-  [Bedienen](#bedienen)); op de kaart staat dan bijvoorbeeld *Airco: Aan
+  [Bedienen](#bedienen)); bij de automatisering staat dan bijvoorbeeld *Airco: Aan
   aan (poging 2).* Mislukt het schakelen of bedienen, dan
   krijg je daar altijd een pushmelding van, ook als de automatisering zelf
-  geen pushmelding als actie heeft; wat er precies gebeurde staat op de
-  kaart van de automatisering. Een melding (tabblad Meldingen) noemt wel wat
+  geen pushmelding als actie heeft; wat er precies gebeurde staat bij de
+  automatisering. Een melding (tabblad Meldingen) noemt wel wat
   ze zag. Daarnaast (alleen bij de acties zelf):
   - een **wachtstap** (*+ Wachtstap*): wacht tot een voorwaarde geldt, hooguit
     een aantal minuten, of een vaste tijd; daarna volgen de acties die bij de
-    wachtstap horen. De wachtstap loopt door als de voorwaarden van de regel
+    wachtstap horen (in het formulier ingesprongen onder *Daarna*; ze gaan
+    mee als je de wachtstap verwijdert). Binnen elk deel staan eerst de
+    sockets, dan de apparaten en hooguit één pushmelding; een regel die via
+    de API in een andere volgorde is opgeslagen, houdt die volgorde. De wachtstap loopt door als de voorwaarden van de regel
     intussen niet meer gelden, behalve als de automatisering acties heeft
     voor als de voorwaarden niet meer gelden: die gaan dan af en de
     wachtstap stopt, zodat de acties erna ze niet ongedaan maken;
@@ -1067,11 +1070,11 @@ Een regel heeft:
       staan. Dat verschil (hier +1) is de afwijking; een nieuwe regelstap
       begint met +1. Zonder *eerst snel naar het doel* gaat het apparaat bij
       de start op doel + afwijking en regelt het vandaar in stappen.
-    - **Bereik** (*Meer instellingen*, *tussen doel − … en doel + …*): de
+    - **Bereik** (*Ondergrens: doel −* en *Bovengrens: doel +*): de
       stand blijft daarbinnen, standaard 2 °C onder en 2 °C boven het doel
       (bij doel 19: 17 tot 21 °C). Het bereik ligt rond het doel, de
       afwijking verschuift het niet. Het schuift wel mee als je het doel op
-      de kaart aanpast. Automatiseringen van voor deze instelling houden hun
+      Overzicht aanpast. Automatiseringen van voor deze instelling houden hun
       vaste minimum en maximum (een minimum boven het doel staat dan als een
       negatief getal bij *doel −*).
     - **Eerst snel naar het doel**: is het bij de start kouder dan doel −
@@ -1079,12 +1082,11 @@ Een regel heeft:
       warmer dan doel + marge, dan op de onderkant. Zodra de meetwaarde binnen
       doel ± marge komt, gaat de stand naar doel + afwijking, en daarna wordt
       er gewoon in stappen geregeld. Begint de meetwaarde al binnen de marge,
-      dan wordt er meteen gewoon geregeld. Op de kaart staat tijdens het
+      dan wordt er meteen gewoon geregeld. Bij de automatisering staat tijdens het
       opwarmen *snel opwarmen tot doel − marge*.
 
-  Doel en marge van het regelen pas je op de kaart aan met − en + (per 0,1);
-  dat herstart het regelen niet. Onder *Grafiek van de laatste 24 uur* op de
-  kaart zie je de meetwaarde, de stand van het apparaat en het doel ± marge
+  Doel en marge van het regelen pas je op Overzicht aan met − en + (per 0,1);
+  dat herstart het regelen niet. Op het tabblad *Grafiek* zie je de meetwaarde, de stand van het apparaat en het doel ± marge
   (uit de historie van de plugin-apparaten). De gateway houdt per
   automatisering bij wanneer ze regelde; die tijden zijn gekleurd en de
   stand van het apparaat staat alleen in die tijden in de grafiek, want een
@@ -1095,10 +1097,10 @@ Een regel heeft:
   elke stap (*Start: … op …*, *Bijgeregeld van … naar …*, *Snel opwarmen: …*, *Doel bijna
   bereikt: … terug naar …*) en het stoppen (met de reden) komen dan als
   pushbericht. Elke stap staat ook altijd in het log van de gateway
-  (`regel: regelen` met meetwaarde, oude en nieuwe stand). De overige instellingen staan in het
-  formulier onder *Meer instellingen*. Op een telefoon staan de velden van
-  het formulier onder elkaar; instellen gaat het makkelijkst op een groter
-  scherm.
+  (`regel: regelen` met meetwaarde, oude en nieuwe stand). In het formulier staan de velden van
+  regelen in vier groepen: *Gewenste kamertemperatuur*, *Apparaatinstellingen*,
+  *Regelgedrag* en *Stoppen en meldingen*. Op een telefoon staan de velden
+  onder elkaar.
 
   Waar een automatisering is (wachtstap of regelen) wordt bewaard, zodat ze
   na een herstart verder gaat. Pas je een automatisering aan die al is
@@ -1130,7 +1132,7 @@ toestand wordt bewaard, dus een herstart herhaalt niets en vergeet niets.
 
 Een automatisering kan ook **handmatig** starten (*Starten: handmatig,
 vanaf het dashboard*). Zo'n actie heeft geen voorwaarden en geen duur: je
-zet hem zelf aan en uit, op zijn kaart onder Automatisering of op een
+zet hem zelf aan en uit, met *Handmatig uitvoeren* onder Automatisering of op een
 dashboardtegel (*Bediening* → kies de actie onder *Acties*). Daarmee bedien
 je meerdere apparaten tegelijk of laat je een airco of radiator regelen
 zonder dat er voorwaarden voor nodig zijn, bijvoorbeeld *Woonkamer warm*:
@@ -1138,7 +1140,7 @@ airco aan en regelen tot de kamer 19 °C is, bij uitzetten airco uit.
 
 - **Aan** werkt als het afgaan van een automatisering: de acties, de
   wachtstap en het regelen gaan precies zo (doel en marge pas je aan met −
-  en + op de kaart, op de tegel alleen het doel). **Uit** voert de acties *bij uitzetten*
+  en + op Overzicht, op de tegel alleen het doel). **Uit** voert de acties *bij uitzetten*
   uit, stopt een wachtstap en laat het regelen stoppen zoals bij een
   automatisering waarvan de voorwaarden niet meer gelden.
 - Heeft de actie geen acties bij uitzetten, geen wachtstap en geen regelen

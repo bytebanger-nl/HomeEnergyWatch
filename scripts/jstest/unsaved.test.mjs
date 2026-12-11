@@ -210,3 +210,24 @@ test("saveTracked: a failed save changes nothing and stays unsaved", async () =>
   assert.equal(form.fields[0].value, "85");
   g.drop();
 });
+
+test("a form with its own snapshot: a change without a field (a step added or moved) is an edit", () => {
+  const form = fakeForm([]);
+  let steps = ["switch", "notify"];
+  const g = track(form, () => JSON.stringify(steps));
+  g.loaded();
+  assert.equal(g.dirty(), false);
+  steps = ["switch", "notify", "notify"];   // a push message added: no field changed
+  g.changed();
+  assert.equal(g.dirty(), true);
+  steps = ["switch", "notify"];             // removed again: as stored
+  g.changed();
+  assert.equal(g.dirty(), false);
+  steps = ["notify", "switch"];             // the same steps in another order
+  g.changed();
+  assert.equal(g.dirty(), true);
+  const sent = g.begin();
+  g.saved(sent);
+  assert.equal(g.dirty(), false, "what was sent is the new baseline");
+  g.drop();
+});

@@ -6,42 +6,17 @@
 //    click(text, n), pick(selectIndex, value), q(sel), wait(ms), byText(sel, text)
 //  sel: JS expression returning an element or an array of elements; the shot is their union
 //  dump: print the structure of #view instead of shooting
-import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { openEdge } from './cdp.mjs';
 
 const [, , outDir, shotsFile, only] = process.argv;
 const shots = (await import(pathToFileURL(resolve(shotsFile)).href)).default.filter((s) => !only || s.name.includes(only));
 mkdirSync(outDir, { recursive: true });
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-const port = 9335;
-const prof = join(process.env.TEMP || '.', 'hwguide-edge');
-mkdirSync(prof, { recursive: true });
-const edge = spawn(EDGE, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--disable-extensions', '--no-first-run',
-  `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let ws;
-for (let i = 0; i < 50; i++) {
-  try {
-    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const page = list.find((t) => t.type === 'page');
-    if (page) { ws = new WebSocket(page.webSocketDebuggerUrl); break; }
-  } catch {}
-  await sleep(300);
-}
-await new Promise((r) => ws.addEventListener('open', r));
-let id = 0; const pending = new Map();
-ws.addEventListener('message', (e) => {
-  const m = JSON.parse(e.data);
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-});
-const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-const run = async (expr) => {
-  const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
-  if (r.result?.exceptionDetails) return 'ERROR ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
-  return r.result?.result?.value;
-};
+const edge = await openEdge();
+const { send, run } = edge;
 
 const HELPERS = `
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -102,4 +77,4 @@ for (const s of shots) {
   writeFileSync(join(outDir, s.name + '.png'), Buffer.from(shot.result.data, 'base64'));
   console.log('saved', s.name, Math.round(clip.width) + 'x' + Math.round(clip.height));
 }
-ws.close(); edge.kill(); process.exit(0);
+edge.close(); process.exit(0);

@@ -543,7 +543,31 @@ een melding (voorwaarden, gedurende), met acties in plaats van alleen een
 bericht. Haar pushmelding is kort: de naam van de automatisering en de reden,
 zoals *Afgegaan.*, *Bijgeregeld van 21 °C naar 21,5 °C.* of *Gestopt.*
 
-![Een automatisering die de woonkamer met de airco op 19,5 °C houdt, met doel en marge op de kaart](img/handleiding/auto-kaart.png)
+Het scherm werkt zoals Instellingen. Links staat de lijst met een zoekveld en
+**+ Nieuwe automatisering**, in twee groepen: *Automatische regels* en
+*Handmatige acties*. Bij elke automatisering staat wat ze nu doet, met een
+bolletje en in woorden (*Klaar om af te gaan*, *Regelt · 18,9 °C*,
+*Uitgeschakeld*). Rechts staat de gekozen automatisering: haar naam, haar
+toestand en de schakelaar **Ingeschakeld**; onder **⋯** staan *Kopiëren* en
+*Verwijderen*. Een handmatige actie heeft daar ook **Handmatig uitvoeren**,
+los van het in- en uitschakelen. Daaronder staan drie tabbladen:
+
+- **Overzicht**: wat de automatisering doet, in gewone zinnen: de
+  voorwaarden en hoe lang ze moeten gelden, de acties genummerd in de
+  volgorde waarin ze worden uitgevoerd, en wat er gebeurt als de voorwaarden
+  niet meer gelden. Bij regelen staan hier doel en marge met − en +, en een
+  balk met doel ± marge en de gemeten temperatuur.
+- **Bewerken**: het formulier (zie hieronder).
+- **Grafiek**: de laatste 24 uur, alleen bij een automatisering die in die
+  tijd heeft geregeld.
+
+Op een telefoon zie je eerst de lijst; tik een automatisering aan voor haar
+details en ga terug met *‹ Alle automatiseringen*.
+
+![Automatisering: links de lijst, rechts de automatisering die de woonkamer met de airco op temperatuur houdt, met doel en marge](img/handleiding/auto-kaart.png)
+
+**+ Nieuwe automatisering** biedt *Leeg beginnen* en de voorbeelden die bij
+je apparaten passen, elk met wat het doet.
 
 Een **nieuwe** automatisering kijkt meteen naar de situatie van dat moment.
 Pas je er een aan die al is afgegaan, dan gaat hij niet opnieuw af: een
@@ -552,31 +576,49 @@ wachtstap of het regelen loopt gewoon door met de nieuwe instellingen. Een plugi
 
 ![Het formulier van een automatisering met een wachtstap en regelen](img/handleiding/auto-form.png)
 
-- **+ Socket schakelen** en **+ Apparaat bedienen**: de acties.
+Het formulier heeft vijf kaarten: **Algemeen** (naam, automatisch of
+handmatig starten), **Als** (de voorwaarden en hoe lang ze moeten gelden),
+**Dan** (de acties, genummerd in hun volgorde: klik een actie open om haar
+te wijzigen of verwijder haar met ×),
+**Als de voorwaarden niet meer gelden** (bij een handmatige actie: *Bij
+uitzetten*) en **Pushmeldingen** (de tekst van het bericht). Wat je typt
+blijft staan terwijl de lijst bijwerkt, ook als je naar een ander tabblad
+gaat; ga je weg zonder op te slaan, dan vraagt de app het eerst.
+
+- **+ Socket schakelen**, **+ Apparaat bedienen** en **+ Pushmelding**: de
+  acties. Ze staan op een vaste plek: eerst de sockets, dan de apparaten en
+  als laatste de pushmelding (één per deel). Met de pijltjes wissel je twee
+  sockets of twee apparaten van plaats.
 - **Als de voorwaarden niet meer gelden**: acties voor daarna, bijvoorbeeld de
   airco weer uit of de CV terug op schema.
 - **+ Wachtstap**: wacht tot iets geldt (hooguit een aantal minuten) of een
   vaste tijd, en voer dan de volgende acties uit. Bijvoorbeeld: eerst de CV
   hoger, en als het na 30 minuten nog niet warm genoeg is de airco erbij.
+  De acties na een wachtstap staan ingesprongen onder *Daarna*, met hun eigen
+  knoppen om er een toe te voegen. Verwijder je de wachtstap, dan gaan die
+  acties mee.
   Gelden de voorwaarden tijdens het wachten niet meer en heeft de
   automatisering acties voor dat geval, dan stopt het wachten: de acties
   daarna gaan niet meer af.
-- **Regelen**: houdt een meetwaarde (bijvoorbeeld de kamertemperatuur van tado)
+- **+ Regelen** (altijd de laatste actie): houdt een meetwaarde (bijvoorbeeld de kamertemperatuur van tado)
   op een **doel ± marge** door de temperatuur van een airco of elektrische
   radiator elke zoveel minuten een stap omhoog of omlaag te zetten. Met
   *apparaat op doel +* vul je in hoeveel hoger het apparaat moet staan dan
-  het doel (een airco aan het plafond staat vaak 1 à 2 graden hoger); onder
-  *Meer instellingen* hoe ver hij onder en boven het doel mag (standaard 2,
+  het doel (een airco aan het plafond staat vaak 1 à 2 graden hoger); bij
+  *Ondergrens* en *Bovengrens* hoe ver hij onder en boven het doel mag (standaard 2,
   dus bij doel 19 tussen 17 en 21 °C; de afwijking verschuift dat niet).
   Zonder boost begint het apparaat op doel + afwijking (bij doel 19 en +1
   dus op 20 °C). Met **Eerst snel naar het doel** gaat het apparaat bij een te koude
   kamer eerst helemaal omhoog (bij te warm helemaal omlaag) en, zodra de kamer
   bijna op het doel is, naar doel + afwijking; daarna regelt hij in stappen.
-  Doel en marge pas je daarna op de kaart aan met − en +; het bereik schuift
-  mee. Pas je tijdens het regelen de automatisering aan (op de kaart of in
-  het formulier), dan gaat het regelen gewoon door met de nieuwe waarden; staat de airco dan buiten het nieuwe bereik, dan zet hij
-  die bij de volgende controle erbinnen. Onder *Grafiek van de
-  laatste 24 uur* zie je de gemeten temperatuur, de stand van de airco en
+  De velden staan in vier groepen: *Gewenste kamertemperatuur* (meetbron,
+  doel en marge), *Apparaatinstellingen* (apparaat, correctie, de
+  startwaarde en de grenzen die daaruit volgen), *Regelgedrag* (hoe vaak en
+  hoe grote stappen, eerst snel naar het doel) en *Stoppen en meldingen*.
+  Doel en marge pas je daarna op Overzicht aan met − en +; het bereik schuift
+  mee. Pas je tijdens het regelen de automatisering aan (op Overzicht of
+  onder Bewerken), dan gaat het regelen gewoon door met de nieuwe waarden; staat de airco dan buiten het nieuwe bereik, dan zet hij
+  die bij de volgende controle erbinnen. Op het tabblad *Grafiek* zie je de gemeten temperatuur, de stand van de airco en
   het doel; gekleurd zijn de tijden waarin deze automatisering regelde. De
   grafiek staat alleen bij een automatisering die de laatste 24 uur heeft
   geregeld, niet bij een andere die dezelfde airco gebruikt. Wil je het regelen controleren, zet dan *Pushmelding bij elke
@@ -588,15 +630,16 @@ wachtstap of het regelen loopt gewoon door met de nieuwe instellingen. Een plugi
 ### Handmatige acties
 
 Kies je in het formulier bij **Starten** *handmatig, vanaf het dashboard*,
-dan heeft de automatisering geen voorwaarden: je zet hem zelf aan en uit, op
-zijn kaart of op een [dashboardtegel](#dashboardtegel-maken). Zo bedien je
+dan heeft de automatisering geen voorwaarden: je zet hem zelf aan en uit, met
+*Handmatig uitvoeren* onder Automatisering of op een
+[dashboardtegel](#dashboardtegel-maken). Zo bedien je
 met één schakelaar meerdere apparaten, of laat je de airco de kamer op
 temperatuur houden wanneer jij dat wilt. Bijvoorbeeld *Woonkamer warm*: airco
 aan en regelen tot de kamer 19 °C is, en **bij uitzetten** de airco weer uit.
 
 - **Aan** doet wat een automatisering doet als ze afgaat: de acties, de
-  wachtstap en het regelen. Doel en marge pas je aan met − en + op de
-  kaart; op de tegel alleen het doel. **Uit** voert de acties *bij uitzetten* uit en stopt het regelen.
+  wachtstap en het regelen. Doel en marge pas je aan met − en + op
+  Overzicht; op de tegel alleen het doel. **Uit** voert de acties *bij uitzetten* uit en stopt het regelen.
 - Heeft de actie niets bij uitzetten, geen wachtstap en geen regelen
   (bijvoorbeeld *Alles uit*: een paar tussenstekkers uit), dan krijg je een
   knop **Uitvoeren** in plaats van een schakelaar.
@@ -605,11 +648,11 @@ aan en regelen tot de kamer 19 °C is, en **bij uitzetten** de airco weer uit.
 - Een actie moet ingeschakeld zijn om te kunnen starten. Kopieer je een
   automatisering en zet je de kopie op *handmatig*, dan staat ze na opslaan
   meteen ingeschakeld. Staat een actie toch uit, dan zegt de tegel dat; klik
-  dan **Inschakelen** op de kaart onder Automatisering.
+  dan de schakelaar **Ingeschakeld** aan onder Automatisering.
 - Stuurt een andere automatisering hetzelfde apparaat, dan geldt wat het
   laatst een opdracht gaf.
 
-**Kopiëren** op een kaart opent het formulier met een kopie, met de naam
+**Kopiëren** (onder **⋯**) opent het formulier met een kopie, met de naam
 plus *Kopie*. Na opslaan staat de kopie uit, zodat ze niet tegelijk met het
 origineel hetzelfde apparaat bestuurt; schakel haar in als ze moet gaan
 werken.
@@ -712,7 +755,7 @@ ontladen bij verbruik), *Alleen laden*, *Alleen ontladen*, *Stand-by*,
 </p>
 
 Een automatisering kan de stand ook kiezen. Het voorbeeld *Thuisbatterij
-laden bij goedkope stroom* laat de batterij in de vier goedkoopste uren van
+laden bij goedkope stroom* (bij *Nieuwe automatisering*) laat de batterij in de vier goedkoopste uren van
 de dag alleen laden en zet hem daarna terug op nul op de meter.
 
 ![Automatisering: de thuisbatterij alleen laden in de goedkoopste uren](img/handleiding/bat-automatisering.png)
@@ -918,9 +961,9 @@ huis heb je https nodig; zie
 - De tabbladen lopen door over meerdere regels; op de telefoon scrollen ze mee
   weg met de pagina.
 - De periode kies je uit een lijst in plaats van met knoppen.
-- Formulieren (contracten, meldingen, automatiseringen) staan onder elkaar;
-  alles kan op de telefoon, maar een groter scherm is prettiger voor een
-  ingewikkelde automatisering.
+- Formulieren (contracten, meldingen, automatiseringen) staan onder elkaar.
+  Automatisering en Instellingen tonen eerst een lijst; een tik opent het
+  onderdeel en *‹ Alle …* brengt je terug.
 
 <p>
   <img src="img/handleiding/tel-tegels.png" alt="Eigen tegels op een telefoon" width="240">

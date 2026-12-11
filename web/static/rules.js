@@ -1,26 +1,28 @@
-// Rules in two views. Meldingen: alerts that only send a push message, on
-// any value (HomeWizard devices, today's usage, plugin devices, prices,
-// time). Automatisering: rules that switch sockets and set plugin devices
-// (air conditioner, tado, Tuya), with actions for when the conditions stop
-// holding. Both share the conditions: compared with a number or with another
+// Rules in two views. Meldingen (this file): alerts that only send a push
+// message, on any value (HomeWizard devices, today's usage, plugin devices,
+// prices, time). Automatisering (automations.js, autoform.js): rules that
+// switch sockets and set plugin devices (air conditioner, tado, Tuya), with
+// actions for when the conditions stop holding. This file also holds what
+// both share: the conditions, the descriptions, the templates, loading, the
+// state in words and the regulate chart and tune row (also on the dashboard). Both share the conditions: compared with a number or with another
 // value times a factor (e.g. 0.5 m³ × the gas price against 0.8 kWh × the
 // electricity price). Plugin devices are "plugin:<id>". An automation can
 // also be a manual action: no conditions, started by hand (actions.js).
 import { state, subscribe } from "./app.js";
 import { h, api, ago, dates, fmt } from "./util.js";
 import { lineChart } from "./charts.js";
-import { actionControl } from "./actions.js";
+import { ruleBody, copyOf } from "./ruleview.js";
 
-const PRICE = "price";
-const TIME = "time"; // time window: days and from/to, in the gateway's time zone
-const PLUGIN = "plugin:";
+export const PRICE = "price";
+export const TIME = "time"; // time window: days and from/to, in the gateway's time zone
+export const PLUGIN = "plugin:";
 const DAYS = ["ma", "di", "wo", "do", "vr", "za", "zo"]; // ISO 1..7
 
-const isPlugin = (id) => typeof id === "string" && id.startsWith(PLUGIN);
-const pluginDevice = (id) => (isPlugin(id) ? state.plugins.get(id.slice(PLUGIN.length)) : null);
-const pluginMetric = (id, key) => pluginDevice(id)?.reading?.metrics?.find((m) => m.key === key);
+export const isPlugin = (id) => typeof id === "string" && id.startsWith(PLUGIN);
+export const pluginDevice = (id) => (isPlugin(id) ? state.plugins.get(id.slice(PLUGIN.length)) : null);
+export const pluginMetric = (id, key) => pluginDevice(id)?.reading?.metrics?.find((m) => m.key === key);
 /** Plugin devices whose controls a rule may set (control allowed for the plugin). */
-const controllable = () => [...state.plugins.values()].filter((d) => d.controls?.some((c) => !c.hidden));
+export const controllable = () => [...state.plugins.values()].filter((d) => d.controls?.some((c) => !c.hidden));
 
 // metrics offered per device kind; other values of the current reading are
 // listed after these
@@ -72,17 +74,9 @@ const MODES = {
     empty: "Nog geen meldingen. Begin met een voorbeeld hieronder of maak een nieuwe melding.",
     newLabel: "Nieuwe melding",
   },
-  automation: {
-    kind: "automation",
-    title: "Automatisering",
-    intro: "Een automatisering schakelt sockets en bedient apparaten (airco, tado, Tuya) als zijn voorwaarden een tijd lang gelden, en kan iets anders doen zodra ze niet meer gelden. Een nieuwe of gewijzigde automatisering kijkt meteen naar de situatie van dat moment. Vergelijk ook twee waarden met elkaar, bijvoorbeeld wat een half uur stoken met gas kost tegenover de airco. Of start hem zelf: kies bij Starten ‘handmatig’ en zet hem aan en uit op een dashboardtegel.",
-    empty: "Nog geen automatiseringen. Begin met een voorbeeld hieronder of maak een nieuwe automatisering.",
-    newLabel: "Nieuwe automatisering",
-  },
 };
 
 export const renderAlerts = (view) => renderRules(view, MODES.alert);
-export const renderAutomations = (view) => renderRules(view, MODES.automation);
 
 // ---------- templates ----------
 
@@ -174,7 +168,7 @@ const ALERT_TEMPLATES = [
   },
 ];
 
-const AUTOMATION_TEMPLATES = [
+export const AUTOMATION_TEMPLATES = [
   {
     label: "Verwarmen: eerst CV, dan airco",
     available: () => controlOf("tado", "target") && regulable().some((d) => d.plugin_type === "mhi"),
@@ -338,9 +332,9 @@ function tuyaHeater() {
 }
 /** Plugin devices whose temperature a regulate action may step: an air conditioner or an
  * electric radiator, never a thermostat such as tado (it regulates the central heating itself). */
-const regulable = () => controllable().filter((d) => d.can_regulate && d.controls.some((c) => c.kind === "setpoint" && !c.hidden));
+export const regulable = () => controllable().filter((d) => d.can_regulate && d.controls.some((c) => c.kind === "setpoint" && !c.hidden));
 /** The room temperature for device d (its "Kamer": the linked sensor, else its own), else tado's, else any. */
-function roomTemp(d) {
+export function roomTemp(d) {
   const own = d?.reading?.metrics?.find((m) => m.key === "room");
   if (own) return [d, own];
   return findMetric((x, m) => x.plugin_type === "tado" && m.key === "temp") || indoorMetric();
@@ -353,14 +347,14 @@ let prices = {}; // current values of the price metrics, from /api/rules/prices
 function metricLabel(metric) {
   return METRIC_LABEL[metric] || [metric.replaceAll("_", " "), ""];
 }
-function deviceName(id) {
+export function deviceName(id) {
   if (id === PRICE) return "Prijzen";
   if (id === TIME) return "Tijd";
   if (isPlugin(id)) return pluginDevice(id)?.name || "Onbekend plugin-apparaat";
   return state.devices.get(id)?.name || "Onbekend apparaat";
 }
 /** Label and unit of a metric of a device (plugin metrics carry their own). */
-function metricOf(device, metric) {
+export function metricOf(device, metric) {
   if (isPlugin(device) && metric !== "online") {
     const m = pluginMetric(device, metric);
     return m ? [m.label, m.unit || ""] : [metric, ""];
@@ -373,15 +367,15 @@ function metricKind(device, metric) {
   if (isPlugin(device)) return pluginMetric(device, metric)?.kind || "number";
   return "number";
 }
-const num = (v) => (Number.isInteger(v) ? fmt.n0(v) : Math.abs(v) < 10 ? fmt.n2(v).replace(/,?0+$/, "") : fmt.n1(v));
-function formatValue(device, metric, v) {
+export const num = (v) => (Number.isInteger(v) ? fmt.n0(v) : Math.abs(v) < 10 ? fmt.n2(v).replace(/,?0+$/, "") : fmt.n1(v));
+export function formatValue(device, metric, v) {
   if (BOOLEAN.has(metric) || metricKind(device, metric) === "bool") return v >= 0.5 ? "ja" : "nee";
   const [, unit] = metricOf(device, metric);
   const s = PRICE_UNIT.has(metric) ? fmt.n3(v) : num(v);
   return unit ? `${s} ${unit}` : s;
 }
 /** The current value of a device's metric, or null. */
-function currentValue(device, metric) {
+export function currentValue(device, metric) {
   if (device === PRICE) return prices[metric] ?? null;
   if (isPlugin(device)) {
     const pd = pluginDevice(device);
@@ -414,12 +408,12 @@ function describeDays(days) {
   }
   return parts.join(", ");
 }
-function who(device, metric) {
+export function who(device, metric) {
   const [label] = metricOf(device, metric);
   return device === PRICE ? label.replace(/ \(.*\)$/, "") : `${deviceName(device)}: ${label.toLowerCase()}`;
 }
 const times = (scale) => (scale && scale !== 1 ? `${num(scale)} × ` : "");
-function describeCondition(c) {
+export function describeCondition(c) {
   if (c.device === TIME) {
     const when = c.from === c.to ? "hele dag" : `${c.from}-${c.to}`;
     return `het ${c.value ? "" : "niet "}${describeDays(c.days || [])} ${when} is`;
@@ -433,7 +427,7 @@ function describeCondition(c) {
   }
   return `${left} ${OPS[c.op]} ${formatValue(c.device, c.metric, c.value)}`;
 }
-function describeDuration(s) {
+export function describeDuration(s) {
   if (!s) return "meteen";
   if (s < 60) return `${s} seconden`;
   if (s < 3600) return `${fmt.n0(s / 60)} minuten`;
@@ -441,14 +435,14 @@ function describeDuration(s) {
   return min ? `${hours} uur ${min} min` : `${hours} uur`;
 }
 /** A regulate action's setpoint after a boost (target + offset) and its range around the target. */
-function rangeOf(a) {
+export function rangeOf(a) {
   const r2 = (v) => Math.round(v * 100) / 100;
   const mid = r2((a.target ?? 0) + (a.offset ?? 0));
   const t = a.target ?? 0;
   return { mid, min: r2(t - (a.below ?? 0)), max: r2(t + (a.above ?? 0)) };
 }
 
-function describeAction(a) {
+export function describeAction(a) {
   if (a.type === "notify") return "Pushmelding sturen";
   if (a.type === "wait") {
     return a.until ? `wachten tot ${describeCondition(a.until)}, hooguit ${describeDuration(a.max_s)}` : `${describeDuration(a.max_s)} wachten`;
@@ -476,10 +470,41 @@ function describeAction(a) {
   return `${deviceName(a.device)} ${a.on ? "aanzetten" : "uitzetten"}`;
 }
 
-// ---------- view ----------
+// ---------- loading ----------
+
+/** The rules, when each automation last regulated (rule id -> ISO) and the current price values (used by the descriptions). */
+export async function loadRules() {
+  const [res, p] = await Promise.all([api("GET", "/api/rules"), api("GET", "/api/rules/prices").catch(() => ({}))]);
+  prices = p;
+  return { rules: res.rules || [], regulated: res.regulated || {} };
+}
+
+/** The full state of a rule in words (the short one is ruleState in ruleview.js). */
+export function ruleStatusText(r) {
+  const s = r.state || {};
+  const automation = r.kind === "automation";
+  let status;
+  if (!r.enabled) status = "Uitgeschakeld";
+  else if (r.manual) status = s.momentary ? (s.active ? "Bezig" : "Klaar om uit te voeren") : s.active ? "Aan" : "Uit";
+  else if (s.active_since && s.armed) status = `Voorwaarden gelden sinds ${dates.short(new Date(s.active_since))}, gaat af na ${describeDuration(r.for_s)}`;
+  else if (s.active_since) status = automation ? "Uitgevoerd; voorwaarden gelden nog" : "Voorwaarden gelden; wacht tot ze een keer niet gelden";
+  else if (s.armed) status = "Klaar om af te gaan";
+  else status = "Wacht tot de voorwaarden een keer niet gelden";
+  if (r.enabled && s.run) status = runStatus(r, s.run);
+  return status;
+}
+
+/** The regulate action of an automation, or null. */
+export const regulateOf = (r) => (r.kind === "automation" ? r.actions.find((a) => a.type === "regulate") || null : null);
+
+/** Whether the 24-hour chart of rule r is shown: only for a rule that regulated in that window, not for one that shares the device with it. */
+export function chartAvailable(r, regulatedAt) {
+  return !!(regulateOf(r) && regulatedAt && Date.now() - new Date(regulatedAt).getTime() < REG_HOURS * 3600e3);
+}
+
+// ---------- view (Meldingen; Automatisering is automations.js) ----------
 
 function renderRules(view, mode) {
-  const automation = mode.kind === "automation";
   const pushCard = h("section", { class: "card" });
   const list = h("div", { class: "contract-list" });
   const formSlot = h("div");
@@ -487,20 +512,17 @@ function renderRules(view, mode) {
   const templateRow = h("div", { class: "row" });
   const listError = h("div", { class: "form-error", role: "alert", hidden: true });
 
-  view.append(...[
-    automation ? null : h("h2", { class: "section-title" }, "Meldingen op dit apparaat"),
-    automation ? null : pushCard,
+  view.append(
+    h("h2", { class: "section-title" }, "Meldingen op dit apparaat"),
+    pushCard,
     h("h2", { class: "section-title" }, mode.title),
     h("p", { class: "secondary contract-help" }, mode.intro),
-    automation ? h("p", { class: "secondary contract-help" }, "Een pushbericht bij een automatisering komt aan op de apps waar meldingen aan staan (zie ", h("a", { href: "#/meldingen" }, "Meldingen"), ").") : null,
     list, listError, formSlot,
     h("div", { class: "row form-actions" }, newBtn),
     h("h3", { class: "section-title" }, "Voorbeelden"),
-    templateRow,
-  ].filter(Boolean));
+    templateRow);
 
   let rules = [];
-  let regulated = {}; // rule id -> when it last regulated (ISO)
   let editing = null; // id, or "new"
 
   const openForm = (rule) => {
@@ -512,23 +534,19 @@ function renderRules(view, mode) {
   const blank = () => ({
     kind: mode.kind, name: "", enabled: true, match: "all", for_s: 60,
     conditions: [{ device: "", metric: "power_w", op: "<", value: 0 }],
-    actions: automation ? [] : [{ type: "notify" }], else_actions: [],
+    actions: [{ type: "notify" }], else_actions: [],
   });
   newBtn.addEventListener("click", () => openForm(blank()));
   const renderTemplates = () => {
-    const templates = automation ? AUTOMATION_TEMPLATES : ALERT_TEMPLATES;
     const buttons = [];
-    for (const t of templates) {
+    for (const t of ALERT_TEMPLATES) {
       if (t.available && !t.available()) continue;
       buttons.push(h("button", { class: "btn", type: "button", title: t.hint, onclick: () => {
         const dev = [...state.devices.values()].find((d) => !t.kind || d.kind === t.kind);
         openForm({ ...blank(), ...t.rule(dev), hint: t.hint });
       } }, t.label));
     }
-    templateRow.replaceChildren(...(buttons.length ? buttons
-      : [h("p", { class: "secondary" }, automation
-        ? "Voorbeelden verschijnen zodra er een socket is die geschakeld kan worden of een plugin-apparaat met bediening aan."
-        : "Nog geen voorbeelden voor je apparaten.")]));
+    templateRow.replaceChildren(...(buttons.length ? buttons : [h("p", { class: "secondary" }, "Nog geen voorbeelden voor je apparaten.")]));
   };
 
   const renderList = () => {
@@ -537,20 +555,9 @@ function renderRules(view, mode) {
       list.replaceChildren(h("div", { class: "notice" }, mode.empty));
       return;
     }
-    list.replaceChildren(...mine.map((r) => ruleCard(r, regulated[r.id], {
+    list.replaceChildren(...mine.map((r) => ruleCard(r, {
       edit: () => openForm(structuredClone(r)),
-      copy: () => {
-        const { id: _id, state: _s, ...rule } = structuredClone(r);
-        // off until switched on, so it does not steer the same device as the
-        // original; a manual action only starts when switched on, so it stays on
-        openForm(r.manual
-          ? { ...rule, name: `${r.name} Kopie`, enabled: true, hint: `Kopie van ‘${r.name}’.` }
-          : { ...rule, name: `${r.name} Kopie`, enabled: false,
-            hint: `Kopie van ‘${r.name}’. Na opslaan staat de kopie uit; schakel hem in als hij moet gaan sturen (kies je bij Starten ‘handmatig’, dan staat hij meteen aan).` });
-      },
-      tune: (target, band) => run(() => api("PATCH", `/api/rules/${r.id}/regulate`, { target, band })),
-      switched: () => { load(); setTimeout(load, 3000); }, // the gateway acts within seconds
-      failed: (msg) => { listError.textContent = msg; listError.hidden = false; },
+      copy: () => openForm(copyOf(r)),
       toggle: async () => {
         const { state: _s, ...rule } = r;
         await save({ ...rule, enabled: !r.enabled });
@@ -569,17 +576,14 @@ function renderRules(view, mode) {
   const save = (rule) => run(() => api("PUT", `/api/rules/${rule.id}`, rule));
   const load = async () => {
     try {
-      const [res, p] = await Promise.all([api("GET", "/api/rules"), api("GET", "/api/rules/prices").catch(() => ({}))]);
-      rules = res.rules;
-      regulated = res.regulated || {};
-      prices = p;
+      rules = (await loadRules()).rules;
       renderList();
     } catch (e) {
       list.replaceChildren(h("div", { class: "notice" }, `Regels niet geladen: ${e.message}`));
     }
   };
 
-  if (!automation) renderPush(pushCard);
+  renderPush(pushCard);
   renderTemplates();
   load();
   const timer = setInterval(load, 10000);
@@ -590,48 +594,26 @@ function renderRules(view, mode) {
   return () => { clearInterval(timer); unsubscribe(); };
 }
 
-function ruleCard(r, regulatedAt, on) {
+function ruleCard(r, on) {
   const s = r.state || {};
-  const automation = r.kind === "automation";
-  let status;
-  if (!r.enabled) status = "Uitgeschakeld";
-  else if (r.manual) status = s.momentary ? (s.active ? "Bezig" : "Klaar om uit te voeren") : s.active ? "Aan" : "Uit";
-  else if (s.active_since && s.armed) status = `Voorwaarden gelden sinds ${dates.short(new Date(s.active_since))}, gaat af na ${describeDuration(r.for_s)}`;
-  else if (s.active_since) status = automation ? "Uitgevoerd; voorwaarden gelden nog" : "Voorwaarden gelden; wacht tot ze een keer niet gelden";
-  else if (s.armed) status = "Klaar om af te gaan";
-  else status = "Wacht tot de voorwaarden een keer niet gelden";
-  if (r.enabled && s.run) status = runStatus(r, s.run);
   const joiner = r.match === "any" ? "of " : "en ";
-  const lines = r.manual ? [
-    "Handmatig, vanaf het dashboard of hier",
-    ...r.actions.map((a) => "→ " + describeAction(a)),
-    ...(r.else_actions || []).map((a) => "bij uitzetten → " + describeAction(a)),
-  ] : [
+  const lines = [
     ...r.conditions.map((c, i) => (i ? joiner : "Als ") + describeCondition(c)),
     r.for_s ? `gedurende ${describeDuration(r.for_s)}` : "(meteen)",
-    ...(automation ? r.actions : []).map((a) => "→ " + describeAction(a)),
-    ...(automation ? r.else_actions || [] : []).map((a) => "anders → " + describeAction(a)),
+    "→ Pushmelding sturen",
   ];
-  if (!automation) lines.push("→ Pushmelding sturen");
-  const reg = automation ? r.actions.find((a) => a.type === "regulate") : null;
-  // the chart only for a rule that regulated in its window, not for one that
-  // shares the device with it
-  const showChart = reg && regulatedAt && Date.now() - new Date(regulatedAt).getTime() < REG_HOURS * 3600e3;
   return h("article", { class: "card contract" },
     h("div", { class: "contract-head" },
       h("div", {},
         h("h3", {}, r.name),
-        h("div", { class: "secondary" }, status),
+        h("div", { class: "secondary" }, ruleStatusText(r)),
         s.last_fired ? h("div", { class: "secondary" }, `Laatst afgegaan ${ago(s.last_fired)}`) : null,
         s.last_result ? h("div", { class: "secondary" }, s.last_result) : null),
       h("div", { class: "row" },
-        r.manual && r.enabled ? actionControl(r, { onDone: on.switched, onError: on.failed }) : null,
         h("button", { class: "btn", type: "button", onclick: on.edit }, "Bewerken"),
         h("button", { class: "btn", type: "button", onclick: on.copy }, "Kopiëren"),
         h("button", { class: "btn", type: "button", onclick: on.toggle }, r.enabled ? "Uitschakelen" : "Inschakelen"),
         h("button", { class: "btn danger", type: "button", onclick: on.remove }, "Verwijderen"))),
-    reg ? tuneRow(reg, on.tune) : null,
-    showChart ? regulateChart(r.id, reg) : null,
     h("ul", { class: "contract-lines" }, lines.map((l) => h("li", {}, l))));
 }
 
@@ -639,23 +621,22 @@ function ruleCard(r, regulatedAt, on) {
 // The measured value, the device's setpoint and the target ± margin over
 // the last 24 hours, from the plugin history. The setpoint is only drawn
 // while this rule regulated (shaded): another rule may set the same device
-// at other times. The list is drawn again every
-// 10 seconds, so a chart is kept per rule (and its open state with it) and
-// fetches new data at most once a minute.
-const regCharts = new Map(); // rule id -> {key, node, load, loaded}
+// at other times. A chart is kept per rule, so a redraw of the screen keeps
+// it, and it fetches new data at most once a minute while it is shown.
+const regCharts = new Map(); // rule id -> {key, node, show, label, load, loaded}
 const REG_HOURS = 24;
 
-function regulateChart(id, a) {
+/** The chart of rule id with regulate action a: {node, show()}; show() loads it when it is new or older than a minute. */
+export function regulateChart(id, a) {
   const key = JSON.stringify([a.device, a.key, a.sensor, a.target, a.band]);
   const kept = regCharts.get(id);
   if (kept && kept.key === key) {
     kept.label(); // device names may have arrived since
-    if (kept.node.open && Date.now() - kept.loaded > 60e3) kept.load();
-    return kept.node;
+    return kept;
   }
   const chart = h("div", { class: "chart" });
   const legend = h("div", { class: "legend" });
-  const node = h("details", { class: "rule-chart" }, h("summary", {}, "Grafiek van de laatste 24 uur"), legend, chart);
+  const node = h("div", { class: "rule-chart" }, h("h3", { class: "rule-chart-title" }, "Laatste 24 uur"), legend, chart);
   const entry = { key, node, loaded: 0 };
   // looked up each time: the devices may not be known at the first draw
   const ctl = () => pluginDevice(a.device)?.controls?.find((c) => c.key === a.key);
@@ -696,7 +677,7 @@ function regulateChart(id, a) {
       const flat = (v) => [{ t: from.getTime(), v }, { t: to.getTime(), v }];
       const unit = pluginMetric(a.sensor?.device, a.sensor?.metric)?.unit || ctl()?.unit || "";
       lineChart(chart, {
-        label: "Regelen, laatste 24 uur", height: 200, zero: false, area: false,
+        label: "Regelen, laatste 24 uur", height: 220, zero: false, area: false,
         series: [
           { name: sensorName(), color: colors.sensor, points: s.points },
           { name: setName(), color: colors.set, points: set.points.filter((p) => mine(p.t)) },
@@ -712,9 +693,9 @@ function regulateChart(id, a) {
       chart.replaceChildren(h("div", { class: "muted small" }, e.message));
     }
   };
-  node.addEventListener("toggle", () => { if (node.open) entry.load(); });
+  entry.show = () => { if (Date.now() - entry.loaded > 60e3) entry.load(); };
   regCharts.set(id, entry);
-  return node;
+  return entry;
 }
 
 /**
@@ -769,11 +750,11 @@ export function runStatus(r, run) {
   return `Regelt${parts.length ? ": " + parts.join(", ") : ""}`;
 }
 
-function field(text, input, hint) {
+export function field(text, input, hint) {
   return h("label", { class: "field" }, h("span", {}, text), input, hint ? h("small", { class: "secondary" }, hint) : null);
 }
 
-function select(options, value, attrs = {}) {
+export function select(options, value, attrs = {}) {
   const el = h("select", attrs, options.map(([v, label]) => h("option", { value: v }, label)));
   const known = options.some(([v]) => String(v) === String(value));
   if (known) el.value = String(value);
@@ -782,7 +763,7 @@ function select(options, value, attrs = {}) {
 }
 
 /** Metrics of a device; numericOnly leaves out yes/no and text metrics (a second value). */
-function metricOptions(deviceId, numericOnly = false) {
+export function metricOptions(deviceId, numericOnly = false) {
   const label = (k, [l, unit]) => [k, unit ? `${l} (${unit})` : l];
   if (deviceId === PRICE) return PRICE_METRICS.map((k) => label(k, metricLabel(k)));
   if (deviceId === TIME) return [["window", "Tijdvenster"]];
@@ -796,19 +777,30 @@ function metricOptions(deviceId, numericOnly = false) {
   return keys.filter((k) => !numericOnly || !BOOLEAN.has(k)).map((k) => label(k, metricLabel(k)));
 }
 
+/** options plus the stored value when the device does not offer it now (no reading yet, offline):
+ * opening and saving a rule never changes it. */
+export function withStored(options, value, why = "nu geen meting") {
+  if (value == null || value === "" || options.some(([v]) => String(v) === String(value))) return options;
+  return [...options, [value, `${value} (${why})`]];
+}
+
 /** Device choices: HomeWizard devices, plugin devices, prices and (for a condition) time. */
-function deviceOptions(current, withTime) {
+export function deviceOptions(current, withTime) {
   const devices = [...state.devices.values()].map((d) => [d.id, d.name]);
   const plugins = [...state.plugins.values()].map((d) => [PLUGIN + d.id, `${d.name} (${d.plugin_name})`]);
   if (isPlugin(current) && !plugins.some(([id]) => id === current)) plugins.push([current, "Onbekend plugin-apparaat"]);
+  // a stored device that is not known now (removed, not yet loaded) stays chosen
+  if (current && !isPlugin(current) && current !== PRICE && current !== TIME && !state.devices.has(current)) devices.push([current, "Onbekend apparaat"]);
   return [...devices, ...plugins, [PRICE, "Prijzen (stroom en gas)"], ...(withTime ? [[TIME, "Tijd (dagen en uren)"]] : [])];
 }
 
-function numberInput(value, attrs) {
+export function numberInput(value, attrs) {
   return h("input", { type: "number", step: "any", inputmode: "decimal", value, ...attrs });
 }
 
-function conditionRow(c) {
+/** A condition: device, metric, comparison and value (or a second value times a factor), or a time window.
+ * opts.help adds a short explanation of the chosen kind of value under the row (the automation editor). */
+export function conditionRow(c, opts = {}) {
   const deviceSel = select(deviceOptions(c.device, true), c.device, { "aria-label": "Apparaat" });
   if (!c.device && state.devices.size) deviceSel.value = [...state.devices.keys()][0];
   // time window controls
@@ -844,6 +836,16 @@ function conditionRow(c) {
     h("span", { class: "secondary" }, "+"), offset);
   const current = h("small", { class: "secondary rule-now" });
   const rm = h("button", { class: "btn", type: "button", "aria-label": "Voorwaarde verwijderen" }, "×");
+  const help = h("small", { class: "secondary rule-help", hidden: true });
+  // A stored condition on a plugin device that has no reading now (offline, not
+  // loaded yet, removed) lacks the metadata that says whether it compares a
+  // number, a yes/no or a text. It is shown as it is and saved exactly as
+  // stored while its device and metric stay chosen; nothing is guessed.
+  const unknownAtOpen = isPlugin(c.device) && !!c.metric && !BOOLEAN.has(c.metric) && !pluginMetric(c.device, c.metric);
+  const kept = h("span", { class: "secondary rule-kept", hidden: true },
+    unknownAtOpen ? `Geen meting van dit apparaat; de voorwaarde blijft zoals hij is (${describeCondition(c)}).` : "");
+  const keepsStored = () => unknownAtOpen && deviceSel.value === c.device && metricSel?.value === c.metric;
+  const showHelp = (text) => { help.textContent = text; help.hidden = !opts.help || !text; };
   let metricSel, refMetricSel;
 
   const refresh = () => {
@@ -851,14 +853,17 @@ function conditionRow(c) {
     const timeWindow = deviceSel.value === TIME;
     windowBox.hidden = !timeWindow;
     metricSlot.hidden = timeWindow;
-    if (timeWindow) {
+    kept.hidden = timeWindow || !keepsStored();
+    if (timeWindow || keepsStored()) {
       for (const el of [opSel, textOpSel, value, boolSel, text, isText, target, refBox, scaleBox]) el.hidden = true;
+      if (!timeWindow) { unit.textContent = ""; current.textContent = ""; showHelp(""); return; }
       unit.textContent = "";
       current.textContent = "tijdzone van de gateway; tot is niet inbegrepen, over middernacht kan";
+      showHelp("");
       return;
     }
     const metric = metricSel.value;
-    const kind = metricKind(deviceSel.value, metric);
+    const kind = kindOf(deviceSel.value, metric);
     const boolean = kind === "bool", textual = kind === "text";
     const withRef = !boolean && !textual && target.value === "ref";
     opSel.hidden = boolean || textual;
@@ -871,6 +876,12 @@ function conditionRow(c) {
     refBox.hidden = !withRef;
     scaleBox.hidden = !withRef;
     unit.textContent = boolean || textual || withRef ? "" : metricOf(deviceSel.value, metric)[1];
+    showHelp([
+      deviceSel.value === PRICE && metric.endsWith("_all_in") ? "All-in volgt je energiecontract: opslag, energiebelasting en btw." : "",
+      deviceSel.value === PRICE && (metric === "price" || metric === "gas_price") ? "Kaal: de marktprijs zonder btw." : "",
+      metric === "price_cheaper_hours" ? "Lager dan 4: het is nu een van de 4 goedkoopste uren van vandaag." : "",
+      withRef ? "Vergelijkt factor × deze waarde met factor × een andere waarde (+ een vast getal). Een half uur stoken kost bijvoorbeeld 0,5 m³ gas of 0,8 kWh met de airco: 0,5 × gasprijs all-in hoger dan 0,8 × stroomprijs all-in betekent dat de airco goedkoper is." : "",
+    ].filter(Boolean).join(" "));
     // what the comparison says now
     const left = currentValue(deviceSel.value, metric);
     if (textual) {
@@ -887,14 +898,15 @@ function conditionRow(c) {
       current.textContent = `nu: ${formatValue(deviceSel.value, metric, left)}`;
     }
   };
-  const setMetrics = (keep) => {
-    metricSel = select(metricOptions(deviceSel.value), keep, { "aria-label": "Meetwaarde" });
+  const kindOf = metricKind;
+  const setMetrics = (keep, stored) => {
+    metricSel = select(withStored(metricOptions(deviceSel.value), stored ? keep : null), keep, { "aria-label": "Meetwaarde" });
     metricSel.addEventListener("change", refresh);
     metricSlot.replaceChildren(metricSel);
     refresh();
   };
-  const setRefMetrics = (keep) => {
-    refMetricSel = select(metricOptions(refDevice.value, true), keep, { "aria-label": "Meetwaarde van de tweede waarde" });
+  const setRefMetrics = (keep, stored) => {
+    refMetricSel = select(withStored(metricOptions(refDevice.value, true), stored ? keep : null), keep, { "aria-label": "Meetwaarde van de tweede waarde" });
     refMetricSel.addEventListener("change", refresh);
     refMetricSlot.replaceChildren(refMetricSel);
     refresh();
@@ -902,18 +914,19 @@ function conditionRow(c) {
   deviceSel.addEventListener("change", () => setMetrics(metricSel.value));
   refDevice.addEventListener("change", () => setRefMetrics(refMetricSel.value));
   for (const el of [target, scale, refScale, offset]) el.addEventListener("input", refresh);
-  setRefMetrics(ref.metric || "price_all_in");
-  setMetrics(c.metric);
+  setRefMetrics(ref.metric || "price_all_in", !!c.ref);
+  setMetrics(c.metric, true);
 
   const row = h("div", { class: "row rule-condition" }, scaleBox, deviceSel, metricSlot, windowBox, opSel, textOpSel, isText, boolSel, text,
-    target, value, unit, refBox, current, rm);
+    target, value, unit, refBox, kept, current, rm, help);
   row.read = () => {
     if (deviceSel.value === TIME) {
       return { device: TIME, metric: "window", op: "=", value: Number(inSel.value),
         days: dayBoxes.filter((d) => d.box.checked).map((d) => d.n), from: fromInput.value, to: toInput.value };
     }
+    if (keepsStored()) return structuredClone(c);
     const metric = metricSel.value;
-    const kind = metricKind(deviceSel.value, metric);
+    const kind = kindOf(deviceSel.value, metric);
     if (kind === "bool") return { device: deviceSel.value, metric, op: "=", value: Number(boolSel.value) };
     if (kind === "text") return { device: deviceSel.value, metric, op: textOpSel.value, value: 0, text: text.value.trim() };
     if (target.value === "ref") {
@@ -926,9 +939,9 @@ function conditionRow(c) {
   return row;
 }
 
-function switchRow(a) {
+export function switchRow(a) {
   const sockets = [...state.devices.values()].filter((d) => d.can_switch || d.id === a.device);
-  const deviceSel = select(sockets.map((d) => [d.id, d.name]), a.device, { "aria-label": "Socket" });
+  const deviceSel = select(withStored(sockets.map((d) => [d.id, d.name]), a.device, "onbekend apparaat"), a.device, { "aria-label": "Socket" });
   const onSel = select([["0", "uitzetten"], ["1", "aanzetten"]], a.on ? "1" : "0", { "aria-label": "Aan of uit" });
   const rm = h("button", { class: "btn", type: "button", "aria-label": "Actie verwijderen" }, "×");
   const row = h("div", { class: "row" }, deviceSel, onSel, rm);
@@ -938,7 +951,7 @@ function switchRow(a) {
 }
 
 // plugin_set: a plugin device, one of its controls and the value to set
-function pluginSetRow(a) {
+export function pluginSetRow(a) {
   const list = controllable();
   const options = list.map((d) => [PLUGIN + d.id, `${d.name} (${d.plugin_name})`]);
   if (a.device && !options.some(([id]) => id === a.device)) options.push([a.device, `${deviceName(a.device)} (bediening uit)`]);
@@ -949,38 +962,49 @@ function pluginSetRow(a) {
   let controlSel = null;
   let readValue = () => null;
 
-  const setValue = (keep) => {
+  const setValue = (keep, stored) => {
+    // a stored value the user leaves as it is comes back exactly as stored (its type too)
+    const asStored = (el, parse) => {
+      const shown = el.value;
+      return () => (stored && el.value === shown ? keep : parse(el.value));
+    };
     const c = pluginDevice(deviceSel.value)?.controls?.find((x) => x.key === controlSel?.value);
     readValue = () => null;
-    if (!c) { valueSlot.replaceChildren(); return; }
+    if (!c) {
+      // a stored setting the device does not offer now keeps its value
+      if (stored) readValue = () => keep;
+      valueSlot.replaceChildren(stored && keep != null ? h("span", { class: "secondary" }, String(keep)) : "");
+      return;
+    }
     if (c.kind === "switch") {
       const sel = select([["1", "aan"], ["0", "uit"]], keep === false ? "0" : "1", { "aria-label": "Waarde" });
-      readValue = () => sel.value === "1";
+      readValue = asStored(sel, (v) => v === "1");
       valueSlot.replaceChildren(sel);
     } else if (c.kind === "setpoint") {
       const v = typeof keep === "number" ? keep : Math.round(((c.min + c.max) / 2) / c.step) * c.step;
       const input = h("input", { type: "number", min: c.min, max: c.max, step: c.step || "any", inputmode: "decimal", value: v, "aria-label": "Waarde" });
-      readValue = () => Number(input.value);
+      readValue = asStored(input, Number);
       valueSlot.replaceChildren(...[input, c.unit ? h("span", { class: "secondary" }, c.unit) : null].filter(Boolean));
     } else if (c.kind === "select") {
-      const sel = select((c.options || []).map((o) => [o.value, o.label || o.value]), keep, { "aria-label": "Waarde" });
-      readValue = () => sel.value;
+      const sel = select(withStored((c.options || []).map((o) => [o.value, o.label || o.value]), stored ? keep : null, "nu niet beschikbaar"), keep, { "aria-label": "Waarde" });
+      readValue = asStored(sel, (v) => v);
       valueSlot.replaceChildren(sel);
     } else {
       valueSlot.replaceChildren();
     }
   };
-  const setControls = (keepKey, keepValue) => {
+  const setControls = (keepKey, keepValue, stored) => {
     // hidden controls (replaced by clearer ones) stay listed only for a
     // rule that already uses one
     const controls = (pluginDevice(deviceSel.value)?.controls || []).filter((c) => !c.hidden || c.key === keepKey);
-    controlSel = select(controls.map((c) => [c.key, c.label]), keepKey, { "aria-label": "Instelling" });
+    const offered = controls.some((c) => c.key === keepKey);
+    controlSel = select(withStored(controls.map((c) => [c.key, c.label]), stored ? keepKey : null, "nu niet beschikbaar"), keepKey, { "aria-label": "Instelling" });
     controlSel.addEventListener("change", () => setValue(undefined));
     controlSlot.replaceChildren(controlSel);
-    setValue(controls.some((c) => c.key === keepKey) ? keepValue : undefined);
+    setValue(offered || stored ? keepValue : undefined, stored);
   };
   deviceSel.addEventListener("change", () => setControls(controlSel?.value));
-  setControls(a.key, a.value);
+  setControls(a.key, a.value, !!a.key);
 
   const row = h("div", { class: "row" }, deviceSel, controlSlot, valueSlot, rm);
   row.read = () => ({ type: "plugin_set", device: deviceSel.value, key: controlSel?.value || "", value: readValue() });
@@ -988,280 +1012,44 @@ function pluginSetRow(a) {
   return row;
 }
 
-/** The actions of an automation (then, or otherwise): sockets, plugin devices, a push message. */
-function actionsBlock(actions, notifyText) {
-  const notify = h("input", { type: "checkbox", checked: actions.some((a) => a.type === "notify") });
-  const switches = h("div", { class: "rule-rows" });
-  for (const a of actions) if (a.type === "switch") switches.append(switchRow(a));
-  const canSwitch = [...state.devices.values()].some((d) => d.can_switch);
-  const addSwitch = h("button", { class: "btn", type: "button", disabled: !canSwitch,
-    title: canSwitch ? "" : "Er is geen socket die geschakeld kan worden (alleen Energy Sockets via API v1).",
-    onclick: () => switches.append(switchRow({ device: "", on: false })) }, "+ Socket schakelen");
-  const pluginSets = h("div", { class: "rule-rows" });
-  for (const a of actions) if (a.type === "plugin_set") pluginSets.append(pluginSetRow(a));
-  const canSet = controllable().length > 0;
-  const addSet = h("button", { class: "btn", type: "button", disabled: !canSet,
-    title: canSet ? "" : "Zet eerst ‘Bediening toestaan’ aan bij de plugin (Instellingen → Plugins).",
-    onclick: () => pluginSets.append(pluginSetRow({})) }, "+ Apparaat bedienen");
-  return {
-    node: h("div", {},
-      switches, pluginSets,
-      h("div", { class: "row" }, addSwitch, addSet,
-        canSet ? null : h("small", { class: "secondary" }, "Airco, tado of Tuya bedienen: zet eerst ‘Bediening toestaan’ aan bij de plugin.")),
-      h("label", { class: "check" }, notify, notifyText)),
-    read: () => [
-      ...[...switches.children].map((row) => row.read()),
-      ...[...pluginSets.children].map((row) => row.read()),
-      ...(notify.checked ? [{ type: "notify" }] : []),
-    ],
-  };
-}
-
-/** The actions of an automation in order: the first actions, then wait steps that are each
- * followed by actions, and at the end optionally regulating. */
-function stepsBlock(actions) {
-  const segments = [[]];
-  const waits = [];
-  let regulate = null;
-  for (const a of actions) {
-    if (a.type === "wait") { waits.push(a); segments.push([]); }
-    else if (a.type === "regulate") regulate = a;
-    else segments[segments.length - 1].push(a);
-  }
-  const first = actionsBlock(segments[0], "Ook een pushmelding sturen");
-  const waitParts = h("div", { class: "rule-rows" });
-  const addWait = (w, acts) => { const part = waitPart(w, acts); waitParts.append(part); };
-  waits.forEach((w, i) => addWait(w, segments[i + 1]));
-  const regSlot = h("div", { class: "rule-rows" });
-  let reg = null;
-  const canReg = regulable().length > 0;
-  const addReg = h("button", { class: "btn", type: "button", disabled: !canReg,
-    title: canReg ? "" : "Regelen kan bij een airco of elektrische radiator met bediening aan (Instellingen → Plugins).",
-    onclick: () => setRegulate(defaultRegulate()) }, "+ Regelen");
-  const setRegulate = (a) => {
-    reg = a ? regulateRow(a, () => setRegulate(null)) : null;
-    regSlot.replaceChildren(...(reg ? [reg] : []));
-    addReg.hidden = !!reg;
-  };
-  setRegulate(regulate);
-  const addWaitBtn = h("button", { class: "btn", type: "button", title: "Wacht tot iets geldt (of een vaste tijd) en voer daarna de volgende acties uit",
-    onclick: () => addWait({ type: "wait", max_s: 1800, fresh: true }, []) }, "+ Wachtstap");
-  return {
-    node: h("div", {}, first.node, waitParts, regSlot, h("div", { class: "row" }, addWaitBtn, addReg)),
-    read: () => [...first.read(), ...[...waitParts.children].flatMap((p) => p.read()), ...(reg ? [reg.read()] : [])],
-  };
-}
-
-/** A wait step: until a condition holds (at most some minutes) or a fixed time, then its own actions. */
-function waitPart(w, actions) {
-  const room = roomTemp();
-  const until = w.until || (room ? { device: PLUGIN + room[0].id, metric: room[1].key, op: ">=", value: 19 } : { device: "", metric: "power_w", op: "<", value: 0 });
-  // a new wait step waits for a condition; a stored one without a condition waits a fixed time
-  const mode = select([["until", "Wacht tot"], ["time", "Wacht"]], w.until || w.fresh ? "until" : "time", { "aria-label": "Soort wachtstap" });
-  const cond = conditionRow(until);
-  const rmCond = cond.querySelector('[aria-label="Voorwaarde verwijderen"]');
-  if (rmCond) rmCond.hidden = true;
-  const max = numberInput(Math.round((w.max_s || 1800) / 60), { min: 1, max: 1440, class: "num-short", "aria-label": "Minuten" });
-  const maxLabel = h("span", { class: "secondary" });
-  const rm = h("button", { class: "btn", type: "button", "aria-label": "Wachtstap verwijderen" }, "×");
-  const then = actionsBlock(actions, "Pushmelding sturen");
-  const refresh = () => {
-    const withCond = mode.value === "until";
-    cond.hidden = !withCond;
-    maxLabel.textContent = withCond ? "het volgende geldt, hooguit" : "";
-  };
-  mode.addEventListener("change", refresh);
-  refresh();
-  const part = h("div", { class: "card rule-step" },
-    h("div", { class: "row" }, mode, maxLabel, max, h("span", { class: "secondary" }, "minuten"), rm),
-    cond,
-    h("p", { class: "secondary" }, "Daarna (als de voorwaarde geldt of de tijd om is):"),
-    then.node);
-  part.read = () => [
-    { type: "wait", max_s: Math.round(Number(max.value || 0) * 60), ...(mode.value === "until" ? { until: cond.read() } : {}) },
-    ...then.read(),
-  ];
-  rm.addEventListener("click", () => part.remove());
-  return part;
-}
-
-/** A regulate action for the first device that can be regulated, on the room temperature. */
-function defaultRegulate() {
-  const d = regulable()[0];
-  const c = d?.controls.find((x) => x.kind === "setpoint" && !x.hidden);
-  const room = roomTemp(d);
-  return {
-    type: "regulate", device: d ? PLUGIN + d.id : "", key: c?.key || "",
-    sensor: room ? { device: PLUGIN + room[0].id, metric: room[1].key } : { device: "", metric: "" },
-    target: 19, band: 0.2, step: c?.step || 0.5, every_s: 900,
-    offset: 1, below: 2, above: 2, boost: false, stop_window: false, off_at_end: false,
-  };
-}
-
-/** Regulate: keep a measured value at a target by stepping a device's temperature. */
-function regulateRow(a, onRemove) {
-  const options = regulable().map((d) => [PLUGIN + d.id, `${d.name} (${d.plugin_name})`]);
-  if (a.device && !options.some(([id]) => id === a.device)) options.push([a.device, `${deviceName(a.device)} (niet te regelen)`]);
-  const deviceSel = select(options, a.device, { "aria-label": "Apparaat dat geregeld wordt" });
-  const controlSlot = h("span");
-  let controlSel = null;
-  const setControls = (keep) => {
-    const cs = (pluginDevice(deviceSel.value)?.controls || []).filter((c) => c.kind === "setpoint" && (!c.hidden || c.key === keep));
-    controlSel = select(cs.map((c) => [c.key, c.label]), keep, { "aria-label": "Instelling" });
-    controlSlot.replaceChildren(controlSel);
-  };
-  deviceSel.addEventListener("change", () => setControls(controlSel?.value));
-  setControls(a.key);
-
-  const sensorDev = select(deviceOptions(a.sensor?.device, false).filter(([id]) => id !== PRICE), a.sensor?.device, { "aria-label": "Apparaat van de meetwaarde" });
-  const sensorSlot = h("span");
-  const now = h("small", { class: "secondary rule-now" });
-  let sensorMetric = null;
-  const showNow = () => {
-    const v = sensorMetric ? currentValue(sensorDev.value, sensorMetric.value) : null;
-    now.textContent = v == null ? "" : `nu: ${formatValue(sensorDev.value, sensorMetric.value, v)}`;
-  };
-  const setSensor = (keep) => {
-    sensorMetric = select(metricOptions(sensorDev.value, true), keep, { "aria-label": "Meetwaarde" });
-    sensorMetric.addEventListener("change", showNow);
-    sensorSlot.replaceChildren(sensorMetric);
-    showNow();
-  };
-  sensorDev.addEventListener("change", () => setSensor(sensorMetric?.value));
-  setSensor(a.sensor?.metric);
-
-  const n = (v, label, attrs = {}) => numberInput(v, { class: "num-short", "aria-label": label, ...attrs });
-  const target = n(a.target ?? 19, "Doel");
-  const band = n(a.band ?? 0.2, "Marge", { min: 0.05, max: 5 });
-  const step = n(a.step ?? 0.5, "Stap", { min: 0.1, max: 5 });
-  const every = n(Math.round((a.every_s || 900) / 60), "Minuten", { min: 1, max: 1440 });
-  const offset = n(a.offset ?? 0, "Afwijking", { min: -10, max: 10 });
-  const below = n(a.below ?? 2, "Onder", { min: -10, max: 10 });
-  const above = n(a.above ?? 2, "Boven", { min: -10, max: 10 });
-  const boost = h("input", { type: "checkbox", checked: !!a.boost });
-  const rangeNow = h("small", { class: "secondary rule-now" });
-  const boostNow = h("small", { class: "secondary" });
-  const showRange = () => {
-    const unit = pluginDevice(deviceSel.value)?.controls?.find((x) => x.key === controlSel?.value)?.unit || "";
-    const u = unit ? " " + unit : "";
-    const r = rangeOf({ target: Number(target.value), offset: Number(offset.value), below: Number(below.value), above: Number(above.value) });
-    rangeNow.textContent = `${num(r.mid)}${u}, tussen ${num(r.min)} en ${num(r.max)}${u}`;
-    boostNow.textContent = boost.checked
-      ? `Te koud: eerst ${num(r.max)}${u}; te warm: eerst ${num(r.min)}${u}. Binnen doel ± marge gaat hij naar ${num(r.mid)}${u} en regelt dan verder in stappen.`
-      : `Begint op ${num(r.mid)}${u} en regelt dan in stappen.`;
-  };
-  for (const el of [target, offset, below, above]) el.addEventListener("input", showRange);
-  const stopWindow = h("input", { type: "checkbox", checked: !!a.stop_window });
-  const offAtEnd = h("input", { type: "checkbox", checked: !!a.off_at_end });
-  const offLabel = h("label", { class: "check" }, offAtEnd, "dan uitzetten");
-  const notifySteps = h("input", { type: "checkbox", checked: !!a.notify_steps });
-  const syncOff = () => { offLabel.hidden = !stopWindow.checked; showRange(); };
-  boost.addEventListener("change", syncOff);
-  stopWindow.addEventListener("change", syncOff);
-  syncOff();
-  const rm = h("button", { class: "btn", type: "button", "aria-label": "Regelen verwijderen", onclick: onRemove }, "×");
-  const s = (t) => h("span", { class: "secondary" }, t);
-
-  const row = h("div", { class: "card rule-step" },
-    h("div", { class: "row" }, h("strong", {}, "Regelen"), deviceSel, controlSlot, rm),
-    h("div", { class: "row" }, s("op meetwaarde"), sensorDev, sensorSlot, now),
-    h("div", { class: "row" }, s("doel"), target, s("marge ±"), band),
-    h("div", { class: "row" }, s("apparaat op doel +"), offset, rangeNow),
-    h("small", { class: "secondary" }, "Een airco of radiator meet bij het apparaat: om de kamer op 19 °C te houden moet hij vaak op 20 °C staan. Vul dat verschil in als afwijking (dan +1)."),
-    h("div", { class: "row" }, h("label", { class: "check" }, boost, "Eerst snel naar het doel")),
-    boostNow,
-    h("div", { class: "row" }, h("label", { class: "check" }, notifySteps, "Pushmelding bij elke stap en als het regelen stopt (ter controle)")),
-    h("details", { class: "rule-more" },
-      h("summary", {}, "Meer instellingen"),
-      h("div", { class: "row" }, s("elke"), every, s("minuten een stap van"), step, s("omhoog of omlaag")),
-      h("div", { class: "row" }, s("tussen doel −"), below, s("en doel +"), above),
-      h("div", { class: "row" }, s("Stopt als het apparaat uit gaat"),
-        h("span", { class: "rule-conditions-only" }, s(", en ook "), h("label", { class: "check" }, stopWindow, "als het tijdvenster eindigt"), offLabel))),
-    h("small", { class: "secondary" }, "Boven doel + marge gaat de temperatuur van het apparaat een stap omlaag, onder doel − marge een stap omhoog; daartussen blijft hij staan. Na een stap met de afstandsbediening gaat het regelen verder vanaf die stand."));
-  showRange();
-  controlSlot.addEventListener("change", showRange);
-  deviceSel.addEventListener("change", showRange);
-  row.read = () => ({
-    type: "regulate", device: deviceSel.value, key: controlSel?.value || "",
-    sensor: { device: sensorDev.value, metric: sensorMetric?.value || "" },
-    target: Number(target.value), band: Number(band.value), step: Number(step.value),
-    every_s: Math.round(Number(every.value || 0) * 60),
-    offset: Number(offset.value), below: Number(below.value), above: Number(above.value), boost: boost.checked,
-    stop_window: stopWindow.checked, off_at_end: stopWindow.checked && offAtEnd.checked,
-    notify_steps: notifySteps.checked,
-  });
-  return row;
-}
-
+/** The form of an alert (Meldingen); an automation has its own editor (autoform.js). */
 function ruleForm(rule, mode, onSaved, onCancel) {
-  const automation = mode.kind === "automation";
   const name = h("input", { type: "text", maxlength: 80, value: rule.name || "", required: true });
-  // an automation starts when its conditions hold, or by hand (a manual action)
-  const start = select([["conditions", "als de voorwaarden gelden"], ["manual", "handmatig, vanaf het dashboard"]],
-    rule.manual ? "manual" : "conditions", { "aria-label": "Wanneer de automatisering start" });
   const match = select([["all", "alle voorwaarden gelden"], ["any", "één van de voorwaarden geldt"]], rule.match || "all", { "aria-label": "Hoe de voorwaarden samengaan" });
   const conditions = h("div", { class: "rule-rows" });
   for (const c of rule.conditions || []) conditions.append(conditionRow(c));
   const addCond = h("button", { class: "btn", type: "button", onclick: () => conditions.append(conditionRow({ device: "", metric: "power_w", op: "<", value: 0 })) }, "+ Voorwaarde");
 
-  const secs = rule.for_s || 0;
-  const [amount, unitValue] = secs && secs % 3600 === 0 ? [secs / 3600, "3600"] : secs % 60 === 0 ? [secs / 60, "60"] : [secs, "1"];
-  const duration = h("input", { type: "number", min: 0, step: "any", inputmode: "decimal", value: amount });
-  const durUnit = select([["1", "seconden"], ["60", "minuten"], ["3600", "uur"]], unitValue, { "aria-label": "Eenheid" });
-
+  const dur = durationInputs(rule.for_s);
   const message = h("input", { type: "text", maxlength: 300, value: rule.message || "", placeholder: "leeg = de voorwaarden met hun waarde" });
-  const then = automation ? stepsBlock(rule.actions || []) : null;
-  const otherwise = automation ? actionsBlock(rule.else_actions || [], "Pushmelding sturen") : null;
 
   const error = h("div", { class: "form-error", role: "alert", hidden: true });
   const submit = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
-  const title = rule.id ? (automation ? "Automatisering bewerken" : "Melding bewerken") : mode.newLabel;
+  const title = rule.id ? "Melding bewerken" : mode.newLabel;
   const form = h("form", { class: "card contract-form rule-form" },
     h("h3", {}, title),
     h("p", { class: "secondary narrow-only" }, "Instellen werkt het makkelijkst op een groter scherm."),
     rule.hint ? h("p", { class: "secondary" }, rule.hint) : null,
-    h("div", { class: "form-grid" }, field("Naam", name, automation ? "ook de titel van een pushmelding" : "ook de titel van de melding")),
-    automation ? h("div", { class: "form-grid" }, field("Starten", start)) : null,
-    automation ? h("p", { class: "secondary rule-manual-only" }, "Een handmatige actie zet je aan en uit op een dashboardtegel (Bediening → kies de actie) of hier. Heeft hij geen acties bij uitzetten, geen wachtstap en geen regelen, dan is het een knop die de acties één keer uitvoert.") : null,
-    h("h4", { class: "rule-conditions-only" }, "Als"),
-    h("div", { class: "row rule-conditions-only" }, match),
-    h("div", { class: "rule-conditions-only" }, conditions, h("div", { class: "row" }, addCond)),
-    h("p", { class: "secondary rule-conditions-only" }, "All-in prijzen volgen je energiecontract (opslag, energiebelasting en btw); kaal is de marktprijs zonder btw. Uren vandaag goedkoper: bij lager dan 4 is het nu een van de 4 goedkoopste uren. Vergelijk met een getal, of met een andere waarde maal een factor. Voorbeeld: een half uur stoken kost 0,5 m³ gas of 0,8 kWh met de airco: 0,5 × gasprijs all-in hoger dan 0,8 × stroomprijs all-in betekent dat de airco goedkoper is."),
-    h("h4", { class: "rule-conditions-only" }, "Gedurende"),
-    h("div", { class: "row rule-conditions-only" }, duration, durUnit, h("small", { class: "secondary" }, "0 = meteen; een korte onderbreking start de tijd opnieuw")),
+    h("div", { class: "form-grid" }, field("Naam", name, "ook de titel van de melding")),
+    h("h4", {}, "Als"),
+    h("div", { class: "row" }, match),
+    h("div", {}, conditions, h("div", { class: "row" }, addCond)),
+    h("p", { class: "secondary" }, PRICE_HELP),
+    h("h4", {}, "Gedurende"),
+    h("div", { class: "row" }, dur.amount, dur.unit, h("small", { class: "secondary" }, DURATION_HINT)),
     h("h4", {}, "Dan"),
-    automation ? h("p", { class: "secondary" }, "Met een wachtstap gaan de acties daarna pas verder als iets geldt of de tijd om is, ook als de voorwaarden hierboven dan al niet meer gelden. Regelen houdt een meetwaarde (bijvoorbeeld van tado) op een doel door de temperatuur van een airco of elektrische radiator in stappen bij te stellen.") : null,
-    automation ? then.node : h("p", { class: "secondary" }, "Pushmelding naar alle apps met meldingen aan."),
+    h("p", { class: "secondary" }, "Pushmelding naar alle apps met meldingen aan."),
     h("div", { class: "form-grid" }, field("Tekst van de melding (optioneel)", message)),
-    automation ? h("h4", { class: "rule-conditions-only" }, "Als de voorwaarden niet meer gelden (optioneel)") : null,
-    automation ? h("h4", { class: "rule-manual-only" }, "Bij uitzetten (optioneel)") : null,
-    automation ? h("p", { class: "secondary" }, "Eén keer, nadat de automatisering is afgegaan (of de handmatige actie aan stond): bijvoorbeeld de airco weer uit, of de CV weer op schema.") : null,
-    automation ? otherwise.node : null,
     error,
     h("div", { class: "row form-actions" }, submit, h("button", { class: "btn", type: "button", onclick: onCancel }, "Annuleren")));
-
-  const syncStart = () => form.classList.toggle("manual", automation && start.value === "manual");
-  start.addEventListener("change", syncStart);
-  syncStart();
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     error.hidden = true;
-    const manual = automation && start.value === "manual";
-    // an automation (or a copy, which is saved switched off) made into a
-    // manual action is switched on: it only starts when the user starts it,
-    // and a switched-off action cannot be started from the dashboard
-    const enabled = manual && !rule.manual ? true : rule.enabled ?? true;
-    const body = {
-      kind: mode.kind, name: name.value, enabled, message: message.value, match: match.value,
-      for_s: Math.round(Number(duration.value || 0) * Number(durUnit.value)),
-      conditions: manual ? [] : [...conditions.children].map((row) => row.read()),
-      actions: automation ? then.read() : [{ type: "notify" }],
-      else_actions: automation ? otherwise.read() : [],
-      manual,
-    };
-    // a manual action has no time window to stop at
-    if (manual) body.actions = body.actions.map((a) => (a.type === "regulate" ? { ...a, stop_window: false, off_at_end: false } : a));
+    const body = ruleBody(rule, {
+      kind: mode.kind, name: name.value, message: message.value, match: match.value, forS: dur.seconds(), manual: false,
+      conditions: [...conditions.children].map((row) => row.read()), actions: [{ type: "notify" }], elseActions: [],
+    });
     submit.disabled = true;
     try {
       if (rule.id) await api("PUT", `/api/rules/${rule.id}`, body);
@@ -1276,6 +1064,17 @@ function ruleForm(rule, mode, onSaved, onCancel) {
   });
   return form;
 }
+
+/** The duration of a rule (for_s) as a number and a unit (seconds, minutes, hours); seconds() reads it back. */
+export function durationInputs(secs = 0) {
+  secs = secs || 0;
+  const [amount, unitValue] = secs && secs % 3600 === 0 ? [secs / 3600, "3600"] : secs % 60 === 0 ? [secs / 60, "60"] : [secs, "1"];
+  const input = h("input", { type: "number", min: 0, step: "any", inputmode: "decimal", value: amount, "aria-label": "Duur" });
+  const unit = select([["1", "seconden"], ["60", "minuten"], ["3600", "uur"]], unitValue, { "aria-label": "Eenheid" });
+  return { amount: input, unit, seconds: () => Math.round(Number(input.value || 0) * Number(unit.value)) };
+}
+export const DURATION_HINT = "0 = meteen; een korte onderbreking start de tijd opnieuw";
+export const PRICE_HELP = "All-in prijzen volgen je energiecontract (opslag, energiebelasting en btw); kaal is de marktprijs zonder btw. Uren vandaag goedkoper: bij lager dan 4 is het nu een van de 4 goedkoopste uren. Vergelijk met een getal, of met een andere waarde maal een factor. Voorbeeld: een half uur stoken kost 0,5 m³ gas of 0,8 kWh met de airco: 0,5 × gasprijs all-in hoger dan 0,8 × stroomprijs all-in betekent dat de airco goedkoper is.";
 
 // ---------- Web Push ----------
 

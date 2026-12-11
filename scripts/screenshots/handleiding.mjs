@@ -1,5 +1,7 @@
 // Screenshots for docs/GEBRUIKSHANDLEIDING.md (desktop 1200 px, phone 390 px, both at 2x)
 const card = (t) => `has('.card', ${JSON.stringify(t)})`;
+// Automatisering: the editor with its regulate action open; the save bar does not stick in a shot
+const EDIT_REGULATE = "click('Bewerken'); await wait(400); q('.auto-step[data-type=regulate] .auto-step-toggle')?.click(); await wait(300); qa('.auto-form-actions').forEach((e) => e.style.position = 'static')";
 export default [
   // ---- dashboard
   { name: 'dash-live', hash: '#/dashboard', wait: 6000, sel: "[q('.hero'), q('.tiles')]" },
@@ -30,8 +32,9 @@ export default [
   { name: 'meld-form', hash: '#/meldingen', steps: "click('Binnen te koud')", sel: "q('.rule-form')", maxH: 1800 },
   { name: 'meld-voorbeelden', hash: '#/meldingen', sel: "[byText('h3', 'Voorbeelden'), byText('h3', 'Voorbeelden').nextElementSibling]" },
   // ---- automatisering
-  { name: 'auto-kaart', hash: '#/automatisering', sel: "qa('.contract-list .card')[2]" },
-  { name: 'auto-form', hash: '#/automatisering', steps: "click('Bewerken', 2)", sel: "q('.rule-form')", maxH: 3200 },
+  // the rule that regulates the living room (rule 12 in data/shots); the form with its regulate action open
+  { name: 'auto-kaart', hash: '#/automatisering/12', sel: "q('.automations')", maxH: 1500 },
+  { name: 'auto-form', hash: '#/automatisering/12', steps: `${EDIT_REGULATE}`, sel: "q('.auto-form')", maxH: 3600 },
   // ---- apparaten
   { name: 'berichten', hash: '#/berichten', wait: 4000, sel: "[...qa('#view > .chart-head, #view > .card')]", maxH: 1100 },
   { name: 'berichten-icoon', hash: '#/dashboard', wait: 5000, sel: "q('.topbar')" },
@@ -47,7 +50,7 @@ export default [
   { name: 'bat-tegel', hash: '#/klimaat', wait: 6000, sel: "has('.plugin-tile', 'Thuisbatterij')" },
   { name: 'bat-stand', hash: '#/klimaat', wait: 6000, steps: "const s = has('.plugin-tile', 'Thuisbatterij').querySelector('select'); s.value = 'discharge_only'; s.dispatchEvent(new Event('change', { bubbles: true })); await wait(8000)", sel: "has('.plugin-tile', 'Thuisbatterij')" },
   { name: 'bat-plugin', hash: '#/instellingen', wait: 6000, steps: "qa('details').forEach(d => d.open = true)", sel: "has('.plugins .plugin-card', 'Thuisbatterij')" },
-  { name: 'bat-automatisering', hash: '#/automatisering', wait: 4000, steps: "click('Bewerken')", sel: "q('.rule-form')", maxH: 2400 },
+  { name: 'bat-automatisering', hash: '#/automatisering/nieuw', wait: 4000, steps: "has('.auto-template', 'Thuisbatterij').querySelector('button').click(); await wait(500); qa('.auto-step-toggle[aria-expanded]').forEach((b) => b.click()); qa('.auto-form-actions').forEach((e) => e.style.position = 'static')", sel: "q('.auto-form')", maxH: 2400 },
   // ---- instellingen
   { name: 'inst-plugins', hash: '#/instellingen', wait: 6000, steps: "qa('details').forEach(d => d.open = true)", sel: "[q('.plugins .plugin-card')]" },
   { name: 'inst-toevoegen', hash: '#/instellingen', wait: 6000, steps: "const s = has('.card', 'Plugin toevoegen').querySelector('select'); s.value = [...s.options].find(o => o.textContent.includes('tado')).value; s.dispatchEvent(new Event('change', { bubbles: true }))", sel: "has('.card', 'Plugin toevoegen')" },

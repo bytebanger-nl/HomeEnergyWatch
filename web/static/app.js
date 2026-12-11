@@ -3,7 +3,8 @@
 import { renderLive } from "./live.js";
 import { renderDevices } from "./devices.js";
 import { renderUsage } from "./usage.js";
-import { renderAlerts, renderAutomations } from "./rules.js";
+import { renderAlerts } from "./rules.js";
+import { renderAutomations } from "./automations.js";
 import { renderSettings } from "./settings.js";
 import { renderKlimaat } from "./klimaat.js";
 import { renderAdvice } from "./advice.js";

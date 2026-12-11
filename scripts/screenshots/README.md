@@ -23,7 +23,9 @@ they can be made again after a UI change.
    a settlement and 2026/27 with an advance), control allowed for the living
    room air conditioner, the alerts and automations, and a few own dashboard
    tiles. Pair the battery after every restart of the simulator (Apparaten →
-   Koppelen).
+   Koppelen). `bat-automatisering` also needs the plugin *Thuisbatterij (via
+   P1-meter)* with control allowed (add the P1's API v2 on port 18443 by hand
+   and pair it first); it opens the example from *Nieuwe automatisering*.
 
 3. Shoot:
 

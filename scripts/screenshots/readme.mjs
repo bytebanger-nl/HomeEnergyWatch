@@ -8,7 +8,7 @@ export default [
   { name: 'vergelijken', hash: '#/kosten', w: W, sel: "[byText('h2', 'Vergelijken'), qv('.compare-card')]", pad: 24 },
   { name: 'verwarming', hash: '#/verbruik', w: W, steps: "click('Verwarming'); await wait(1500); click('Verbruik'); await wait(800); click('Contractperiode')", full: true, maxH: 780 },
   { name: 'klimaat', hash: '#/klimaat', w: W, full: true, maxH: 1034 },
-  { name: 'automatisering', hash: '#/automatisering', w: W, full: true, maxH: 1092 },
+  { name: 'automatisering', hash: '#/automatisering/12', w: W, full: true, maxH: 1092 },
   { name: 'meldingen', hash: '#/meldingen', w: W, full: true, maxH: 1628 },
   { name: 'apparaten', hash: '#/apparaten', w: W, full: true, maxH: 1600 },
   { name: 'mobiel', hash: '#/dashboard', mobile: true, wait: 7000 },

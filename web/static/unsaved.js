@@ -26,20 +26,24 @@ function serialize(form) {
 /**
  * track registers a form. Until loaded() is called nothing counts as an edit,
  * so values filled in by asynchronous initialisation never raise the warning.
+ * snapshot() says what the form would save, as a string; by default the values
+ * of its fields. A form whose content is more than its fields (a list of steps
+ * that can be added, removed or moved) passes what it would send, so every
+ * such change counts too. reset() needs the default.
  */
-export function track(form) {
-  let baseline = null; // serialized values the server holds, null until loaded
+export function track(form, snapshot = () => serialize(form)) {
+  let baseline = null; // what the server holds (a snapshot), null until loaded
   const refresh = () => {
-    if (baseline === null || serialize(form) === baseline) dirty.delete(form);
+    if (baseline === null || snapshot() === baseline) dirty.delete(form);
     else dirty.add(form);
   };
   form.addEventListener("input", refresh);
   form.addEventListener("change", refresh);
   return {
     /** The values now shown are the saved ones. */
-    loaded() { baseline = serialize(form); refresh(); },
+    loaded() { baseline = snapshot(); refresh(); },
     /** Returns what a save will send; keep it for saved(). */
-    begin() { return serialize(form); },
+    begin() { return snapshot(); },
     /** The save succeeded: what was sent is saved; edits made meanwhile stay unsaved. */
     saved(sent) { baseline = sent; refresh(); },
     /** The app changed a field itself (for example a reset button). */
