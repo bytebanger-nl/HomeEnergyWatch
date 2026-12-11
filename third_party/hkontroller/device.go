@@ -68,13 +68,11 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	//	fmt.Println(string(dump))
 	//}
 
-	// make response channel
-	r.d.cc.response = make(chan *http.Response)
-	defer close(r.d.cc.response)
-	r.d.cc.resError = make(chan error)
-	defer close(r.d.cc.resError)
-	r.d.cc.wantResponse = true
-	defer func() { r.d.cc.wantResponse = false }()
+	// the background reader answers this request through its own reply slot;
+	// the slot is never closed, and it is cleared when the request returns
+	reply := newPendingReply()
+	r.d.cc.setPending(reply)
+	defer r.d.cc.setPending(nil)
 
 	// HomeWizard fork: the Tado Internet Bridge does not answer requests that
 	// carry Go's default User-Agent (Go-http-client/1.1). An empty value omits it.
@@ -96,10 +94,10 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	if r.d.cc.inBackground {
 		// select err or response
 		select {
-		case res := <-r.d.cc.response:
+		case res := <-reply.response:
 			//fmt.Println("case <- d.cc.response")
 			return res, err
-		case err := <-r.d.cc.resError:
+		case err := <-reply.resError:
 			//fmt.Println("case <- d.cc.resError")
 			return nil, err
 		case <-req.Context().Done():
@@ -368,7 +366,7 @@ func (d *Device) GetAccessories() error {
 	}
 	res, err := d.doRequest(req)
 	if err != nil {
-		return nil
+		return err
 	}
 
 	all, err := io.ReadAll(res.Body)

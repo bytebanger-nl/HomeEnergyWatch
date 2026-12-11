@@ -148,22 +148,64 @@ type conn struct {
 
 	onEvent func(*http.Response) // EVENT callback, when characteristic value updated
 
-	// indicates if response channel is open. it may be closed if request context was done
-	wantResponse bool
-	response     chan *http.Response // assume that one request wants one response
-	resError     chan error
+	// pending is the request that waits for the background reader's answer,
+	// nil when none does. Guarded by pmu: the reader and the requester run in
+	// different goroutines.
+	pmu     sync.Mutex
+	pending *pendingReply
+}
+
+// pendingReply carries one answer to one request. The channels are buffered
+// and never closed, so a reader that delivers after the requester gave up
+// neither blocks nor panics; the answer is then simply dropped.
+type pendingReply struct {
+	response chan *http.Response
+	resError chan error
+}
+
+func newPendingReply() *pendingReply {
+	return &pendingReply{
+		response: make(chan *http.Response, 1),
+		resError: make(chan error, 1),
+	}
 }
 
 func newConn(c net.Conn) *conn {
 	cc := &conn{
-		Conn:     c,
-		smu:      sync.Mutex{},
-		response: make(chan *http.Response),
-		resError: make(chan error),
-		closed:   false,
+		Conn:   c,
+		smu:    sync.Mutex{},
+		closed: false,
 	}
 
 	return cc
+}
+
+// setPending makes p the request that the next answer belongs to (nil clears it).
+func (c *conn) setPending(p *pendingReply) {
+	c.pmu.Lock()
+	c.pending = p
+	c.pmu.Unlock()
+}
+
+// deliver hands an answer or a read error to the request waiting for it, if any.
+func (c *conn) deliver(res *http.Response, err error) {
+	c.pmu.Lock()
+	p := c.pending
+	c.pmu.Unlock()
+	if p == nil {
+		return
+	}
+	if err != nil {
+		select {
+		case p.resError <- err:
+		default:
+		}
+		return
+	}
+	select {
+	case p.response <- res:
+	default:
+	}
 }
 
 func (c *conn) close() {
@@ -290,9 +332,7 @@ func (c *conn) loop() {
 			res, err := http.ReadResponse(rd, nil)
 			if err != nil {
 				log.Debug.Println("response error: ", err)
-				if c.wantResponse {
-					c.resError <- err
-				}
+				c.deliver(nil, err)
 				continue
 			}
 			//dump, err := httputil.DumpResponse(res, false)
@@ -306,18 +346,14 @@ func (c *conn) loop() {
 			res.Body.Close()
 			if err != nil {
 				log.Debug.Println("response body read error: ", err)
-				if c.wantResponse {
-					c.resError <- err
-				}
+				c.deliver(nil, err)
 				continue
 			}
 
 			// then assign new res.Body
 			res.Body = io.NopCloser(bytes.NewReader(all))
 
-			if c.wantResponse {
-				c.response <- res
-			}
+			c.deliver(res, nil)
 		}
 	}
 }
