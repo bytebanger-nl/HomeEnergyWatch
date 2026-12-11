@@ -28,10 +28,14 @@ type StoredContract struct {
 
 // Contracts returns all contracts ordered by start date.
 func (s *Store) Contracts(ctx context.Context, table ContractTable) ([]StoredContract, error) {
+	return contracts(ctx, s.db, table)
+}
+
+func contracts(ctx context.Context, db querier, table ContractTable) ([]StoredContract, error) {
 	if !table.valid() {
 		return nil, fmt.Errorf("unknown contract table %q", table)
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, start_date, data FROM `+string(table)+` ORDER BY start_date`)
+	rows, err := db.QueryContext(ctx, `SELECT id, start_date, data FROM `+string(table)+` ORDER BY start_date`)
 	if err != nil {
 		return nil, err
 	}

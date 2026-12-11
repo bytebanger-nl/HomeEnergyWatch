@@ -6,6 +6,7 @@
 // and the user's own Klimaat tiles (tiles.js).
 import { state, subscribe, applyDevice, applyControl, controlStatus, controlBusy, controlNote, rateKey } from "./app.js";
 import { sparkline } from "./charts.js";
+import { createCostFeed } from "./costfeed.js";
 import { priceCard } from "./prices.js";
 import { dashboard } from "./dashboard.js";
 import { heatingCard } from "./heating.js";
@@ -39,13 +40,21 @@ export function renderLive(view) {
 // after "heating" by default. Each makes its node only when it is shown.
 function standardTiles() {
   const p1Today = (k) => { const p = p1Device(); return p ? today(p, k) : undefined; };
+  // kWh counted since midnight; unknown (no value at midnight) is shown as such
+  const energyToday = (k, color) => {
+    const kwh = p1Today(k);
+    return { value: energy(kwh), color, hint: kwh == null ? "geen meterstand van middernacht" : null };
+  };
   return [
-    valueTile("import", "Afname vandaag", () => p1Device() && { value: energy(p1Today("energy_import_kwh")), color: "import" }),
-    valueTile("export", "Teruglevering vandaag", () => p1Device() && { value: energy(p1Today("energy_export_kwh")), color: "export" }),
+    valueTile("import", "Afname vandaag", () => p1Device() && energyToday("energy_import_kwh", "import")),
+    valueTile("export", "Teruglevering vandaag", () => p1Device() && energyToday("energy_export_kwh", "export")),
     valueTile("gas", "Gas vandaag", () => {
       const p = p1Device();
       if (!p || !measuresGas(p)) return null;
-      return { value: gas(today(p, "gas_m3")), color: "gas", hint: p.reading?.gas_time ? `meterstand ${ago(p.reading.gas_time)}` : null };
+      const m3 = today(p, "gas_m3");
+      // unknown until the gateway has stored the meter at midnight (see costs' today block)
+      if (m3 == null) return { value: gas(null), color: "gas", hint: "geen meterstand van middernacht" };
+      return { value: gas(m3), color: "gas", hint: p.reading?.gas_time ? `meterstand ${ago(p.reading.gas_time)}` : null };
     }),
     valueTile("water", "Water vandaag", () => {
       const w = waterDevice();
@@ -140,36 +149,21 @@ function devicesTile() {
 // Devices whose usage can be priced on its own (Calculator.Usage).
 const USAGE_KINDS = new Set(["socket", "kwh"]);
 
-// usageCostLoader fetches what each socket and kWh meter's import cost today
-// (contract prices with tax and VAT, no fixed costs, per finished quarter)
-// and puts it on its card; refreshed every minute like the cost cards.
+// usageCostLoader puts what each socket and kWh meter's import cost today
+// (contract prices with tax and VAT, no fixed costs, per finished quarter) on
+// its card: a subscription to the cost feed, one per device.
 function usageCostLoader(cards) {
-  let ids = [];
-  let timer = null;
-  let seq = 0;
-  const load = async () => {
-    const n = ++seq;
-    const now = new Date();
-    const to = new Date(now.getTime() + 24 * 3600e3);
-    await Promise.all(ids.map(async (id) => {
-      let b = null;
-      try {
-        const res = await api("GET", `/api/costs?scope=usage&device=${encodeURIComponent(id)}&from=${now.toISOString()}&to=${to.toISOString()}&bucket=day`);
-        b = res.result.buckets[0] || null;
-      } catch { /* no cost model or contract (503): no amount */ }
-      if (n === seq) cards.get(id)?.setCost(b);
-    }));
-  };
+  const subs = new Map(); // device id -> unsubscribe
   return {
     devices(next) {
-      const key = next.join(",");
-      if (key === ids.join(",")) return;
-      ids = next;
-      clearInterval(timer);
-      timer = ids.length ? setInterval(load, COSTS_REFRESH_MS) : null;
-      if (ids.length) load();
+      for (const [id, off] of subs) if (!next.includes(id)) { off(); subs.delete(id); }
+      for (const id of next) {
+        if (subs.has(id)) continue;
+        subs.set(id, costFeed.subscribe(`/api/costs?scope=usage&device=${encodeURIComponent(id)}`,
+          (res) => cards.get(id)?.setCost(res?.result.buckets[0] || null)));
+      }
     },
-    stop() { clearInterval(timer); timer = null; seq++; },
+    stop() { for (const off of subs.values()) off(); subs.clear(); },
   };
 }
 
@@ -183,30 +177,45 @@ const ENERGY_NO_CONTRACT = [
   " om hier te zien wat stroom, gas en vaste kosten je vandaag tot nu toe kosten.",
 ];
 const hasGas = (b, device) => measuresGas(device) || b.gas_m3 || b.gas_eur || b.gas_tax_eur;
-const electricityRow = (b) => {
-  const exported = credit(b);
-  return costRow("Stroom (netto)", eur(electricity(b) - exported), "import",
-    exported ? `${eur(electricity(b))} afname − ${eur(exported)} teruglevering` : `${energy(b.import_kwh).join(" ")} afname`);
+// The cost rows read the processed quarter hours. Each meter has its own
+// coverage (b.through for the import, b.gas_through for the gas), and the
+// live reading can be further along or behind: t.difference is the signed
+// difference, shown neutrally because its cause (estimates, gaps, a reset)
+// is not known here.
+const coverageOf = (label, time) => (time ? `${label} verwerkt t/m ${dates.time(new Date(time))}` : "");
+const difference = (d, fmt) => {
+  if (d == null || Math.abs(d) < 0.0005) return "";
+  return `verschil met de meterstand ${d > 0 ? "+" : "−"}${fmt(Math.abs(d)).join(" ")}`;
 };
-const gasRow = (b) => costRow("Gas", eur(gasCost(b)), "gas", gas(b.gas_m3).join(" "));
+// the live count of a counter is unknown until its value at midnight is stored
+const midnightUnknown = (t, key) => (t && t.live[key] == null ? "meterstand van middernacht onbekend" : "");
+const incomplete = (ok) => (ok ? "" : "kosten onvolledig");
+const electricityRow = (b, t) => {
+  const exported = credit(b);
+  const hint = exported ? `${eur(electricity(b))} afname − ${eur(exported)} teruglevering` : `${energy(b.import_kwh).join(" ")} afname`;
+  return costRow("Stroom (netto)", eur(b.electricity_net_eur), "import",
+    [hint, difference(t?.difference.import_kwh, energy), midnightUnknown(t, "import_kwh"), coverageOf("stroom", b.through), incomplete(b.complete_electricity)].filter(Boolean).join(" · "));
+};
+const gasRow = (b, t) => costRow("Gas", eur(gasCost(b)), "gas",
+  [gas(b.gas_m3).join(" "), difference(t?.difference.gas_m3, gas), midnightUnknown(t, "gas_m3"), coverageOf("gas", b.gas_through), incomplete(b.complete_gas)].filter(Boolean).join(" · "));
 
 const ENERGY_COSTS = {
   key: "costs-energy", title: "Energiekosten vandaag", api: "/api/costs", device: () => p1Device(), part: null,
   noContract: ENERGY_NO_CONTRACT,
-  rows: (b, device) => [electricityRow(b), hasGas(b, device) ? gasRow(b) : null],
+  rows: (b, device, t) => [electricityRow(b, t), hasGas(b, device) ? gasRow(b, t) : null],
 };
 
 const ELECTRICITY_COSTS = {
   key: "costs-electricity", title: "Stroomkosten vandaag", api: "/api/costs", device: () => p1Device(), part: "electricity",
   noContract: ENERGY_NO_CONTRACT,
-  rows: (b) => [electricityRow(b)],
+  rows: (b, device, t) => [electricityRow(b, t)],
 };
 
 const GAS_COSTS = {
   key: "costs-gas", title: "Gaskosten vandaag", api: "/api/costs", device: () => p1Device(), part: "gas",
   noContract: ENERGY_NO_CONTRACT,
   shown: hasGas, // a P1 meter without gas has no gas costs
-  rows: (b) => [gasRow(b)],
+  rows: (b, device, t) => [gasRow(b, t)],
 };
 
 const WATER_COSTS = {
@@ -224,6 +233,9 @@ const WATER_COSTS = {
 
 const COSTS_REFRESH_MS = 60e3; // quarter hours are recomputed every minute
 
+// costFeed: the dashboard's cost requests (costfeed.js).
+const costFeed = createCostFeed({ api, intervalMs: COSTS_REFRESH_MS });
+
 // todayCostsCard shows what today has cost so far according to the contract
 // of kind k (ENERGY_COSTS, ELECTRICITY_COSTS, GAS_COSTS or WATER_COSTS): the
 // usage-dependent rows and the part's share of the fixed costs, plus the
@@ -232,27 +244,9 @@ const COSTS_REFRESH_MS = 60e3; // quarter hours are recomputed every minute
 function todayCostsCard(k) {
   const node = h("section", { class: "card today-costs", hidden: true, "aria-label": k.title, "aria-live": "polite" });
   let device = null;
-  let timer = null;
-  let seq = 0;
+  let unsubscribe = null;
 
-  const load = async () => {
-    const id = device;
-    if (!id) return;
-    const n = ++seq;
-    // the gateway floors 'from' to its own local midnight and stops at now
-    const now = new Date();
-    const to = new Date(now.getTime() + 24 * 3600e3);
-    try {
-      const res = await api("GET", `${k.api}?device=${encodeURIComponent(id)}&from=${now.toISOString()}&to=${to.toISOString()}&bucket=day`);
-      if (n !== seq) return;
-      draw(res.result.buckets[0]);
-    } catch {
-      if (n !== seq) return;
-      node.hidden = true; // no cost model (503) or no such meter (404); retried on the next tick
-    }
-  };
-
-  const draw = (b) => {
+  const draw = (b, t) => {
     const dev = state.devices.get(device);
     if (!b || (k.shown && !k.shown(b, dev))) { node.hidden = true; return; }
     node.hidden = false;
@@ -262,10 +256,10 @@ function todayCostsCard(k) {
         ...k.noContract.map((part) => (Array.isArray(part) ? h("a", { href: part[0] }, part[1]) : part))));
       return;
     }
-    const missing = partMissing(b.missing, k.part);
+    const missing = partMissing(b, k.part);
     const provisional = Object.values(missing).some((n) => n > 0);
     if (provisional) head.append(h("span", { class: "badge provisional", title: shortMissingText(missing) }, "Voorlopig"));
-    const rows = k.rows(b, dev).filter(Boolean);
+    const rows = k.rows(b, dev, t).filter(Boolean);
     rows.push(costRow("Vaste kosten", eur(fixedCost(b, k.part)), "fixed", "dagdeel tot nu toe"));
     node.replaceChildren(
       head,
@@ -276,21 +270,21 @@ function todayCostsCard(k) {
         h("div", { class: "today-costs-rows" }, ...rows)),
       h("p", { class: "hint" },
         provisional ? `Voorlopig: ${shortMissingText(missing)}. ` : "",
-        `Per afgerond kwartier, bijgewerkt ${dates.short(new Date())}.`),
+        `Stand van ${dates.time(new Date(t?.as_of ?? Date.now()))}; kosten per afgerond kwartier.`),
     );
   };
 
-  const stop = () => { clearInterval(timer); timer = null; seq++; };
+  const show = (res) => draw(res?.result.buckets[0], res?.today);
+  const stop = () => { unsubscribe?.(); unsubscribe = null; device = null; };
   return {
     node,
     stop,
     setDevice(id) {
       if (id === device) return;
-      device = id || null;
       stop();
+      device = id || null;
       if (!device) { node.hidden = true; return; }
-      load();
-      timer = setInterval(load, COSTS_REFRESH_MS);
+      unsubscribe = costFeed.subscribe(`${k.api}?device=${encodeURIComponent(device)}`, show);
     },
   };
 }

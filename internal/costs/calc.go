@@ -32,11 +32,22 @@ const MaxHourSpan = 8 * 24 * time.Hour
 // Bucket holds energy and costs of one period. Amounts are euros incl. VAT;
 // ExportEUR and NettingEUR are credits (what you get back).
 type Bucket struct {
-	Start     time.Time `json:"start"`
-	ImportKWh float64   `json:"import_kwh"`
-	ExportKWh float64   `json:"export_kwh"`
-	GasM3     float64   `json:"gas_m3"`
-	WaterM3   float64   `json:"water_m3"`
+	Start time.Time `json:"start"`
+	// Through is the time up to which the bucket is processed: every quarter
+	// hour from its start to here is settled and counted, with a gap or an
+	// unsettled quarter hour ending it. An aggregate follows its parts in time
+	// order, so a gap in one day shows at the month or year. It says nothing
+	// about the prices: missing prices are in Missing and the Complete flags.
+	Through    time.Time `json:"through,omitzero"`
+	GasThrough time.Time `json:"gas_through,omitzero"`
+	// end is where the bucket ends (a day, an hour, or the cut-off of the
+	// request); a bucket is processed to its end when Through reaches it
+	end time.Time
+
+	ImportKWh float64 `json:"import_kwh"`
+	ExportKWh float64 `json:"export_kwh"`
+	GasM3     float64 `json:"gas_m3"`
+	WaterM3   float64 `json:"water_m3"`
 
 	ElectricityEUR    float64 `json:"electricity_eur"`     // supply: market price + markup, or the fixed rate
 	ElectricityTaxEUR float64 `json:"electricity_tax_eur"` // energy tax on import
@@ -50,8 +61,28 @@ type Bucket struct {
 	FixedGasEUR       float64 `json:"fixed_gas_eur"`       // the part of FixedEUR that belongs to gas (MonthlyCost.part); the rest is electricity
 	TotalEUR          float64 `json:"total_eur"`
 
+	// Derived amounts the pages show side by side, computed here once so no
+	// page repeats the arithmetic. Electricity and gas split the total: their
+	// parts add up to TotalEUR without water.
+	ElectricityGrossEUR float64 `json:"electricity_gross_eur"` // supply + energy tax, before credits
+	CreditEUR           float64 `json:"credit_eur"`            // export + netting: money back
+	ElectricityNetEUR   float64 `json:"electricity_net_eur"`   // gross − credit
+	GasGrossEUR         float64 `json:"gas_gross_eur"`         // gas supply + tax
+	WaterGrossEUR       float64 `json:"water_gross_eur"`       // water supply + tax
+	FixedElectricityEUR float64 `json:"fixed_electricity_eur"` // FixedEUR − FixedGasEUR
+	ElectricityPartEUR  float64 `json:"electricity_part_eur"`  // net electricity + fixed electricity
+	GasPartEUR          float64 `json:"gas_part_eur"`          // gas + tax + fixed gas
+	VariableEUR         float64 `json:"variable_eur"`          // TotalEUR − FixedEUR
+
 	Complete bool    `json:"complete"`
 	Missing  Missing `json:"missing"`
+	// Per part: what is missing for that part alone, without the market
+	// prices of the other part (electricity needs gas prices from the gas
+	// part's view, and the reverse). Complete per part likewise.
+	MissingElectricity  Missing `json:"missing_electricity"`
+	MissingGas          Missing `json:"missing_gas"`
+	CompleteElectricity bool    `json:"complete_electricity"`
+	CompleteGas         bool    `json:"complete_gas"`
 
 	// the part of the costs that belongs to the gas advance: gas supply and
 	// tax (gasVar) and the gas fixed costs (gasFixed) of days under a
@@ -103,6 +134,14 @@ type Missing struct {
 func (m Missing) any() bool { return m != Missing{} }
 
 func (b *Bucket) add(o *Bucket) {
+	// the run continues while every earlier part is processed to its end
+	if b.end.IsZero() || b.Through.Equal(b.end) {
+		b.Through = o.Through
+	}
+	if b.end.IsZero() || b.GasThrough.Equal(b.end) {
+		b.GasThrough = o.GasThrough
+	}
+	b.end = o.end
 	b.ImportKWh += o.ImportKWh
 	b.ExportKWh += o.ExportKWh
 	b.GasM3 += o.GasM3
@@ -130,8 +169,27 @@ func (b *Bucket) add(o *Bucket) {
 func (b *Bucket) finish() {
 	b.TotalEUR = b.ElectricityEUR + b.ElectricityTaxEUR + b.GasEUR + b.GasTaxEUR + b.WaterEUR + b.WaterTaxEUR + b.FixedEUR - b.ExportEUR - b.NettingEUR
 	b.Complete = !b.Missing.any()
+	b.MissingElectricity = b.Missing
+	b.MissingElectricity.GasPrices = 0 // the gas prices belong to the gas part
+	b.MissingGas = b.Missing
+	b.MissingGas.Prices = 0 // the electricity prices belong to the electricity part
+	b.CompleteElectricity = !b.MissingElectricity.any()
+	b.CompleteGas = !b.MissingGas.any()
+
+	b.ElectricityGrossEUR = b.ElectricityEUR + b.ElectricityTaxEUR
+	b.CreditEUR = b.ExportEUR + b.NettingEUR
+	b.ElectricityNetEUR = b.ElectricityGrossEUR - b.CreditEUR
+	b.GasGrossEUR = b.GasEUR + b.GasTaxEUR
+	b.WaterGrossEUR = b.WaterEUR + b.WaterTaxEUR
+	b.FixedElectricityEUR = b.FixedEUR - b.FixedGasEUR
+	b.ElectricityPartEUR = b.ElectricityNetEUR + b.FixedElectricityEUR
+	b.GasPartEUR = b.GasGrossEUR + b.FixedGasEUR
+	b.VariableEUR = b.TotalEUR - b.FixedEUR
+
 	for _, v := range []*float64{&b.ImportKWh, &b.ExportKWh, &b.GasM3, &b.ElectricityEUR, &b.ElectricityTaxEUR,
-		&b.ExportEUR, &b.NettingEUR, &b.GasEUR, &b.GasTaxEUR, &b.WaterM3, &b.WaterEUR, &b.WaterTaxEUR, &b.FixedEUR, &b.FixedGasEUR, &b.TotalEUR} {
+		&b.ExportEUR, &b.NettingEUR, &b.GasEUR, &b.GasTaxEUR, &b.WaterM3, &b.WaterEUR, &b.WaterTaxEUR, &b.FixedEUR, &b.FixedGasEUR, &b.TotalEUR,
+		&b.ElectricityGrossEUR, &b.CreditEUR, &b.ElectricityNetEUR, &b.GasGrossEUR, &b.WaterGrossEUR,
+		&b.FixedElectricityEUR, &b.ElectricityPartEUR, &b.GasPartEUR, &b.VariableEUR} {
 		*v = math.Round(*v*1e6) / 1e6
 	}
 }
@@ -265,12 +323,21 @@ func (c *Calculator) Calculate(ctx context.Context, deviceID string, from, to ti
 	if err := checkBucket(bucket); err != nil {
 		return nil, err
 	}
-	if bucket == BucketHour {
-		return c.hourly(ctx, deviceID, from, to, false)
+	in, err := c.load(ctx, deviceID, from, to)
+	if err != nil {
+		return nil, err
 	}
-	now := c.now()
+	return c.calculate(in, from, to, bucket, c.now())
+}
+
+// calculate prices the inputs over [from, to) with the clock at now: the days,
+// the settled quarter hours and the hours are all judged at that moment.
+func (c *Calculator) calculate(in *inputs, from, to time.Time, bucket string, now time.Time) (*Result, error) {
+	if bucket == BucketHour {
+		return c.hourly(in, from, to, false, now)
+	}
 	return c.aggregate(from, to, bucket, now, func(ys, end time.Time) ([]*dayEntry, error) {
-		return c.year(ctx, deviceID, ys, end, now)
+		return c.year(in, ys, end, now)
 	})
 }
 
@@ -287,20 +354,21 @@ func (c *Calculator) Usage(ctx context.Context, deviceID string, from, to time.T
 	if err := checkBucket(bucket); err != nil {
 		return nil, err
 	}
-	if bucket == BucketHour {
-		return c.hourly(ctx, deviceID, from, to, true)
-	}
-	timeline, err := c.Contracts.List(ctx)
+	in, err := c.load(ctx, deviceID, from, to)
 	if err != nil {
 		return nil, err
 	}
+	if bucket == BucketHour {
+		return c.hourly(in, from, to, true, c.now())
+	}
 	start := floor(from, BucketDay, c.loc())
-	return c.aggregate(from, to, bucket, c.now(), func(ys, end time.Time) ([]*dayEntry, error) {
+	now := c.now()
+	return c.aggregate(from, to, bucket, now, func(ys, end time.Time) ([]*dayEntry, error) {
 		ye := yearEnd(ys, end)
 		if ys.Before(start) {
 			ys = start // no net metering, so no need to start on 1 January
 		}
-		return c.computeWith(ctx, deviceID, timeline, ys, ye, 0, 0, computeOpts{usage: true})
+		return c.computeWith(in, in.timeline, ys, ye, 0, 0, computeOpts{usage: true, now: now}), nil
 	})
 }
 
@@ -326,7 +394,7 @@ func checkBucket(bucket string) error {
 // the net metering state at the start of the first day from the cached days
 // before it) and split per hour; usage is Usage's variant. Fixed costs are
 // spread evenly over the hours of a day. Not cached.
-func (c *Calculator) hourly(ctx context.Context, deviceID string, from, to time.Time, usage bool) (*Result, error) {
+func (c *Calculator) hourly(in *inputs, from, to time.Time, usage bool, now time.Time) (*Result, error) {
 	if usage && c.water() {
 		return nil, fmt.Errorf("apparaatkosten alleen voor stroom")
 	}
@@ -334,7 +402,6 @@ func (c *Calculator) hourly(ctx context.Context, deviceID string, from, to time.
 		return nil, fmt.Errorf("per uur kan hooguit %d dagen", int(MaxHourSpan.Hours()/24))
 	}
 	loc := c.loc()
-	now := c.now()
 	day := floor(from, BucketDay, loc)
 	end := to
 	if now.Before(end) {
@@ -344,14 +411,10 @@ func (c *Calculator) hourly(ctx context.Context, deviceID string, from, to time.
 	if !end.After(day) {
 		return res, nil
 	}
-	timeline, err := c.Contracts.List(ctx)
-	if err != nil {
-		return nil, err
-	}
 	var cumImport, cumExport float64
 	if ys := floor(day, BucketYear, loc); !usage && day.After(ys) {
 		// net metering (and the water tax cap) run per calendar year
-		before, err := c.year(ctx, deviceID, ys, day, now)
+		before, err := c.year(in, ys, day, now)
 		if err != nil {
 			return nil, err
 		}
@@ -365,10 +428,7 @@ func (c *Calculator) hourly(ctx context.Context, deviceID string, from, to time.
 	var days []*dayEntry
 	for start := day; start.Before(end); {
 		segEnd := yearEnd(floor(start, BucketYear, loc), end)
-		seg, err := c.computeWith(ctx, deviceID, timeline, start, segEnd, cumImport, cumExport, computeOpts{usage: usage, hours: true})
-		if err != nil {
-			return nil, err
-		}
+		seg := c.computeWith(in, in.timeline, start, segEnd, cumImport, cumExport, computeOpts{usage: usage, hours: true, now: now})
 		days = append(days, seg...)
 		start, cumImport, cumExport = segEnd, 0, 0
 	}
@@ -449,21 +509,9 @@ func (c *Calculator) aggregate(from, to time.Time, bucket string, now time.Time,
 
 // year returns the days of the year that starts at ys, up to end: the cached
 // finished days from 1 January plus the newly calculated rest.
-func (c *Calculator) year(ctx context.Context, deviceID string, ys, end, now time.Time) ([]*dayEntry, error) {
+func (c *Calculator) year(in *inputs, ys, end, now time.Time) ([]*dayEntry, error) {
 	ye := yearEnd(ys, end)
-	var out []*dayEntry
-	c.mu.Lock()
-	gen := c.gen
-	cache := c.days[deviceID]
-	d := ys
-	for ; d.Before(ye); d = d.AddDate(0, 0, 1) {
-		e, ok := cache[d.Unix()]
-		if !ok {
-			break
-		}
-		out = append(out, e)
-	}
-	c.mu.Unlock()
+	out, d, useCache := c.cachedDays(in, ys, ye)
 	if !d.Before(ye) {
 		return out, nil
 	}
@@ -472,39 +520,64 @@ func (c *Calculator) year(ctx context.Context, deviceID string, ys, end, now tim
 		last := out[len(out)-1]
 		cumImport, cumExport = last.cumImport, last.cumExport
 	}
-	fresh, err := c.compute(ctx, deviceID, d, ye, cumImport, cumExport)
-	if err != nil {
-		return nil, err
-	}
-	c.mu.Lock()
-	if c.gen == gen { // nothing changed while calculating
-		if c.days == nil {
-			c.days = map[string]map[int64]*dayEntry{}
-		}
-		if c.days[deviceID] == nil {
-			c.days[deviceID] = map[int64]*dayEntry{}
-		}
-		settled := now.Add(-c.Settle)
-		for _, e := range fresh {
-			// finished days only, once their last quarter hour can be stored,
-			// and only when computed up to their end
-			if e.full && !e.bucket.Start.AddDate(0, 0, 1).After(settled) {
-				c.days[deviceID][e.bucket.Start.Unix()] = e
-			}
-		}
-	}
-	c.mu.Unlock()
+	fresh := c.compute(in, d, ye, cumImport, cumExport, now)
+	c.storeDays(in, useCache, fresh, now)
 	return append(out, fresh...), nil
 }
 
-// compute calculates the days in [from, end); from is a local midnight and
-// the net metering state is the one at from.
-func (c *Calculator) compute(ctx context.Context, deviceID string, from, end time.Time, cumImport, cumExport float64) ([]*dayEntry, error) {
-	timeline, err := c.Contracts.List(ctx)
-	if err != nil {
-		return nil, err
+// cachedDays returns the cached days of the year that starts at ys, from ys
+// up to the first day that is not cached (d). They belong to the data of the
+// current generation only: after a write they may be newer than the inputs,
+// so nothing is read from the cache then (or with direct inputs). useCache
+// reports whether the days calculated from in may be stored.
+func (c *Calculator) cachedDays(in *inputs, ys, ye time.Time) (out []*dayEntry, d time.Time, useCache bool) {
+	d = ys
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	useCache = !in.direct && c.gen == in.gen
+	if !useCache {
+		return nil, d, false
 	}
-	return c.computeWith(ctx, deviceID, timeline, from, end, cumImport, cumExport, computeOpts{})
+	cache := c.days[in.deviceID]
+	for ; d.Before(ye); d = d.AddDate(0, 0, 1) {
+		e, ok := cache[d.Unix()]
+		if !ok {
+			break
+		}
+		out = append(out, e)
+	}
+	return out, d, true
+}
+
+// storeDays caches the finished days of fresh, calculated from in. Nothing is
+// stored when the inputs are no longer current: a write (Invalidate) during
+// the calculation makes them stale, and that must not republish their days.
+func (c *Calculator) storeDays(in *inputs, useCache bool, fresh []*dayEntry, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !useCache || c.gen != in.gen {
+		return
+	}
+	if c.days == nil {
+		c.days = map[string]map[int64]*dayEntry{}
+	}
+	if c.days[in.deviceID] == nil {
+		c.days[in.deviceID] = map[int64]*dayEntry{}
+	}
+	settled := now.Add(-c.Settle)
+	for _, e := range fresh {
+		// finished days only, once their last quarter hour can be stored,
+		// and only when computed up to their end
+		if e.full && !e.bucket.Start.AddDate(0, 0, 1).After(settled) {
+			c.days[in.deviceID][e.bucket.Start.Unix()] = e
+		}
+	}
+}
+
+// compute calculates the days in [from, end) from the inputs; from is a local
+// midnight and the net metering state is the one at from.
+func (c *Calculator) compute(in *inputs, from, end time.Time, cumImport, cumExport float64, now time.Time) []*dayEntry {
+	return c.computeWith(in, in.timeline, from, end, cumImport, cumExport, computeOpts{now: now})
 }
 
 // computeOpts are the variants of computeWith.
@@ -517,31 +590,20 @@ type computeOpts struct {
 	usage bool
 	// hours also splits each day per hour (dayEntry.hours)
 	hours bool
+	// now is the clock of this calculation: quarter hours that ended after
+	// now minus Settle are not final yet
+	now time.Time
 }
 
 // computeWith is compute with a given timeline.
-func (c *Calculator) computeWith(ctx context.Context, deviceID string, timeline Timeline, from, end time.Time, cumImport, cumExport float64, opts computeOpts) ([]*dayEntry, error) {
+// computeWith prices the inputs over [from, end) with the given timeline: a
+// scenario passes another tariff context and the same measurements.
+func (c *Calculator) computeWith(in *inputs, timeline Timeline, from, end time.Time, cumImport, cumExport float64, opts computeOpts) []*dayEntry {
 	loc := c.loc()
 	// quarter hours that ended after this may not be stored yet: they are
 	// not counted as missing
-	settled := c.now().Add(-c.Settle)
-	quarters, err := c.Store.Quarters(ctx, deviceID, from, end)
-	if err != nil {
-		return nil, err
-	}
-	first, err := c.measuredFrom(ctx, deviceID)
-	if err != nil {
-		return nil, err
-	}
-	var power, gas []store.MarketPrice
-	if !c.water() {
-		if power, err = c.Store.Prices(ctx, prices.Market, from, end); err != nil {
-			return nil, err
-		}
-		if gas, err = c.Store.Prices(ctx, prices.GasMarket, from, end); err != nil {
-			return nil, err
-		}
-	}
+	settled := opts.now.Add(-c.Settle)
+	quarters, first, power, gas := in.quartersIn(from, end), in.first, in.power, in.gas
 	qi := 0
 	var out []*dayEntry
 	for d := from; d.Before(end); d = d.AddDate(0, 0, 1) {
@@ -556,12 +618,22 @@ func (c *Calculator) computeWith(ctx context.Context, deviceID string, timeline 
 		measured := 0
 		// per hour: each quarter is priced into its hour, the day is their sum
 		var hourMeasured []int
+		var hourCov []coverage
 		if opts.hours {
 			for t := d; t.Before(upTo); t = t.Add(time.Hour) {
-				e.hours = append(e.hours, Bucket{Start: t})
+				hEnd := t.Add(time.Hour)
+				if hEnd.After(upTo) {
+					hEnd = upTo
+				}
+				e.hours = append(e.hours, Bucket{Start: t, end: hEnd})
 			}
 			hourMeasured = make([]int, len(e.hours))
+			hourCov = make([]coverage, len(e.hours))
+			for i := range e.hours {
+				hourCov[i] = newCoverage(e.hours[i].Start, first)
+			}
 		}
+		dayCov := newCoverage(d, first)
 		for ; qi < len(quarters) && quarters[qi].Start.Before(dayEnd); qi++ {
 			q := quarters[qi]
 			target := b
@@ -599,6 +671,13 @@ func (c *Calculator) computeWith(ctx context.Context, deviceID string, timeline 
 					target.Missing.Partial++
 				}
 			}
+			// a run only takes measured quarter hours: estimates and resets end it
+			isMeasured := counted && final && q.Quality == history.QualityComplete
+			gasMeasured := isMeasured && q.GasM3 != nil
+			dayCov.step(q.Start, isMeasured, gasMeasured)
+			if hi >= 0 {
+				hourCov[hi].step(q.Start, isMeasured, gasMeasured)
+			}
 			if counted && final {
 				measured++
 				if hi >= 0 {
@@ -608,8 +687,13 @@ func (c *Calculator) computeWith(ctx context.Context, deviceID string, timeline 
 			cumImport, cumExport = c.price(target, q, contract, power, gas, cumImport, cumExport, loc, opts.rulesYear)
 		}
 		for i := range e.hours {
+			e.hours[i].Through, e.hours[i].GasThrough = hourCov[i].ends()
 			b.add(&e.hours[i])
 		}
+		// the day's Through is its own unbroken run: an hour after a gap
+		// does not move it past the gap
+		b.Through, b.GasThrough = dayCov.ends()
+		b.end = upTo
 		// expected quarter hours up to now (a DST day has 92 or 100), without
 		// the ones that may still change
 		expEnd := upTo
@@ -657,7 +741,7 @@ func (c *Calculator) computeWith(ctx context.Context, deviceID string, timeline 
 		e.cumImport, e.cumExport = cumImport, cumExport
 		out = append(out, e)
 	}
-	return out, nil
+	return out
 }
 
 // later returns the later of a and b.
@@ -674,19 +758,6 @@ func quartersIn(from, to time.Time) int {
 		return 0
 	}
 	return int(to.Sub(from) / (15 * time.Minute))
-}
-
-// measuredFrom is when the history of a device starts (Store.MeasuredFrom):
-// before it no quarter hour is expected, so the days before a device was
-// added (or before the oldest imported export) and the first quarter hours
-// of its first day are not missing. A device without any history has
-// everything missing (the zero time).
-func (c *Calculator) measuredFrom(ctx context.Context, deviceID string) (time.Time, error) {
-	first, ok, err := c.Store.MeasuredFrom(ctx, deviceID)
-	if err != nil || !ok {
-		return time.Time{}, err
-	}
-	return first, nil
 }
 
 // quarter adds the energy and costs of one quarter hour to b and returns

@@ -146,13 +146,11 @@ func costFetch(calc *costs.Calculator, deviceID string, kind homewizard.Kind, lo
 	addS("total_eur", "Totaal", func(b *costs.Bucket) float64 { return b.TotalEUR })
 	switch kind {
 	case homewizard.KindP1:
-		addS("electricity_eur", "Stroom", func(b *costs.Bucket) float64 {
-			return b.ElectricityEUR + b.ElectricityTaxEUR - b.ExportEUR - b.NettingEUR
-		})
-		addS("gas_eur", "Gas", func(b *costs.Bucket) float64 { return b.GasEUR + b.GasTaxEUR })
+		addS("electricity_eur", "Stroom", func(b *costs.Bucket) float64 { return b.ElectricityNetEUR })
+		addS("gas_eur", "Gas", func(b *costs.Bucket) float64 { return b.GasGrossEUR })
 		addS("fixed_eur", "Vaste kosten", func(b *costs.Bucket) float64 { return b.FixedEUR })
 	case homewizard.KindWater:
-		addS("water_eur", "Water", func(b *costs.Bucket) float64 { return b.WaterEUR + b.WaterTaxEUR })
+		addS("water_eur", "Water", func(b *costs.Bucket) float64 { return b.WaterGrossEUR })
 		addS("fixed_eur", "Vaste kosten", func(b *costs.Bucket) float64 { return b.FixedEUR })
 	}
 	return series, func(ctx context.Context, spans []Span) ([]Values, error) {

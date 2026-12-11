@@ -159,6 +159,91 @@ de saldering van af en worden dus ook opnieuw berekend.
   minstens 92% van zijn kwartieren (`day_min_pct`) telt als gemeten; de
   ontbrekende kwartieren krijgen het daggemiddelde (teruglevering naar
   daglicht, `fillDay`).
+- `through` van een periode is de tijd tot waar de volumes aaneengesloten
+  gemeten zijn: van het begin van de periode tot het eerste kwartier dat
+  ontbreekt, geschat (`partial`), afwijkend (`anomalous`, zoals een meterreset)
+  of nog niet afgerond is. Alleen `complete` kwartieren verlengen de run. Het
+  stroomvolume en het gas hebben elk hun eigen run (`through` en
+  `gas_through`): een gat in het gas houdt het gas op, niet de stroom. Begint
+  de meting na het begin van de periode, dan telt de periode als gemeten tot
+  haar begin, nooit tot het begin van de meting. Een periode zonder kwartieren
+  is verwerkt tot haar begin. Een samengestelde periode (maand, jaar, totaal)
+  volgt haar onderdelen in tijdsvolgorde: een gat in één dag houdt de run
+  daar op. `through` zegt niets over de prijzen; die staan in `missing_*` en
+  `complete_*`.
+- Het dashboard houdt één verversingsbron voor de kostenkaarten
+  (`web/static/costfeed.js`, getest met `node --test web/tests/costfeed.test.mjs`): één verzoek
+  per meter en periode, dat naar alle kaarten van die meter gaat, zodat ze
+  hetzelfde moment tonen. Er zijn geen aparte timers of tijdelijke caches per
+  kaart.
+- Vandaag: `costs.NewToday` zet de live tellers (`history.Recorder.Today`)
+  naast de verwerkte dagperiode. `difference` is live min verwerkt, per
+  teller, met teken: positief is verbruik dat de kosten nog niet tellen,
+  negatief is verbruik dat de kosten tellen maar de live teller niet (meer)
+  toont. De oorzaak is niet altijd bekend (schattingen, gaten, een reset), dus
+  het dashboard toont het verschil neutraal als "verschil met de meterstand"
+  en rekent niet zelf na. Niets wordt afgekapt of op nul gezet; een onbekende
+  live teller heeft geen verschil (`null`).
+- De live teller van een meter is de stand sinds middernacht. De stand van
+  middernacht is een meting binnen 5 minuten (de maximale afstand tussen twee
+  metingen) ervoor of erna; een latere meting zegt niets over middernacht en
+  wordt niet gebruikt. Start de gateway later op de dag, of zit er geen meting
+  rond middernacht, dan is de teller **onbekend** (`null`), niet nul en niet de
+  hele teller. De tegels tonen dan "geen meterstand van middernacht". Een
+  uurlijkse gasmeter (DSMR 4) die op een ander moment dan rond middernacht
+  meet, heeft die dag dus geen stand van middernacht: het gas blijft onbekend.
+  Dat is een bekende beperking, geen fout; het venster is niet verruimd.
+- Tegels `Afname/Teruglevering/Gas vandaag` lezen dezelfde waarde uit de
+  live meting (`device.today`); `today.live` in `/api/costs` is dezelfde
+  bron, op het moment van de aanvraag.
+- Eigenaarschap van de cijfers (één plek per pad; de rest leest):
+
+  | Pad | Volumes | Bedragen | Eigenaar |
+  |---|---|---|---|
+  | Kostenpagina's, totaal, maand, jaar | kwartieren | `quarter()`, `finish` | `costs.Calculator` |
+  | Verbruik per apparaat (`scope=usage`) | kwartieren, alleen import | `quarter()` | `costs.Usage` |
+  | Scenario's | kwartieren, zelfde tijdlijn en klok | `quarter()` | `costs.Compare` |
+  | Vergelijking (`compare`) | uit `costs.Calculate` | derived velden | `compare` (geen eigen som) |
+  | Rapporten (PDF) | uit `costs.Calculate` | derived velden | `report` (geen eigen som) |
+  | Vandaag: tegels | live meting | geen | `history.Recorder.Today` |
+  | Vandaag: kaarten | `today` in `/api/costs` | derived velden | `costs.NewToday` |
+  | Ketel (gas per 5 min) | ketelstappen | geen | `boiler`; sluit aan op de kwartieren (test) |
+  | Ista (verwarming) | ista-bron | eigen | `ista`; apart domein, niet vergeleken met de gasmeter |
+  | Water | kwartieren water | `waterQuarter()` | `costs` (water) |
+  | Prijs per kWh en m³ (`UnitPrices`, `GasUnitPrices`; regels en meldingen) | prijzen rond één moment | `quarter()`, `gasUnit` | `costs` (`tariffsAt`, één snapshot) |
+  | Batterij (`Battery`: laden en ontladen in euro) | kwartieren, prijzen en tijdlijn | `quarter()` | `costs.Battery` via `load` |
+  | Voorschot en prognose (`Advance`) | gemeten `Calculate` plus kwartieren en prijzen van vorig jaar | `quarter()`, `split` | `costs` (`advance.go`); eigen lezingen, zie hieronder |
+  | Gemiddelde dagprijs (rapport, `Dynamic`) | prijzen en kwartieren van de periode | `weighted`: een gemiddelde prijs, geen bedrag | `report` (geen som in euro) |
+  | Gastarief per m³ (`priceRange`, `/api/prices`-reeks) | tijdlijn en gasprijzen | geen som; het tarief zelf | `server` (alleen weergave van het tarief) |
+  | Klimaat (`climateDays`) | kwartieren van de klimaatmeters | geen bedrag; verdeling over de kwartieren | `costs` (`climate.go`) |
+  | Planning (regelingsperiode, `schedule`) | tijdlijn | geen; datums | `report` (datums, geen bedrag) |
+
+- Eén invoer per berekening: `Calculate`, `Usage`, `Compare` en `Gaps` laden
+  de tijdlijn, de kwartieren en de prijzen één keer in één leestransactie
+  (`costs.load`, `store.Store.BeginRead`). Scenario's rekenen met dezelfde
+  invoer en wijzigen alleen de tariefcontext. Het dagcache (`Calculator.days`)
+  wordt alleen gebruikt zolang de generatie van de invoer nog gelijk is aan
+  `Calculator.gen`; na een schrijfactie rekent de berekening het jaar opnieuw
+  uit de eigen invoer. Zo kan een oudere berekening nooit een nieuwere dag
+  uit het cache halen. `Compare` rekent de werkelijke kosten en elk scenario
+  direct uit dezelfde invoer, zonder dagcache: de werkelijke kosten en de
+  scenario's zijn dan altijd dezelfde revisie, ook als de database is gewijzigd
+  voordat `Invalidate` is aangeroepen.
+- Bekende reststap: het voorschot leest zijn kwartieren en prijzen van vorig
+  jaar en de gemeten stand apart, met andere vensters. Een schrijfactie tussen
+  die lezingen kan dus in één voorschotsberekening terechtkomen. Het voorschot
+  is een prognose, geen afgerekend bedrag; de lezingen zouden één venster
+  moeten delen om dat op te lossen, wat een grotere wijziging is.
+
+- Afgeleide bedragen rekent `costs.finish` één keer uit en levert ze in de
+  bucket: `electricity_gross_eur` (levering + belasting), `credit_eur`
+  (teruglevering + saldering), `electricity_net_eur`, `gas_gross_eur`,
+  `water_gross_eur`, `fixed_electricity_eur`, `electricity_part_eur`,
+  `gas_part_eur` (die twee tellen samen op tot `total_eur` zonder water) en
+  `variable_eur`. Per deel: `missing_electricity`/`missing_gas` en
+  `complete_electricity`/`complete_gas`; een ontbrekende gasprijs maakt de
+  stroom niet onvolledig en andersom. Dashboard, kostenpagina's en rapporten
+  kiezen dat veld; ze rekenen niet zelf na.
 - Wat niet gemeten is, komt per veld (`import_kwh`, `export_kwh`, `gas_m3`;
   water `water_m3`) uit `Method.Sources`:
   1. `contract`: `estimate` van het contract (de laatste in de reeks met een

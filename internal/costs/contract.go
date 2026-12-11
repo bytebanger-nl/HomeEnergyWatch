@@ -599,9 +599,20 @@ func (r *Contracts) changed(dates ...string) {
 	r.OnChange(first)
 }
 
+// contractSource is the store, or a snapshot of it (store.Snapshot).
+type contractSource interface {
+	Contracts(ctx context.Context, table store.ContractTable) ([]store.StoredContract, error)
+}
+
 // List returns all contracts, ordered by start date.
 func (r *Contracts) List(ctx context.Context) (Timeline, error) {
-	rows, err := r.Store.Contracts(ctx, r.table())
+	return r.listFrom(ctx, r.Store)
+}
+
+// listFrom reads the timeline from src: a calculation reads it from its
+// snapshot, so it is the same data as its quarter hours and prices.
+func (r *Contracts) listFrom(ctx context.Context, src contractSource) (Timeline, error) {
+	rows, err := src.Contracts(ctx, r.table())
 	if err != nil {
 		return nil, err
 	}

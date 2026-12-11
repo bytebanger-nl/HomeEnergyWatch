@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/history"
-	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -61,31 +60,15 @@ func (c *Calculator) Gaps(ctx context.Context, deviceID string, from, to time.Ti
 	if !end.After(from) {
 		return out, nil
 	}
-	timeline, err := c.Contracts.List(ctx)
+	in, err := c.load(ctx, deviceID, from, end)
 	if err != nil {
 		return nil, err
 	}
-	quarters, err := c.Store.Quarters(ctx, deviceID, from, end)
-	if err != nil {
-		return nil, err
-	}
-	first, err := c.measuredFrom(ctx, deviceID)
-	if err != nil {
-		return nil, err
-	}
+	timeline, quarters, first := in.timeline, in.quartersIn(from, end), in.first
 	if !first.IsZero() && first.After(from) {
 		out.MeasuredFrom = &first
 	}
-	var power, gas []store.MarketPrice
-	if !c.water() {
-		if power, err = c.Store.Prices(ctx, prices.Market, from, end); err != nil {
-			return nil, err
-		}
-		// the store returns periods that overlap from (a gas day of yesterday)
-		if gas, err = c.Store.Prices(ctx, prices.GasMarket, from, end); err != nil {
-			return nil, err
-		}
-	}
+	power, gas := in.power, in.gas
 	settled := now.Add(-c.Settle)
 	runs := map[string][]Gap{}
 	add := func(kind string, at, until time.Time) {

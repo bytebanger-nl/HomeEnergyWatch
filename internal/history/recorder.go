@@ -45,9 +45,13 @@ type accumulator struct {
 	grid     gridAcc
 }
 
+// dayStart holds the counters at local midnight of day, as far as stored
+// data shows them. A counter without a value is unknown: it is not reported
+// as zero or as the current value.
 type dayStart struct {
-	day    time.Time
-	values map[string]float64
+	day      time.Time
+	values   map[string]float64
+	searched time.Time // when the midnight values were last looked up
 }
 
 // Config configures a Recorder.
@@ -79,8 +83,16 @@ func NewRecorder(st *store.Store, log *slog.Logger, cfg Config) *Recorder {
 // Location returns the configured time zone.
 func (r *Recorder) Location() *time.Location { return r.loc }
 
+// The keys of Recorder.Today: what each counter has moved since midnight.
+const (
+	TodayImportKWh = "energy_import_kwh"
+	TodayExportKWh = "energy_export_kwh"
+	TodayGasM3     = "gas_m3"
+	TodayWaterM3   = "water_m3"
+)
+
 // counterKeys maps reading values to accumulator counter slots.
-var counterKeys = [4]string{"energy_import_kwh", "energy_export_kwh", "gas_m3", "water_m3"}
+var counterKeys = [4]string{TodayImportKWh, TodayExportKWh, TodayGasM3, TodayWaterM3}
 
 // RateKey returns the reading value that is the live "rate" for a device kind.
 func RateKey(kind homewizard.Kind) string {
@@ -343,15 +355,22 @@ func (r *Recorder) repairPartial(ctx context.Context, ids []string) {
 	}
 }
 
+// todayRetry is how long a missing midnight value is looked for again: the
+// minute that contains midnight may still be on its way to the store.
+const todayRetry = 30 * time.Second
+
 // Today returns how much each counter increased since local midnight, given
-// the current reading.
+// the current reading. A counter whose value at midnight is not stored (the
+// gateway was not running then) is left out: its movement is unknown.
 func (r *Recorder) Today(ctx context.Context, deviceID string, current homewizard.Reading) map[string]float64 {
 	midnight := startOfDay(current.Time, r.loc)
+	now := time.Now()
 	r.mu.Lock()
 	ds, ok := r.days[deviceID]
 	r.mu.Unlock()
-	if !ok || !ds.day.Equal(midnight) || len(ds.values) < countPresent(current) {
-		ds = dayStart{day: midnight, values: r.countersAt(ctx, deviceID, midnight, current)}
+	stale := !ok || !ds.day.Equal(midnight) || (len(ds.values) < countPresent(current) && now.Sub(ds.searched) >= todayRetry)
+	if stale {
+		ds = dayStart{day: midnight, values: r.countersAt(ctx, deviceID, midnight, current), searched: now}
 		r.mu.Lock()
 		r.days[deviceID] = ds
 		r.mu.Unlock()
@@ -375,8 +394,8 @@ func countPresent(reading homewizard.Reading) int {
 	return n
 }
 
-// countersAt returns counter values at t, from stored minutes around t, or
-// the first value after t, or the current reading as a last resort.
+// countersAt returns the counter values at t that stored minutes show within
+// maxGap of t. A counter without such a value is missing from the result.
 func (r *Recorder) countersAt(ctx context.Context, deviceID string, t time.Time, current homewizard.Reading) map[string]float64 {
 	out := map[string]float64{}
 	minutes, err := r.store.Minutes(ctx, deviceID, t.Add(-r.maxGap), current.Time.Add(time.Minute))
@@ -385,14 +404,30 @@ func (r *Recorder) countersAt(ctx context.Context, deviceID string, t time.Time,
 	}
 	for i, sel := range counterSelectors {
 		key := counterKeys[i]
-		pts := points(minutes, sel)
-		if v, _, _, ok := boundary(pts, t, current.Time.Add(time.Minute), true, r.maxGap, false); ok {
-			out[key] = v
-		} else if v, ok := current.Value(key); ok {
+		if v, ok := midnightValue(points(minutes, sel), t, r.maxGap); ok {
 			out[key] = v
 		}
 	}
 	return out
+}
+
+// midnightValue is the counter at t: interpolated between readings within
+// maxGap of it, or the first reading after t if that is within maxGap. A later
+// reading says nothing about t (the gateway started then, or an hourly meter
+// reported later), so the value stays unknown.
+func midnightValue(pts []point, t time.Time, maxGap time.Duration) (float64, bool) {
+	if v, _, _, ok := valueAt(pts, t, maxGap, false); ok {
+		return v, true
+	}
+	for _, p := range pts {
+		if p.at.After(t) {
+			if p.at.Sub(t) <= maxGap {
+				return p.value, true
+			}
+			return 0, false
+		}
+	}
+	return 0, false
 }
 
 func startOfDay(t time.Time, loc *time.Location) time.Time {

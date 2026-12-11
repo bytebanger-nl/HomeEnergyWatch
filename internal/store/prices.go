@@ -62,7 +62,11 @@ const maxPeriod = 48 * time.Hour
 
 // Prices returns prices of periods that overlap [from, to), oldest first.
 func (s *Store) Prices(ctx context.Context, market string, from, to time.Time) ([]MarketPrice, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT start, duration_s, price, source FROM prices
+	return prices(ctx, s.db, market, from, to)
+}
+
+func prices(ctx context.Context, db querier, market string, from, to time.Time) ([]MarketPrice, error) {
+	rows, err := db.QueryContext(ctx, `SELECT start, duration_s, price, source FROM prices
 		WHERE market = ? AND start > ? AND start < ? AND start + duration_s > ? ORDER BY start`,
 		market, from.Add(-maxPeriod).Unix(), to.Unix(), from.Unix())
 	if err != nil {

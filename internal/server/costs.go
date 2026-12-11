@@ -161,6 +161,25 @@ func (s *Server) advanceStatus(w http.ResponseWriter, r *http.Request, tl timeli
 // first P1 meter, or water meter under /api/water)&from&to&bucket=day|month|year.
 // With scope=usage (energy only) ?device must be a socket or kWh meter and
 // only the variable cost of its electricity import is returned.
+// todayOf sets the device's live reading of today next to the processed day
+// bucket of today in res (costs.NewToday). Nil when res has no bucket for
+// today or the device has no reading yet.
+func (s *Server) todayOf(id string, res *costs.Result) *costs.Today {
+	v, ok := s.Manager.View(id)
+	if !ok || v.Reading == nil || v.Today == nil {
+		return nil
+	}
+	now := v.Reading.Time
+	for i := range res.Buckets {
+		start := res.Buckets[i].Start
+		if !start.After(now) && now.Before(start.AddDate(0, 0, 1)) {
+			t := costs.NewToday(&res.Buckets[i], costs.LiveOf(v.Today), now)
+			return &t
+		}
+	}
+	return nil
+}
+
 func (s *Server) costHistory(w http.ResponseWriter, r *http.Request, tl timeline) {
 	if tl.calc == nil {
 		writeError(w, http.StatusServiceUnavailable, "kosten niet beschikbaar")
@@ -237,5 +256,11 @@ func (s *Server) costHistory(w http.ResponseWriter, r *http.Request, tl timeline
 	if res.Buckets == nil {
 		res.Buckets = []costs.Bucket{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"device": id, "result": res})
+	out := map[string]any{"device": id, "result": res}
+	if bucket == costs.BucketDay && !usage {
+		if t := s.todayOf(id, res); t != nil {
+			out["today"] = t
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }

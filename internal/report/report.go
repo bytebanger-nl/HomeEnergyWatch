@@ -632,7 +632,7 @@ func (b *Builder) electricity(r *Report, energy *costs.Result, quarters []store.
 		e.BaseLoadNights = len(mins)
 		e.BaseLoadYearKWh = e.BaseLoadW / 1000 * 24 * 365
 		t := energy.Total
-		if t.ImportKWh > 0 && t.ElectricityEUR+t.ElectricityTaxEUR > 0 && t.Missing.ContractDays == 0 {
+		if t.ImportKWh > 0 && t.ElectricityGrossEUR > 0 && t.Missing.ContractDays == 0 {
 			e.BaseLoadYearEUR = e.BaseLoadYearKWh * (t.ElectricityEUR + t.ElectricityTaxEUR) / t.ImportKWh
 		}
 	}

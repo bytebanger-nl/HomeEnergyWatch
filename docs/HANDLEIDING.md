@@ -1681,7 +1681,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/contracts` | alle contracten |
 | `POST /api/contracts`, `PUT /api/contracts/{id}` | contract toevoegen of wijzigen |
 | `DELETE /api/contracts/{id}` | contract verwijderen |
-| `GET /api/costs?from&to&bucket&device` | kosten per `hour` (hooguit 8 dagen)/`day`/`month`/`year` (standaard de P1-meter) |
+| `GET /api/costs?from&to&bucket&device` | kosten per `hour` (hooguit 8 dagen)/`day`/`month`/`year` (standaard de P1-meter); `through` is tot wanneer de stroomkwartieren van die periode gemeten zijn en `gas_through` tot wanneer het gas dat is (de live meterstand kan verder zijn). Bij `bucket=day` van vandaag zit er een `today` bij: `live` (de tellers sinds middernacht; `null` als de stand van middernacht niet is opgeslagen), `processed` (wat de kosten tellen), `difference` (live min processed, met teken; de oorzaak is niet altijd bekend, dus neutraal benoemd; `null` als de live teller onbekend is) en `through` (tot waar de volumes aaneengesloten verwerkt zijn) |
 | `GET /api/costs?…&device&scope=usage` | alleen de stroomkosten van de afname van één tussenstekker of kWh-meter, tegen het tarief van dat moment; zonder vaste kosten, teruglevering en gas |
 | `GET /api/scenarios`, `POST /api/scenarios`, `PUT/DELETE /api/scenarios/{id}` | scenario's ("wat als"-contracten) |
 | `GET /api/compare?from&to&bucket&device` | werkelijke kosten naast die van elk scenario |

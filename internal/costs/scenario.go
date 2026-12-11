@@ -84,24 +84,30 @@ type ScenarioResult struct {
 // rules, over the days the real contracts cover; net metering runs per
 // calendar year from 1 January as in the actual costs.
 func (c *Calculator) Compare(ctx context.Context, deviceID string, scenarios []Scenario, from, to time.Time, bucket string) (*Comparison, error) {
-	actual, err := c.Calculate(ctx, deviceID, from, to, bucket)
+	if err := checkBucket(bucket); err != nil {
+		return nil, err
+	}
+	// one snapshot and one clock for the actual costs and every scenario: a
+	// scenario changes the tariff context, never the measurements
+	in, err := c.load(ctx, deviceID, from, to)
 	if err != nil {
 		return nil, err
 	}
-	real, err := c.Contracts.List(ctx)
-	if err != nil {
-		return nil, err
-	}
+	in.direct = true // no day cache: a cached day could differ from these inputs
 	now := c.now()
+	actual, err := c.calculate(in, from, to, bucket, now)
+	if err != nil {
+		return nil, err
+	}
 	out := &Comparison{Actual: actual, Scenarios: []ScenarioResult{}}
 	for _, sc := range scenarios {
-		tl := sc.timeline(real)
+		tl := sc.timeline(in.timeline)
 		rulesYear := 0
 		if sc.Rules2027 {
 			rulesYear = NettingEndsYear
 		}
 		res, err := c.aggregate(from, to, bucket, now, func(ys, end time.Time) ([]*dayEntry, error) {
-			return c.computeWith(ctx, deviceID, tl, ys, yearEnd(ys, end), 0, 0, computeOpts{rulesYear: rulesYear})
+			return c.computeWith(in, tl, ys, yearEnd(ys, end), 0, 0, computeOpts{rulesYear: rulesYear, now: now}), nil
 		})
 		if err != nil {
 			return nil, err

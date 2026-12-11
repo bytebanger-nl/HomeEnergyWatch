@@ -64,7 +64,9 @@ indeelt (zie [Het dashboard indelen](#het-dashboard-indelen)).
   de slimme meter, elke 2 seconden bijgewerkt, met per fase de spanning, de
   stroom en het vermogen. De lijn rechts toont de laatste 10 minuten.
 - **Afname / Teruglevering / Gas / Water vandaag**: sinds middernacht (water
-  alleen met een watermeter).
+  alleen met een watermeter). Staat er *geen meterstand van middernacht*, dan
+  is de gateway pas na middernacht gestart of was hij er niet op dat moment; het
+  verbruik sinds middernacht is dan niet bekend, dus het staat er niet als nul.
 - **Huidig tarief**: *Normaal* of *Dal* volgens de slimme meter.
 - **Maandpiek (kwartier)**: het hoogste kwartiergemiddelde van deze maand, en
   wat het lopende kwartier tot nu toe gemiddeld is.
@@ -99,6 +101,10 @@ ista-gegevens die nog niet binnen zijn ook niet: die komen vanzelf.
   laatste uur telt daarbij nog niet mee: die kwartieren kunnen nog aangevuld
   worden. Ook de tijd voordat de gateway begon te meten telt niet als
   ontbrekend.
+- De stroom- en gasregels van de kosten zeggen tot wanneer ze **verwerkt** zijn
+  (`verwerkt t/m`). Staat er `+… nog niet verwerkt`, dan is dat het verschil met
+  de meterstand van de tegel *Gas vandaag* (of *Afname vandaag*): verbruik dat
+  nog niet in een afgerond kwartier zit, dus nog niet in de kosten.
 - **Stroomkosten vandaag** en **Gaskosten vandaag**: hetzelfde, apart voor
   stroom en voor gas, elk met zijn eigen vaste kosten. Welke vaste kosten bij
   stroom en welke bij gas horen kies je per regel in je contract (*Stroom* of

@@ -98,3 +98,37 @@ func TestScenarioValidationAndStorage(t *testing.T) {
 		t.Fatalf("not deleted: %v", list)
 	}
 }
+
+// A scenario identical to the actual contract gives the same outcome, also
+// when a day was cached before a quarter hour was stored late (no Invalidate
+// call): actual and scenario are calculated from the same inputs.
+func TestCompareIdenticalScenarioAfterLateWriteWithCache(t *testing.T) {
+	day := date(2026, 6, 10)
+	fx := newFixture(t, day.AddDate(0, 0, 2))
+	actual := Contract{Name: "Vast", Start: "2026-06-01", Type: TypeFixed, Electricity: Electricity{RateCt: 30, TaxCt: 10}}
+	fx.contract(t, actual)
+	for _, d := range []time.Time{day.AddDate(0, 0, -1), day} {
+		fx.quarters(t, store.Quarter{Start: d.Add(12 * time.Hour), ImportKWh: f(1), ExportKWh: f(0)})
+	}
+	ctx := context.Background()
+	from, to := day.AddDate(0, 0, -1), day.AddDate(0, 0, 2)
+	if _, err := fx.c.Calculate(ctx, "p1", from, to, BucketDay); err != nil { // caches the finished days
+		t.Fatal(err)
+	}
+	// a late quarter hour of a cached day, stored without Invalidate
+	fx.quarters(t, store.Quarter{Start: day.AddDate(0, 0, -1).Add(13 * time.Hour), ImportKWh: f(2), ExportKWh: f(0)})
+
+	sc := Scenario{Name: "Zelfde tarief", Contract: actual}
+	sc.Normalize()
+	cmp, err := fx.c.Compare(ctx, "p1", []Scenario{sc}, from, to, BucketDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := cmp.Scenarios[0].Result
+	if !near(cmp.Actual.Total.ImportKWh, 4) || !near(s.Total.ImportKWh, 4) {
+		t.Fatalf("import actual %v, scenario %v; want 4 (the late quarter hour is in both)", cmp.Actual.Total.ImportKWh, s.Total.ImportKWh)
+	}
+	if !near(cmp.Actual.Total.TotalEUR, s.Total.TotalEUR) {
+		t.Fatalf("actual %v, identical scenario %v: the same contract must give the same outcome", cmp.Actual.Total.TotalEUR, s.Total.TotalEUR)
+	}
+}

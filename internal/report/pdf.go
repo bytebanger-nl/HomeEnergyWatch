@@ -617,11 +617,11 @@ func (d *doc) costParts() ([][]string, float64, int, bool) {
 	}
 	incomplete := false
 	if e := s.Energy; e != nil && e.Missing.ContractDays < d.r.Days() {
-		addRow("Stroom en gas", names(s.EnergyContracts), e.TotalEUR-e.FixedEUR, e.FixedEUR, e.TotalEUR, e.Complete)
+		addRow("Stroom en gas", names(s.EnergyContracts), e.VariableEUR, e.FixedEUR, e.TotalEUR, e.Complete)
 		incomplete = incomplete || !e.Complete
 	}
 	if w := s.Water; w != nil && w.Missing.ContractDays < d.r.Days() {
-		addRow("Water", names(s.WaterContracts), w.TotalEUR-w.FixedEUR, w.FixedEUR, w.TotalEUR, w.Complete)
+		addRow("Water", names(s.WaterContracts), w.VariableEUR, w.FixedEUR, w.TotalEUR, w.Complete)
 		incomplete = incomplete || !w.Complete
 	}
 	if h := s.Heating; h != nil {
@@ -790,13 +790,13 @@ func (d *doc) costs() {
 	d.heading("Kosten", 70)
 	perDay := t.TotalEUR / float64(max(1, d.r.Days()))
 	list := []kpi{{label: "Totaal (incl. btw)", value: eur(t.TotalEUR), subs: []sub{
-		{text: "variabel " + eur(t.TotalEUR-t.FixedEUR), color: cText2}, {text: "vast " + eur(t.FixedEUR), color: cText2}}},
+		{text: "variabel " + eur(t.VariableEUR), color: cText2}, {text: "vast " + eur(t.FixedEUR), color: cText2}}},
 		{label: "Gemiddeld per dag", value: eur(perDay)}}
-	if t.ImportKWh > 0 && t.ElectricityEUR+t.ElectricityTaxEUR > 0 {
-		list = append(list, kpi{label: "Stroom per kWh", value: "€ " + num((t.ElectricityEUR+t.ElectricityTaxEUR)/t.ImportKWh, 3), subs: []sub{{text: "levering + belasting", color: cText2}}})
+	if t.ImportKWh > 0 && t.ElectricityGrossEUR > 0 {
+		list = append(list, kpi{label: "Stroom per kWh", value: "€ " + num((t.ElectricityGrossEUR)/t.ImportKWh, 3), subs: []sub{{text: "levering + belasting", color: cText2}}})
 	}
-	if t.GasM3 > 0 && t.GasEUR+t.GasTaxEUR > 0 {
-		list = append(list, kpi{label: "Gas per m³", value: "€ " + num((t.GasEUR+t.GasTaxEUR)/t.GasM3, 3), subs: []sub{{text: "levering + belasting", color: cText2}}})
+	if t.GasM3 > 0 && t.GasGrossEUR > 0 {
+		list = append(list, kpi{label: "Gas per m³", value: "€ " + num((t.GasGrossEUR)/t.GasM3, 3), subs: []sub{{text: "levering + belasting", color: cText2}}})
 	}
 	d.tiles(list)
 	if !t.Complete {
@@ -809,10 +809,10 @@ func (d *doc) costs() {
 	credit := make([]float64, len(c.Buckets))
 	hasGas := false
 	for i, b := range c.Buckets {
-		power[i] = b.ElectricityEUR + b.ElectricityTaxEUR
-		gas[i] = b.GasEUR + b.GasTaxEUR
+		power[i] = b.ElectricityGrossEUR
+		gas[i] = b.GasGrossEUR
 		fixed[i] = b.FixedEUR
-		credit[i] = -(b.ExportEUR + b.NettingEUR)
+		credit[i] = -b.CreditEUR
 		hasGas = hasGas || gas[i] != 0
 	}
 	ss := []series{{"Stroom", cImport, power}}
@@ -837,7 +837,7 @@ func (d *doc) costs() {
 	if hasGas || t.GasM3 > 0 {
 		rows = append(rows, []string{"Gas: levering", qty(t.GasM3, "m³"), eur(t.GasEUR)}, []string{"Gas: energiebelasting", "", eur(t.GasTaxEUR)})
 	}
-	rows = append(rows, []string{"Variabele kosten", "", eur(t.TotalEUR - t.FixedEUR)})
+	rows = append(rows, []string{"Variabele kosten", "", eur(t.VariableEUR)})
 	variable := len(rows) - 1
 	rows = append(rows, []string{"Vaste kosten", "", eur(t.FixedEUR)}, []string{"Totaal", "", eur(t.TotalEUR)})
 	d.table([]col{{"", 0.5, "L"}, {"Hoeveelheid", 0.25, "R"}, {"Bedrag", 0.25, "R"}}, rows, map[int]bool{variable: true, len(rows) - 2: true, len(rows) - 1: true})
@@ -1012,7 +1012,7 @@ func (d *doc) water() {
 	}
 	if w.Priced {
 		list = append(list, kpi{label: "Kosten (incl. btw)", value: eur(w.Total.TotalEUR), subs: []sub{
-			{text: "variabel " + eur(w.Total.TotalEUR-w.Total.FixedEUR), color: cText2}, {text: "vast " + eur(w.Total.FixedEUR), color: cText2}}})
+			{text: "variabel " + eur(w.Total.VariableEUR), color: cText2}, {text: "vast " + eur(w.Total.FixedEUR), color: cText2}}})
 	}
 	list = append(list, kpi{label: "Dit jaar tot nu", value: qty(w.YearM3, "m³"), subs: []sub{{text: "belasting over max. " + num(w.CapM3, 0) + " m³", color: cText2}}})
 	d.tiles(list)
@@ -1032,7 +1032,7 @@ func (d *doc) water() {
 			variable := make([]float64, len(w.Buckets))
 			fixed := make([]float64, len(w.Buckets))
 			for i, b := range w.Buckets {
-				variable[i], fixed[i] = b.TotalEUR-b.FixedEUR, b.FixedEUR
+				variable[i], fixed[i] = b.VariableEUR, b.FixedEUR
 			}
 			d.subheading("Kosten per "+d.bucketWord()+" (€)", 58)
 			d.barChart(barChart{labels: d.labels(w.Buckets), height: 58, unit: "€",
@@ -1042,7 +1042,7 @@ func (d *doc) water() {
 		rows := [][]string{
 			{"Water: levering", qty(t.WaterM3, "m³"), eur(t.WaterEUR)},
 			{"Belasting op leidingwater", "", eur(t.WaterTaxEUR)},
-			{"Variabele kosten", "", eur(t.TotalEUR - t.FixedEUR)},
+			{"Variabele kosten", "", eur(t.VariableEUR)},
 			{"Vaste kosten", "", eur(t.FixedEUR)},
 			{"Totaal", "", eur(t.TotalEUR)},
 		}

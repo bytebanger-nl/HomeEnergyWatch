@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -34,20 +33,13 @@ func (c *Calculator) Battery(ctx context.Context, deviceID string, from, to time
 	if c.water() {
 		return out, nil
 	}
-	timeline, err := c.Contracts.List(ctx)
+	in, err := c.load(ctx, deviceID, from, to)
 	if err != nil {
 		return nil, err
 	}
-	qs, err := c.Store.Quarters(ctx, deviceID, from, to)
-	if err != nil {
-		return nil, err
-	}
-	power, err := c.Store.Prices(ctx, prices.Market, from, to)
-	if err != nil {
-		return nil, err
-	}
+	timeline, power := in.timeline, in.power
 	loc := c.loc()
-	for _, q := range qs {
+	for _, q := range in.quartersIn(from, to) {
 		in, ex := val(q.ImportKWh), val(q.ExportKWh)
 		out.ChargedKWh += in
 		out.DischargedKWh += ex

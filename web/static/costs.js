@@ -107,37 +107,39 @@ function nextPaymentOnOrAfter(from, start) {
   return start;
 }
 
-export const electricity = (b) => b.electricity_eur + b.electricity_tax_eur;
-export const gasCost = (b) => b.gas_eur + b.gas_tax_eur;
-export const credit = (b) => b.export_eur + b.netting_eur;
-export const waterCost = (b) => b.water_eur + b.water_tax_eur;
+// The amounts below are computed by the server (costs.Bucket): the page only
+// picks the one it shows.
+export const electricity = (b) => b.electricity_gross_eur;
+export const gasCost = (b) => b.gas_gross_eur;
+export const credit = (b) => b.credit_eur;
+export const waterCost = (b) => b.water_gross_eur;
 
 /** The fixed costs of a cost bucket for part "electricity" or "gas"; null: all of them. */
 export function fixedCost(b, part = null) {
-  if (part === "gas") return b.fixed_gas_eur || 0;
-  if (part === "electricity") return b.fixed_eur - (b.fixed_gas_eur || 0);
+  if (part === "gas") return b.fixed_gas_eur;
+  if (part === "electricity") return b.fixed_electricity_eur;
   return b.fixed_eur;
 }
 
 /** The total of a cost bucket for part "electricity" (net of export credits) or "gas", each with its own fixed costs; null: total_eur. */
 export function partTotal(b, part = null) {
-  if (part === "electricity") return electricity(b) - credit(b) + fixedCost(b, part);
-  if (part === "gas") return gasCost(b) + fixedCost(b, part);
+  if (part === "electricity") return b.electricity_part_eur;
+  if (part === "gas") return b.gas_part_eur;
   return b.total_eur;
 }
 
-// the missing market prices that belong to the other part
-const OTHER_PRICES = { electricity: "gas_prices", gas: "prices" };
-
-/** What is missing for part: without the market prices of the other part. */
-export function partMissing(m, part) {
-  return OTHER_PRICES[part] ? { ...m, [OTHER_PRICES[part]]: 0 } : m;
+/** What is missing for part: without the market prices of the other part (server-side). */
+export function partMissing(b, part) {
+  if (part === "electricity") return b.missing_electricity;
+  if (part === "gas") return b.missing_gas;
+  return b.missing;
 }
 
-/** Whether a bucket is complete for part: only the other part's missing prices do not count. */
+/** Whether a bucket is complete for part (server-side). */
 function partComplete(b, part) {
-  if (b.complete || !OTHER_PRICES[part]) return b.complete;
-  return b.missing[OTHER_PRICES[part]] > 0 && Object.values(partMissing(b.missing, part)).every((v) => !v);
+  if (part === "electricity") return b.complete_electricity;
+  if (part === "gas") return b.complete_gas;
+  return b.complete;
 }
 
 /**
@@ -553,7 +555,7 @@ function renderSummary(node, r, water, onGaps, part) {
   if (part !== "gas" && (t.export_kwh || t.netting_eur)) {
     tiles.push(tile("Teruglevering", eur(-credit(t)), `${energy(t.export_kwh).join(" ")}${t.netting_eur ? `, waarvan ${eur(t.netting_eur)} saldering` : ""}`, "export"));
   }
-  if (!partComplete(t, part)) tiles.push(incompleteTile(partMissing(t.missing, part), onGaps));
+  if (!partComplete(t, part)) tiles.push(incompleteTile(partMissing(t, part), onGaps));
   node.replaceChildren(...tiles);
 }
 
@@ -665,7 +667,7 @@ function renderChart(card, p, r, water, part) {
     h("thead", {}, h("tr", {}, ...headers.map((x) => h("th", { scope: "col" }, x)))),
     h("tbody", {}, ...buckets.map((b) => {
       const done = partComplete(b, part);
-      return h("tr", { title: done ? "" : missingText(partMissing(b.missing, part)) },
+      return h("tr", { title: done ? "" : missingText(partMissing(b, part)) },
         h("td", {}, bucketTitle(p.bucket, b.start) + (done ? "" : " *")),
         ...cols.map((c) => h("td", {}, c[1](b))), h("td", {}, h("strong", {}, eur(partTotal(b, part)))));
     }))));

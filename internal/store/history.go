@@ -281,8 +281,12 @@ func (s *Store) PartialQuarters(ctx context.Context, deviceID string, from time.
 // complete quarter hour (measured or imported), or else its first quarter
 // hour at all. ok is false when the device has no quarter hours.
 func (s *Store) MeasuredFrom(ctx context.Context, deviceID string) (from time.Time, ok bool, err error) {
+	return measuredFrom(ctx, s.db, deviceID)
+}
+
+func measuredFrom(ctx context.Context, db querier, deviceID string) (from time.Time, ok bool, err error) {
 	var start sql.NullInt64
-	err = s.db.QueryRowContext(ctx, `SELECT coalesce(
+	err = db.QueryRowContext(ctx, `SELECT coalesce(
 		(SELECT min(start) FROM quarter_hours WHERE device_id = ? AND quality = 'complete'),
 		(SELECT min(start) FROM quarter_hours WHERE device_id = ?))`, deviceID, deviceID).Scan(&start)
 	if err != nil || !start.Valid {
@@ -293,7 +297,11 @@ func (s *Store) MeasuredFrom(ctx context.Context, deviceID string) (from time.Ti
 
 // Quarters returns quarter-hour records with from <= start < to, oldest first.
 func (s *Store) Quarters(ctx context.Context, deviceID string, from, to time.Time) ([]Quarter, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT start, import_kwh, export_kwh, gas_m3, water_m3,
+	return quarters(ctx, s.db, deviceID, from, to)
+}
+
+func quarters(ctx context.Context, db querier, deviceID string, from, to time.Time) ([]Quarter, error) {
+	rows, err := db.QueryContext(ctx, `SELECT start, import_kwh, export_kwh, gas_m3, water_m3,
 		import_low_kwh, export_low_kwh, quality, coverage, source FROM quarter_hours WHERE device_id = ? AND start >= ? AND start < ?
 		ORDER BY start`, deviceID, from.Unix(), to.Unix())
 	if err != nil {

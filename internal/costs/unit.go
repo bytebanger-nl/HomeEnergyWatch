@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -27,26 +26,18 @@ func (c *Calculator) UnitPrices(ctx context.Context, t time.Time) (UnitPrices, e
 	if c.water() {
 		return out, nil
 	}
-	timeline, err := c.Contracts.List(ctx)
+	// a quarter that starts at t, with prices around it (a gas day starts at
+	// 06:00 the day before at the latest)
+	tar, err := c.tariffsAt(ctx, t.Add(-30*time.Hour), t.Add(time.Hour))
 	if err != nil {
 		return out, err
 	}
 	loc := c.loc()
-	contract := timeline.At(t.In(loc).Format(dateLayout))
+	contract := tar.timeline.At(t.In(loc).Format(dateLayout))
 	if contract == nil {
 		return out, nil
 	}
-	// a quarter that starts at t, with prices around it (a gas day starts at
-	// 06:00 the day before at the latest)
-	from, to := t.Add(-30*time.Hour), t.Add(time.Hour)
-	power, err := c.Store.Prices(ctx, prices.Market, from, to)
-	if err != nil {
-		return out, err
-	}
-	gas, err := c.Store.Prices(ctx, prices.GasMarket, from, to)
-	if err != nil {
-		return out, err
-	}
+	power, gas := tar.power, tar.gas
 	one := 1.0
 	var e Bucket
 	quarter(&e, store.Quarter{Start: t, ImportKWh: &one}, contract, power, gas, 0, 0, loc, 0)
@@ -79,21 +70,18 @@ func (c *Calculator) GasUnitPrices(ctx context.Context, from, to time.Time) (fun
 	if c.water() || !to.After(from) {
 		return none, nil
 	}
-	timeline, err := c.Contracts.List(ctx)
-	if err != nil {
-		return nil, err
-	}
 	// a gas day starts at 06:00 the day before at the latest
-	gas, err := c.Store.Prices(ctx, prices.GasMarket, from.Add(-30*time.Hour), to.Add(time.Hour))
+	tar, err := c.tariffsAt(ctx, from.Add(-30*time.Hour), to.Add(time.Hour))
 	if err != nil {
 		return nil, err
 	}
+	gas := tar.gas
 	loc := c.loc()
 	return func(t time.Time) (float64, bool) {
 		if t.Before(from) || !t.Before(to) {
 			return 0, false
 		}
-		contract := timeline.At(t.In(loc).Format(dateLayout))
+		contract := tar.timeline.At(t.In(loc).Format(dateLayout))
 		if contract == nil {
 			return 0, false
 		}
