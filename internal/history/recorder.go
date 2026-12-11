@@ -232,6 +232,14 @@ func (r *Recorder) Settle() time.Duration {
 	return max(recompute, r.maxGap) + time.Minute
 }
 
+// Lag is the longest a healthy source takes until a finished quarter hour is
+// stored: Run stores a quarter once its end is MaxGap in the past, on its
+// next tick (every minute). Counted from the quarter's start, so the costs
+// can lag the live reading by up to this much without being behind.
+func (r *Recorder) Lag() time.Duration {
+	return QuarterDuration + r.maxGap + time.Minute
+}
+
 // Run computes quarter hours every minute and prunes old minutes daily,
 // until ctx is cancelled. On start it recomputes the last two days, and every
 // older partial quarter that still has minute data.

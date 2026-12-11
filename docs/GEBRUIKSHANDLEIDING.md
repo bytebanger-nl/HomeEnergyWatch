@@ -93,20 +93,33 @@ ista-gegevens die nog niet binnen zijn ook niet: die komen vanzelf.
 
 ### Kosten van vandaag
 
-![Kosten vandaag, waterkosten vandaag en verwarming dit seizoen](img/handleiding/dash-kosten.png)
+![Energie-, stroom-, gas- en waterkosten van vandaag, elk met een statusregel en de knop i](img/handleiding/dash-kosten.png)
 
-- **Energiekosten vandaag**: stroom (afname min teruglevering), gas en het deel
-  van de vaste kosten tot nu toe, volgens je contract. *Voorlopig* betekent dat er
-  nog kwartieren ontbreken of geschat zijn; de tekst eronder zegt welke. Het
-  laatste uur telt daarbij nog niet mee: die kwartieren kunnen nog aangevuld
-  worden. Ook de tijd voordat de gateway begon te meten telt niet als
-  ontbrekend.
-- De stroom- en gasregels van de kosten zeggen tot wanneer ze **verwerkt** zijn
-  (`verwerkt t/m`). Staat er `+… nog niet verwerkt`, dan is dat het verschil met
-  de meterstand van de tegel *Gas vandaag* (of *Afname vandaag*): verbruik dat
-  nog niet in een afgerond kwartier zit, dus nog niet in de kosten.
-- **Stroomkosten vandaag** en **Gaskosten vandaag**: hetzelfde, apart voor
-  stroom en voor gas, elk met zijn eigen vaste kosten. Welke vaste kosten bij
+- **Energiekosten vandaag**: het totaal tot nu toe, met daarnaast stroom
+  (afname min teruglevering), gas en vaste kosten, volgens je contract. Onder
+  het totaal staat het verbruik.
+- De regel onderaan zegt tot wanneer het verbruik **verwerkt** is (het laatste
+  afgeronde kwartier) en wat er bijzonder is. Het bolletje is groen als alles
+  gemeten is, oranje met **Geschat** als een paar kwartieren geschat zijn
+  (bijvoorbeeld na een herstart) en rood met **Onvolledig** als er kwartieren
+  of prijzen ontbreken. Loopt de verwerking echt achter op de meter, dan staat
+  er "De meest recente verbruikskosten ontbreken nog" en heet het bedrag
+  *Berekende kosten* in plaats van *Totaal tot nu toe*. Het laatste uur telt
+  niet als ontbrekend: die kwartieren kunnen nog aangevuld worden, en de tijd
+  voordat de gateway begon te meten ook niet.
+- De knop **i** opent de toelichting: de tijd van de live meterstand, tot
+  wanneer stroom en gas elk verwerkt zijn (en wanneer de gasmeter zijn stand
+  meldde), de geschatte of ontbrekende kwartieren en het verschil tussen de
+  meterstand en wat de kosten al tellen (met + of −). Dat is vaak het lopende
+  kwartier, maar kan ook door een schatting, een gat in de metingen of een
+  meterafwijking komen. Is de meter niet bereikbaar of is er geen live
+  meting, dan staat er **Niet actueel**: de kosten tellen dan tot de laatste
+  verwerking en of ze actueel zijn is onbekend. Vaste kosten lopen
+  mee met de klok, los van het verwerkte verbruik. Tellen de afgeronde
+  bedragen niet precies op tot het totaal, dan staat daar ook dat dat door de
+  afronding komt.
+- **Stroomkosten vandaag** en **Gaskosten vandaag**: dezelfde opbouw, apart
+  voor stroom en voor gas: verbruik en vaste kosten. Welke vaste kosten bij
   stroom en welke bij gas horen kies je per regel in je contract (*Stroom* of
   *Gas*); de vermindering energiebelasting hoort bij stroom, dus de vaste
   kosten van stroom kunnen negatief zijn. Samen zijn ze de energiekosten.

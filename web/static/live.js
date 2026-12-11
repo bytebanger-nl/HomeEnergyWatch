@@ -11,8 +11,8 @@ import { priceCard } from "./prices.js";
 import { dashboard } from "./dashboard.js";
 import { heatingCard } from "./heating.js";
 import { adviceTile } from "./advice.js";
-import { eur, electricity, gasCost, credit, waterCost, fixedCost, partTotal, partMissing, shortMissingText } from "./costs.js";
-import { h, power, energy, gas, liters, flow, valueUnit, val, today, statusPill, onOffSwitch, api, ago, fmt, dates, measuresGas } from "./util.js";
+import { electricity, credit, gasCost, waterCost, fixedCost, partTotal, partMissing, shortMissingText, todayStatus, todayNotes, roundingGap } from "./costview.js";
+import { h, power, energy, gas, liters, flow, valueUnit, val, today, statusPill, onOffSwitch, api, ago, fmt, measuresGas, eur } from "./util.js";
 
 // short: the tile already says "Huidig tarief", and a phone has half a tile for it
 const TARIFF = { 1: "Dal", 2: "Normaal", 3: "Tarief 3", 4: "Tarief 4" };
@@ -179,45 +179,38 @@ const ENERGY_NO_CONTRACT = [
   " om hier te zien wat stroom, gas en vaste kosten je vandaag tot nu toe kosten.",
 ];
 const hasGas = (b, device) => measuresGas(device) || b.gas_m3 || b.gas_eur || b.gas_tax_eur;
-// The cost rows read the processed quarter hours. Each meter has its own
-// coverage (b.through for the import, b.gas_through for the gas), and the
-// live reading can be further along or behind: t.difference is the signed
-// difference, shown neutrally because its cause (estimates, gaps, a reset)
-// is not known here.
-const coverageOf = (label, time) => (time ? `${label} verwerkt t/m ${dates.time(new Date(time))}` : "");
-const difference = (d, fmt) => {
-  if (d == null || Math.abs(d) < 0.0005) return "";
-  return `verschil met de meterstand ${d > 0 ? "+" : "−"}${fmt(Math.abs(d)).join(" ")}`;
-};
-// the live count of a counter is unknown until its value at midnight is stored
-const midnightUnknown = (t, key) => (t && t.live[key] == null ? "meterstand van middernacht onbekend" : "");
-const incomplete = (ok) => (ok ? "" : "kosten onvolledig");
-const electricityRow = (b, t) => {
-  const exported = credit(b);
-  const hint = exported ? `${eur(electricity(b))} afname − ${eur(exported)} teruglevering` : `${energy(b.import_kwh).join(" ")} afname`;
-  return costRow("Stroom (netto)", eur(b.electricity_net_eur), "import",
-    [hint, difference(t?.difference.import_kwh, energy), midnightUnknown(t, "import_kwh"), coverageOf("stroom", b.through), incomplete(b.complete_electricity)].filter(Boolean).join(" · "));
-};
-const gasRow = (b, t) => costRow("Gas", eur(gasCost(b)), "gas",
-  [gas(b.gas_m3).join(" "), difference(t?.difference.gas_m3, gas), midnightUnknown(t, "gas_m3"), coverageOf("gas", b.gas_through), incomplete(b.complete_gas)].filter(Boolean).join(" · "));
+const volume = (fmt, v) => fmt(v).join(" ");
 
+// Each card: its rows (label, amount, colour key) that add up to its total,
+// the volumes in one line, and the energy carriers whose processing it shows
+// (costview.js todayStatus). Amounts come from the gateway as they are.
 const ENERGY_COSTS = {
   key: "costs-energy", title: "Energiekosten vandaag", api: "/api/costs", device: () => p1Device(), part: null,
   noContract: ENERGY_NO_CONTRACT,
-  rows: (b, device, t) => [electricityRow(b, t), hasGas(b, device) ? gasRow(b, t) : null],
+  carriers: (b, device) => (hasGas(b, device) ? ["electricity", "gas"] : ["electricity"]),
+  rows: (b, device) => [
+    ["Stroom (netto)", b.electricity_net_eur, "import"],
+    hasGas(b, device) ? ["Gas", gasCost(b), "gas"] : null,
+    ["Vaste kosten", fixedCost(b), "fixed"],
+  ],
+  volumes: (b, device) => [volume(energy, b.import_kwh), b.export_kwh ? `${volume(energy, b.export_kwh)} terug` : null, hasGas(b, device) ? volume(gas, b.gas_m3) : null],
 };
 
 const ELECTRICITY_COSTS = {
   key: "costs-electricity", title: "Stroomkosten vandaag", api: "/api/costs", device: () => p1Device(), part: "electricity",
   noContract: ENERGY_NO_CONTRACT,
-  rows: (b, device, t) => [electricityRow(b, t)],
+  carriers: () => ["electricity"],
+  rows: (b) => [[credit(b) ? "Verbruik (netto)" : "Verbruik", b.electricity_net_eur, "import"], ["Vaste kosten", fixedCost(b, "electricity"), "fixed"]],
+  volumes: (b) => [`${volume(energy, b.import_kwh)} afname`, b.export_kwh ? `${volume(energy, b.export_kwh)} terug` : null],
 };
 
 const GAS_COSTS = {
   key: "costs-gas", title: "Gaskosten vandaag", api: "/api/costs", device: () => p1Device(), part: "gas",
   noContract: ENERGY_NO_CONTRACT,
   shown: hasGas, // a P1 meter without gas has no gas costs
-  rows: (b, device, t) => [gasRow(b, t)],
+  carriers: () => ["gas"],
+  rows: (b) => [["Verbruik", gasCost(b), "gas"], ["Vaste kosten", fixedCost(b, "gas"), "fixed"]],
+  volumes: (b) => [volume(gas, b.gas_m3)],
 };
 
 const WATER_COSTS = {
@@ -227,10 +220,9 @@ const WATER_COSTS = {
     ["#/verbruik?view=kosten&kind=water", "Voeg je watercontract toe onder Verbruik en Kosten › Water › Kosten"],
     " om hier te zien wat water en vaste kosten je vandaag tot nu toe kosten.",
   ],
-  rows(b) {
-    const used = liters(b.water_m3 * 1000).join(" ");
-    return [costRow("Water", eur(waterCost(b)), "gas", b.water_tax_eur ? `${used}, waarvan ${eur(b.water_tax_eur)} belasting` : used)];
-  },
+  carriers: () => ["water"],
+  rows: (b) => [["Verbruik", waterCost(b), "gas"], ["Vaste kosten", fixedCost(b), "fixed"]],
+  volumes: (b) => [liters(b.water_m3 * 1000).join(" "), b.water_tax_eur ? `waarvan ${eur(b.water_tax_eur)} belasting` : null],
 };
 
 const COSTS_REFRESH_MS = 60e3; // quarter hours are recomputed every minute
@@ -238,15 +230,19 @@ const COSTS_REFRESH_MS = 60e3; // quarter hours are recomputed every minute
 // costFeed: the dashboard's cost requests (costfeed.js).
 const costFeed = createCostFeed({ api, intervalMs: COSTS_REFRESH_MS });
 
+let detailsSeq = 0;
+
 // todayCostsCard shows what today has cost so far according to the contract
 // of kind k (ENERGY_COSTS, ELECTRICITY_COSTS, GAS_COSTS or WATER_COSTS): the
-// usage-dependent rows and the part's share of the fixed costs, plus the
-// part's total. Hidden without the meter or cost model; an explanation
-// without a contract for today.
+// total, its parts, one status line and, behind the information button, the
+// details of the processing (costview.js). Hidden without the meter or cost
+// model; an explanation without a contract for today.
 function todayCostsCard(k) {
-  const node = h("section", { class: "card today-costs", hidden: true, "aria-label": k.title, "aria-live": "polite" });
+  const node = h("section", { class: "card today-costs", hidden: true, "aria-label": k.title });
+  const detailsId = `today-costs-details-${++detailsSeq}`;
   let device = null;
   let unsubscribe = null;
+  let open = false; // the details stay open across the minute's redraws
 
   const draw = (b, t) => {
     const dev = state.devices.get(device);
@@ -258,21 +254,39 @@ function todayCostsCard(k) {
         ...k.noContract.map((part) => (Array.isArray(part) ? h("a", { href: part[0] }, part[1]) : part))));
       return;
     }
-    const missing = partMissing(b, k.part);
-    const provisional = Object.values(missing).some((n) => n > 0);
-    if (provisional) head.append(h("span", { class: "badge provisional", title: shortMissingText(missing) }, "Voorlopig"));
-    const rows = k.rows(b, dev, t).filter(Boolean);
-    rows.push(costRow("Vaste kosten", eur(fixedCost(b, k.part)), "fixed", "dagdeel tot nu toe"));
+    const st = todayStatus(b, t, {
+      carriers: k.carriers(b, dev), part: k.part, gasTime: dev?.reading?.gas_time,
+      online: dev ? dev.status === "online" : null, lastSeen: dev?.last_seen,
+    });
+    node.dataset.state = st.state;
+    const rows = k.rows(b, dev).filter(Boolean);
+    const total = partTotal(b, k.part);
+    const gap = roundingGap(total, rows.map((r) => r[1]));
+    if (st.badge) head.append(h("span", { class: `badge ${st.state}` }, st.badge));
+    const info = h("button", {
+      class: "info-btn", type: "button", "aria-expanded": String(open), "aria-controls": detailsId,
+      "aria-label": "Toelichting", title: "Toelichting",
+    }, "i");
+    head.append(info);
+    const details = h("div", { class: "today-costs-details", id: detailsId, hidden: !open },
+      h("dl", { class: "info-list" }, ...st.details.flatMap(([dt, dd]) => [h("dt", {}, dt), h("dd", {}, dd)]),
+        ...(credit(b) && k.part !== "gas" ? [h("dt", {}, "Stroom netto"), h("dd", {}, `${eur(electricity(b))} afname − ${eur(credit(b))} teruglevering`)] : [])),
+      ...todayNotes({ fixed: fixedCost(b, k.part), asOf: t?.as_of ? new Date(t.as_of) : null, gap, missing: partMissing(b, k.part) }).map((n) => h("p", { class: "hint" }, n)));
+    info.addEventListener("click", () => {
+      open = !open;
+      info.setAttribute("aria-expanded", String(open));
+      details.hidden = !open;
+    });
     node.replaceChildren(
       head,
       h("div", { class: "today-costs-body" },
         h("div", { class: "today-costs-total" },
-          h("div", { class: "label secondary" }, "Totaal tot nu toe"),
-          h("div", { class: "value" }, eur(partTotal(b, k.part)))),
-        h("div", { class: "today-costs-rows" }, ...rows)),
-      h("p", { class: "hint" },
-        provisional ? `Voorlopig: ${shortMissingText(missing)}. ` : "",
-        `Stand van ${dates.time(new Date(t?.as_of ?? Date.now()))}; kosten per afgerond kwartier.`),
+          h("div", { class: "label secondary" }, st.totalLabel),
+          h("div", { class: "value" }, eur(total)),
+          h("div", { class: "hint" }, k.volumes(b, dev).filter(Boolean).join(" · "))),
+        h("div", { class: "today-costs-rows compact" }, ...rows.map(([label, amount, key]) => costRow(label, eur(amount), key)))),
+      h("p", { class: "today-costs-status", role: "status" }, h("span", { class: "dot", "aria-hidden": "true" }), st.line),
+      details,
     );
   };
 
@@ -291,11 +305,10 @@ function todayCostsCard(k) {
   };
 }
 
-function costRow(label, amount, key, hint) {
+function costRow(label, amount, key) {
   return h("div", { class: "today-costs-row" },
     h("span", { class: "label" }, h("span", { class: `key ${key}` }), label),
-    h("span", { class: "amount" }, amount),
-    h("span", { class: "hint" }, hint));
+    h("span", { class: "amount" }, amount));
 }
 
 function renderEmpty(node, count) {

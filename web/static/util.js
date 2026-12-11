@@ -50,6 +50,8 @@ export const fmt = {
 export const join = ([v, u]) => `${v} ${u}`;
 
 const eurFmt = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+/** A euro amount ("€ 1,95"); "–" for an unknown amount. */
+export const eur = (v) => (v == null ? "–" : eurFmt.format(v));
 const nfUpTo1 = nf(0, 1);
 /**
  * A plugin metric's number and unit, split like power(): euros as

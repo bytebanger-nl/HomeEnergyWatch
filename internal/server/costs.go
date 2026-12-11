@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
+	"github.com/bytebanger-nl/homeenergywatch/internal/history"
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
@@ -173,7 +174,12 @@ func (s *Server) todayOf(id string, res *costs.Result) *costs.Today {
 	for i := range res.Buckets {
 		start := res.Buckets[i].Start
 		if !start.After(now) && now.Before(start.AddDate(0, 0, 1)) {
-			t := costs.NewToday(&res.Buckets[i], costs.LiveOf(v.Today), now)
+			var lag time.Duration
+			if s.Recorder != nil {
+				lag = s.Recorder.Lag()
+			}
+			_, gasMeter := v.Reading.Value(history.TodayGasM3)
+			t := costs.NewToday(&res.Buckets[i], costs.LiveOf(v.Today), now, lag, gasMeter)
 			return &t
 		}
 	}

@@ -40,6 +40,17 @@ type Bucket struct {
 	// about the prices: missing prices are in Missing and the Complete flags.
 	Through    time.Time `json:"through,omitzero"`
 	GasThrough time.Time `json:"gas_through,omitzero"`
+	// ProcessedTo is the end of the latest quarter hour the bucket counts for
+	// the main volume (import, or water), GasProcessedTo for gas: how far the
+	// stored quarter hours reach, whatever their quality. Unlike Through, a
+	// gap or an estimate before it does not hold it back (Missing counts
+	// those), and a quarter hour counts as soon as it is stored, not only once
+	// it is settled. The start of the bucket when it counts none.
+	ProcessedTo    time.Time `json:"processed_to,omitzero"`
+	GasProcessedTo time.Time `json:"gas_processed_to,omitzero"`
+	// processed and gasProcessed are ProcessedTo and GasProcessedTo while the
+	// bucket is summed: zero when nothing is counted (finish sets the start)
+	processed, gasProcessed time.Time
 	// end is where the bucket ends (a day, an hour, or the cut-off of the
 	// request); a bucket is processed to its end when Through reaches it
 	end time.Time
@@ -142,6 +153,8 @@ func (b *Bucket) add(o *Bucket) {
 		b.GasThrough = o.GasThrough
 	}
 	b.end = o.end
+	b.processed = later(b.processed, o.processed)
+	b.gasProcessed = later(b.gasProcessed, o.gasProcessed)
 	b.ImportKWh += o.ImportKWh
 	b.ExportKWh += o.ExportKWh
 	b.GasM3 += o.GasM3
@@ -167,6 +180,7 @@ func (b *Bucket) add(o *Bucket) {
 }
 
 func (b *Bucket) finish() {
+	b.ProcessedTo, b.GasProcessedTo = orFrom(b.processed, b.Start), orFrom(b.gasProcessed, b.Start)
 	b.TotalEUR = b.ElectricityEUR + b.ElectricityTaxEUR + b.GasEUR + b.GasTaxEUR + b.WaterEUR + b.WaterTaxEUR + b.FixedEUR - b.ExportEUR - b.NettingEUR
 	b.Complete = !b.Missing.any()
 	b.MissingElectricity = b.Missing
@@ -674,9 +688,10 @@ func (c *Calculator) computeWith(in *inputs, timeline Timeline, from, end time.T
 			// a run only takes measured quarter hours: estimates and resets end it
 			isMeasured := counted && final && q.Quality == history.QualityComplete
 			gasMeasured := isMeasured && q.GasM3 != nil
-			dayCov.step(q.Start, isMeasured, gasMeasured)
+			has, hasGas := c.has(q), q.GasM3 != nil
+			dayCov.step(q.Start, isMeasured, gasMeasured, has, hasGas)
 			if hi >= 0 {
-				hourCov[hi].step(q.Start, isMeasured, gasMeasured)
+				hourCov[hi].step(q.Start, isMeasured, gasMeasured, has, hasGas)
 			}
 			if counted && final {
 				measured++
@@ -688,11 +703,13 @@ func (c *Calculator) computeWith(in *inputs, timeline Timeline, from, end time.T
 		}
 		for i := range e.hours {
 			e.hours[i].Through, e.hours[i].GasThrough = hourCov[i].ends()
+			e.hours[i].processed, e.hours[i].gasProcessed = hourCov[i].latest()
 			b.add(&e.hours[i])
 		}
 		// the day's Through is its own unbroken run: an hour after a gap
 		// does not move it past the gap
 		b.Through, b.GasThrough = dayCov.ends()
+		b.processed, b.gasProcessed = dayCov.latest()
 		b.end = upTo
 		// expected quarter hours up to now (a DST day has 92 or 100), without
 		// the ones that may still change

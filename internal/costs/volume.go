@@ -53,25 +53,39 @@ func LiveOf(today map[string]float64) LiveVolume {
 }
 
 // Today sets the meter's live reading of the current day next to the
-// processed costs of that day. Processed is what the day bucket counts: its
-// quarter hours that are settled and complete up to Through. Difference is
+// processed costs of that day. Processed is what the day bucket counts: every
+// quarter hour stored up to the bucket's ProcessedTo. Difference is
 // live minus processed; the two add up to the live count exactly, whatever
 // the sign. Nothing is clamped or rounded to zero here: a page decides how to
 // show a difference.
 type Today struct {
-	AsOf       time.Time  `json:"as_of"`            // when the live reading was taken
-	Through    time.Time  `json:"through,omitzero"` // the processed quarter hours end here (see Bucket.Through)
-	Live       LiveVolume `json:"live"`             // the counters since midnight (null: unknown)
-	Processed  Volume     `json:"processed"`        // what the day bucket counts
-	Difference Difference `json:"difference"`       // live minus processed (null: live unknown)
+	AsOf    time.Time `json:"as_of"`            // when the live reading was taken
+	Through time.Time `json:"through,omitzero"` // the unbroken run of measured quarter hours ends here (see Bucket.Through)
+	// Behind (main volume) and GasBehind report that the stored quarter hours
+	// (ProcessedTo, GasProcessedTo of the day) lag the live reading by more
+	// than a healthy source takes to store a quarter hour (lag): the most
+	// recent usage is not in the costs yet. GasBehind is false for a meter
+	// without gas.
+	Behind     bool       `json:"behind"`
+	GasBehind  bool       `json:"gas_behind"`
+	Live       LiveVolume `json:"live"`       // the counters since midnight (null: unknown)
+	Processed  Volume     `json:"processed"`  // what the day bucket counts
+	Difference Difference `json:"difference"` // live minus processed (null: live unknown)
 }
 
-// NewToday pairs the live count with the processed day bucket.
-func NewToday(day *Bucket, live LiveVolume, asOf time.Time) Today {
+// NewToday pairs the live count with the processed day bucket. lag is the
+// longest a healthy source takes until a finished quarter hour is stored
+// (history.Recorder.Lag); zero: never behind. gasMeter: the live reading has
+// a gas meter (also when its count since midnight is unknown).
+func NewToday(day *Bucket, live LiveVolume, asOf time.Time, lag time.Duration, gasMeter bool) Today {
 	processed := Volume{ImportKWh: day.ImportKWh, ExportKWh: day.ExportKWh, GasM3: day.GasM3, WaterM3: day.WaterM3}
+	behind := func(to time.Time) bool { return lag > 0 && asOf.Sub(to) > lag }
+	measuresGas := gasMeter || live.GasM3 != nil || day.GasProcessedTo.After(day.Start)
 	return Today{
 		AsOf:      asOf,
 		Through:   day.Through,
+		Behind:    behind(day.ProcessedTo),
+		GasBehind: measuresGas && behind(day.GasProcessedTo),
 		Live:      live,
 		Processed: processed,
 		Difference: Difference{

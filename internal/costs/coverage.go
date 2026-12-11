@@ -14,9 +14,17 @@ type run struct {
 	open    bool      // the run is unbroken so far
 	next    time.Time // the quarter hour that must come next
 	through time.Time // end of the run; zero while nothing is measured
+	// latest is the end of the latest quarter hour that has a value, whatever
+	// its quality or what came before it; zero while there is none
+	latest time.Time
 }
 
-func (r *run) step(start time.Time, ok bool) {
+// step takes the next quarter hour: ok when it is measured and settled (it
+// extends the run), priced when it has a value (it moves latest).
+func (r *run) step(start time.Time, ok, priced bool) {
+	if end := start.Add(history.QuarterDuration); priced && end.After(r.latest) {
+		r.latest = end
+	}
 	if !r.open || start.Before(r.next) {
 		return
 	}
@@ -49,10 +57,17 @@ func newCoverage(start, first time.Time) coverage {
 }
 
 // step is called for each quarter hour of the bucket in order, with whether
-// the main volume and the gas of that quarter hour are measured and settled.
-func (c *coverage) step(start time.Time, primary, gas bool) {
-	c.primary.step(start, primary)
-	c.gas.step(start, gas)
+// the main volume and the gas of that quarter hour are measured and settled
+// (primary, gas) and whether they have a value at all (hasPrimary, hasGas).
+func (c *coverage) step(start time.Time, primary, gas, hasPrimary, hasGas bool) {
+	c.primary.step(start, primary, hasPrimary)
+	c.gas.step(start, gas, hasGas)
+}
+
+// latest returns the end of the latest quarter hour with a value of the main
+// volume and of gas; zero when there is none (see Bucket.ProcessedTo).
+func (c coverage) latest() (primary, gas time.Time) {
+	return c.primary.latest, c.gas.latest
 }
 
 // ends returns Through of the main volume and of gas: the end of each run, or

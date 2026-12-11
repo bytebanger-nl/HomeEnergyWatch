@@ -4,10 +4,10 @@
 // ("electricity" or "gas", Stroom and Gas in the tab) on the same data.
 import { columnChart } from "./charts.js";
 import { state } from "./app.js";
-import { h, api, energy, gas, liters, dates, legendItem } from "./util.js";
+import { h, api, energy, gas, liters, dates, legendItem, eur } from "./util.js";
+import { electricity, gasCost, credit, waterCost, fixedCost, partTotal, partMissing, partComplete, shortMissingText } from "./costview.js";
 
-const eurFmt = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
-export const eur = (v) => (v == null ? "–" : eurFmt.format(v));
+export { eur };
 const axisFmt = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 });
 const ctFmt = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 3 });
 const monthName = new Intl.DateTimeFormat("nl-NL", { month: "short" });
@@ -105,41 +105,6 @@ function nextPaymentOnOrAfter(from, start) {
     if (d >= start) return d;
   }
   return start;
-}
-
-// The amounts below are computed by the server (costs.Bucket): the page only
-// picks the one it shows.
-export const electricity = (b) => b.electricity_gross_eur;
-export const gasCost = (b) => b.gas_gross_eur;
-export const credit = (b) => b.credit_eur;
-export const waterCost = (b) => b.water_gross_eur;
-
-/** The fixed costs of a cost bucket for part "electricity" or "gas"; null: all of them. */
-export function fixedCost(b, part = null) {
-  if (part === "gas") return b.fixed_gas_eur;
-  if (part === "electricity") return b.fixed_electricity_eur;
-  return b.fixed_eur;
-}
-
-/** The total of a cost bucket for part "electricity" (net of export credits) or "gas", each with its own fixed costs; null: total_eur. */
-export function partTotal(b, part = null) {
-  if (part === "electricity") return b.electricity_part_eur;
-  if (part === "gas") return b.gas_part_eur;
-  return b.total_eur;
-}
-
-/** What is missing for part: without the market prices of the other part (server-side). */
-export function partMissing(b, part) {
-  if (part === "electricity") return b.missing_electricity;
-  if (part === "gas") return b.missing_gas;
-  return b.missing;
-}
-
-/** Whether a bucket is complete for part (server-side). */
-function partComplete(b, part) {
-  if (part === "electricity") return b.complete_electricity;
-  if (part === "gas") return b.complete_gas;
-  return b.complete;
 }
 
 /**
@@ -399,18 +364,6 @@ export function tile(label, value, hint, cls) {
     hint ? h("div", { class: "hint" }, hint) : null);
 }
 
-/** What is missing in short, for the dashboard's cost cards. */
-export function shortMissingText(m) {
-  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-  const parts = [];
-  if (m.quarters) parts.push(`${n(m.quarters, "kwartier", "kwartieren")} nog zonder meting`);
-  if (m.partial) parts.push(`${n(m.partial, "kwartier", "kwartieren")} geschat`);
-  if (m.anomalous) parts.push(`${n(m.anomalous, "kwartier", "kwartieren")} met een meterafwijking`);
-  if (m.prices) parts.push(`${n(m.prices, "kwartier", "kwartieren")} zonder stroomprijs`);
-  if (m.gas_prices) parts.push(`${n(m.gas_prices, "kwartier", "kwartieren")} zonder gasprijs`);
-  return parts.join(", ");
-}
-
 function missingText(m) {
   const parts = [];
   if (m.contract_days) parts.push(`${m.contract_days} ${m.contract_days === 1 ? "dag" : "dagen"} zonder contract`);
@@ -584,7 +537,7 @@ function renderUsageChart(card, p, r, name) {
     buckets: buckets.map((b) => ({ start: b.start, values: { power: electricity(b) }, complete: b.complete })),
     series,
     markIncomplete: true,
-    format: (v) => eurFmt.format(v),
+    format: (v) => eur(v),
     axisFormat: (v) => `€ ${axisFmt.format(v)}`,
     title: (b) => bucketTitle(p.bucket, b.start) + (b.complete ? "" : " (onvolledig)"),
     tickLabel: (b) => bucketTick(p.bucket, b.start),
@@ -618,7 +571,7 @@ function renderChart(card, p, r, water, part) {
       label: "Waterkosten per periode",
       buckets: buckets.map((b) => ({ start: b.start, values: { water: waterCost(b), fixed: b.fixed_eur, total: b.total_eur }, complete: b.complete })),
       series,
-      format: (v) => eurFmt.format(v),
+      format: (v) => eur(v),
       axisFormat: (v) => `€ ${axisFmt.format(v)}`,
       title: (b) => bucketTitle(p.bucket, b.start) + (b.complete ? "" : " (onvolledig)"),
       tickLabel: (b) => bucketTick(p.bucket, b.start),
@@ -650,7 +603,7 @@ function renderChart(card, p, r, water, part) {
       complete: partComplete(b, part),
     })),
     series,
-    format: (v) => eurFmt.format(v),
+    format: (v) => eur(v),
     axisFormat: (v) => `€ ${axisFmt.format(v)}`,
     title: (b) => bucketTitle(p.bucket, b.start) + (b.complete ? "" : " (onvolledig)"),
     tickLabel: (b) => bucketTick(p.bucket, b.start),

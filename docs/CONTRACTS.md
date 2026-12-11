@@ -171,6 +171,16 @@ de saldering van af en worden dus ook opnieuw berekend.
   volgt haar onderdelen in tijdsvolgorde: een gat in één dag houdt de run
   daar op. `through` zegt niets over de prijzen; die staan in `missing_*` en
   `complete_*`.
+- `processed_to` (stroom, of water) en `gas_processed_to` zijn het einde van het
+  laatste kwartier dat de periode telt, welke kwaliteit het ook heeft: tot daar
+  reiken de bedragen. Anders dan `through` houdt een gat of schatting ervoor
+  ze niet op (die staan in `missing_*`), en een kwartier telt zodra het is
+  opgeslagen, niet pas na `Settle`. Een samengestelde periode neemt de
+  laatste van haar onderdelen; zonder kwartieren is het het begin van de
+  periode. Aanleiding (#165): na een herstart om 13:52 waren de kwartieren
+  13:45 en 14:00 geschat; `through` bleef de rest van de dag op 13:45 staan,
+  terwijl de kosten alle kwartieren tot 16:30 telden. Het dashboard toonde
+  `through` als "verwerkt t/m" en suggereerde zo drie uur achterstand.
 - Het dashboard houdt één verversingsbron voor de kostenkaarten
   (`web/static/costfeed.js`, getest met `node --test web/tests/costfeed.test.mjs`): één verzoek
   per meter en periode, dat naar alle kaarten van die meter gaat, zodat ze
@@ -181,9 +191,26 @@ de saldering van af en worden dus ook opnieuw berekend.
   teller, met teken: positief is verbruik dat de kosten nog niet tellen,
   negatief is verbruik dat de kosten tellen maar de live teller niet (meer)
   toont. De oorzaak is niet altijd bekend (schattingen, gaten, een reset), dus
-  het dashboard toont het verschil neutraal als "verschil met de meterstand"
-  en rekent niet zelf na. Niets wordt afgekapt of op nul gezet; een onbekende
-  live teller heeft geen verschil (`null`).
+  het dashboard toont het verschil neutraal (in de toelichting,
+  "Meterstand − verwerkt") en rekent niet zelf na. Is de meter niet bereikbaar
+  (apparaatstatus) of is er geen live meting, dan heet de stand niet "live"
+  en is de kaart *Niet actueel*: meetkwaliteit en actualiteit zijn twee
+  aparte signalen. Niets wordt afgekapt of op nul gezet; een
+  onbekende live teller heeft geen verschil (`null`).
+- `behind` en `gas_behind` in `today`: de opgeslagen kwartieren
+  (`processed_to`, `gas_processed_to`) liggen meer dan `history.Recorder.Lag`
+  achter op de live meting (een kwartier + `MaxGap` + één minuut: zo lang doet
+  een gezonde bron erover tot een afgerond kwartier is opgeslagen). Alleen dan
+  zegt het dashboard dat de meest recente verbruikskosten nog ontbreken.
+  `gas_behind` is altijd `false` voor een meter zonder gas. Er is geen extra
+  polling of cache: de bron loopt achter, of niet.
+- De kostenkaarten van het dashboard lezen de bucket via
+  `web/static/costview.js` (getest met `node --test web/tests/costview.test.mjs`):
+  status *compleet*, *geschat* (alleen geschatte kwartieren) of *onvolledig*
+  (kwartieren of prijzen ontbreken, of `behind`), één statusregel en de
+  toelichting achter de informatieknop. Bedragen komen ongewijzigd uit de
+  bucket; `roundingGap` vergelijkt alleen de getoonde (op centen afgeronde)
+  bedragen, om een centverschil tussen regels en totaal te verklaren.
 - De live teller van een meter is de stand sinds middernacht. De stand van
   middernacht is een meting binnen 5 minuten (de maximale afstand tussen twee
   metingen) ervoor of erna; een latere meting zegt niets over middernacht en

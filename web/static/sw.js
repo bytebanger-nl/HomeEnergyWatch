@@ -1,9 +1,9 @@
 // Service worker: keeps the app shell available so the app opens instantly
 // (and explains that it is offline when you are not at home). Live data and
 // history always come from the network; they are never cached.
-const CACHE = "hwlocal-v58";
+const CACHE = "hwlocal-v59";
 const SHELL = [
-  "/", "/index.html", "/app.css", "/errors.js", "/app.js", "/live.js", "/costfeed.js", "/history.js", "/devices.js",
+  "/", "/index.html", "/app.css", "/errors.js", "/app.js", "/live.js", "/costfeed.js", "/costview.js", "/history.js", "/devices.js",
   "/plugins.js", "/klimaat.js", "/tiles.js", "/dashboard.js", "/rules.js", "/actions.js", "/charts.js", "/util.js", "/prices.js", "/costs.js", "/usage.js", "/compare.js", "/heating.js", "/advice.js", "/advicefeed.js", "/boiler.js", "/security.js", "/settings.js", "/scope.js", "/unsaved.js", "/pairing.js", "/reports.js", "/backup.js", "/outages.js", "/berichten.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png",
 
 ];

@@ -28,7 +28,7 @@ func TestNewTodayDifferenceIsSigned(t *testing.T) {
 	now := time.Unix(200, 0)
 
 	// live ahead of the processed quarter hours: positive, not yet in the costs
-	got := NewToday(day, LiveVolume{ImportKWh: f(2.5), GasM3: f(0.7)}, now)
+	got := NewToday(day, LiveVolume{ImportKWh: f(2.5), GasM3: f(0.7)}, now, 0, false)
 	// export is not in the live count: its difference is unknown, not zero
 	if !near(*got.Difference.ImportKWh, 0.5) || !near(*got.Difference.GasM3, 0.3) || got.Difference.ExportKWh != nil {
 		t.Fatalf("difference %+v", got.Difference)
@@ -38,7 +38,7 @@ func TestNewTodayDifferenceIsSigned(t *testing.T) {
 	}
 
 	// processed ahead of the live count: negative, shown, not clamped
-	got = NewToday(day, LiveVolume{ImportKWh: f(1.5), GasM3: f(0.1)}, now)
+	got = NewToday(day, LiveVolume{ImportKWh: f(1.5), GasM3: f(0.1)}, now, 0, false)
 	if !near(*got.Difference.ImportKWh, -0.5) || !near(*got.Difference.GasM3, -0.3) {
 		t.Fatalf("processed ahead must stay visible: %+v", got.Difference)
 	}
@@ -47,7 +47,7 @@ func TestNewTodayDifferenceIsSigned(t *testing.T) {
 	}
 
 	// an unknown live count has no difference: null, not zero
-	got = NewToday(day, LiveVolume{}, now)
+	got = NewToday(day, LiveVolume{}, now, 0, false)
 	if got.Difference.ImportKWh != nil || got.Difference.GasM3 != nil || got.Live.GasM3 != nil {
 		t.Fatalf("unknown live: %+v", got)
 	}
@@ -72,7 +72,7 @@ func TestTodayAddsUpWhileQuartersLag(t *testing.T) {
 		t.Fatal(err)
 	}
 	live := LiveVolume{ImportKWh: f(2.4), GasM3: f(0.7)} // the meter has moved on since 10:30
-	today := NewToday(&res.Buckets[0], live, fx.c.now())
+	today := NewToday(&res.Buckets[0], live, fx.c.now(), 0, false)
 	if !near(today.Processed.GasM3, 0.4) || !near(*today.Difference.GasM3, 0.3) {
 		t.Fatalf("gas processed %v difference %v", today.Processed.GasM3, *today.Difference.GasM3)
 	}
@@ -98,7 +98,7 @@ func TestMissingPriceDoesNotChangeVolume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	today := NewToday(&res.Buckets[0], LiveVolume{GasM3: f(0.3)}, fx.c.now())
+	today := NewToday(&res.Buckets[0], LiveVolume{GasM3: f(0.3)}, fx.c.now(), 0, false)
 	if res.Buckets[0].Missing.GasPrices == 0 {
 		t.Fatal("the gas price should be missing")
 	}

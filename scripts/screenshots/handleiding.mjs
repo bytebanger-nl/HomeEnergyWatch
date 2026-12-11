@@ -3,7 +3,7 @@ const card = (t) => `has('.card', ${JSON.stringify(t)})`;
 export default [
   // ---- dashboard
   { name: 'dash-live', hash: '#/dashboard', wait: 6000, sel: "[q('.hero'), q('.tiles')]" },
-  { name: 'dash-kosten', hash: '#/dashboard', wait: 6000, sel: "q('.today-costs-pair')" },
+  { name: 'dash-kosten', hash: '#/dashboard', wait: 6000, sel: "qav('.today-costs').filter((e) => e.querySelector('.info-btn'))", pad: 12 },
   { name: 'dash-tegels', hash: '#/dashboard', wait: 7000, sel: "q('.my-tiles-section')" },
   { name: 'dash-prijzen', hash: '#/dashboard', wait: 6000, sel: "q('.price-card')" },
   { name: 'dash-apparaten', hash: '#/dashboard', wait: 6000, sel: "[...qa('.grid')].filter(g => g.querySelector('.device'))[0].querySelectorAll('.device')[0].parentElement" , maxH: 700 },
