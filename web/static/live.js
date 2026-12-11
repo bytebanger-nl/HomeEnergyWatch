@@ -10,6 +10,7 @@ import { createCostFeed } from "./costfeed.js";
 import { priceCard } from "./prices.js";
 import { dashboard } from "./dashboard.js";
 import { heatingCard } from "./heating.js";
+import { adviceTile } from "./advice.js";
 import { eur, electricity, gasCost, credit, waterCost, fixedCost, partTotal, partMissing, shortMissingText } from "./costs.js";
 import { h, power, energy, gas, liters, flow, valueUnit, val, today, statusPill, onOffSwitch, api, ago, fmt, dates, measuresGas } from "./util.js";
 
@@ -82,6 +83,7 @@ function standardTiles() {
       key: "prices", label: "Prijzen", size: "full",
       make() { const p = priceCard(); p.start(); return { node: p.node, stop: p.stop }; },
     },
+    adviceTile(),
     { key: "devices", label: "Apparaten", size: "full", make: devicesTile },
   ];
 }

@@ -173,7 +173,11 @@ export async function api(method, path, body) {
   try { data = await res.json(); } catch { /* not JSON */ }
   // the session ended (logged out elsewhere, new password): app.js shows the login
   if (res.status === 401 && data && data.login) window.dispatchEvent(new Event("hw:login"));
-  if (!res.ok) throw new Error((data && data.error) || `Fout ${res.status}`);
+  if (!res.ok) {
+    const err = new Error((data && data.error) || `Fout ${res.status}`);
+    err.status = res.status; // callers can tell a conflict (409) from other failures
+    throw err;
+  }
   return data;
 }
 

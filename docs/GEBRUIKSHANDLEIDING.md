@@ -401,6 +401,36 @@ kosten.
 Een scenario is een terugblik met je echte verbruik; het telt nooit mee in je
 kosten of voorschot.
 
+### Energieadvies
+
+Wanneer draait een apparaat het goedkoopst? Maak in **Energieadvies** een
+profiel per apparaat: een wasmachine, droger of vaatwasser. Kies een
+stopcontact of kWh-meter als het apparaat er al op zit; dan schat de app het
+verbruik per run uit je eigen meting van de laatste 14 dagen. Anders vul je het
+verbruik zelf in. Geef de looptijd op, en eventueel wanneer het mag draaien.
+
+Het advies laat zien wat een run kost op de startmomenten van vandaag en
+morgen, de goedkoopste start en wat dat bespaart. Het stuurt niets aan: je
+zet het apparaat zelf aan.
+
+Let op:
+
+- Een advies met **voorlopig** of **scenario** erbij is nog niet zeker.
+  Voorlopig betekent dat niet alle prijzen voor een andere start bekend zijn.
+  Een scenario betekent dat de kosten afhangen van teruglevering die nog niet
+  bekend is; vink *Alleen stroom van het net* aan als dat voor je meter geldt,
+  dan worden de bedragen definitief. Op een scenario verschuif je niet.
+- Een venster dat al begonnen is of na *geldig tot* ligt, wordt niet als
+  actueel getoond.
+- Een melding (optioneel per profiel) krijg je alleen voor een zeker advies,
+  hooguit twee uur voor de goedkoopste start.
+- Onder **Verwarming** vergelijk je gas met een warmtepomp. Dat is een
+  scenario bij een gelijkmatige warmtevraag, geen advies voor vandaag. Je vult
+  daarvoor je eigen aannames in.
+
+De uitgebreide uitleg staat in de referentie, [HANDLEIDING.md](HANDLEIDING.md)
+(sectie *Energieadvies*).
+
 ---
 
 ## 5. Water en verwarming

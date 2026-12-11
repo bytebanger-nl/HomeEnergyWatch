@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/gateway"
 )
@@ -24,8 +25,12 @@ type DashboardLayout struct {
 var dashboardTiles = []string{
 	"import", "export", "gas", "water", "tariff", "peak",
 	"costs-energy", "costs-electricity", "costs-gas", "costs-water", "heating",
-	"prices", "devices",
+	"prices", "advice", "devices",
 }
+
+// defaultHidden are the standard tiles that start hidden: the energy advice
+// is opt-in. They apply while the layout is the default one (nothing stored).
+var defaultHidden = []string{"advice"}
 
 // maxDashboardKeys bounds each list: standard tiles plus own tiles, with
 // room for keys of deleted tiles.
@@ -46,12 +51,39 @@ func checkDashboardLayout(l keyLists) error {
 	return checkKeys(l.Hidden, dashboardTiles, "tile:", maxDashboardKeys, "tegel", "tegels")
 }
 
-// layout returns the stored lists (empty: the default layout).
+// layout returns the effective lists: the stored ones, or the default layout
+// when nothing is stored.
 func (d *DashboardLayout) layout() keyLists {
-	if d == nil {
-		return keyLists{Order: []string{}, Hidden: []string{}}
+	l := keyLists{Order: []string{}, Hidden: []string{}}
+	if d != nil {
+		l = d.get()
 	}
-	return d.get()
+	return effectiveLayout(l)
+}
+
+// effectiveLayout is the layout the PWA and the API use for stored lists l.
+// Nothing stored (both lists empty) is the default layout. A stored layout
+// without a standard tile that was added later (defaultHidden) predates that
+// tile, so the tile is hidden in it: the user did not choose it yet. Saving
+// from the PWA always lists every standard tile, so the choice is kept after
+// that.
+func effectiveLayout(l keyLists) keyLists {
+	if l.Order == nil {
+		l.Order = []string{}
+	}
+	if l.Hidden == nil {
+		l.Hidden = []string{}
+	}
+	if len(l.Order) == 0 && len(l.Hidden) == 0 {
+		l.Hidden = append([]string{}, defaultHidden...)
+		return l
+	}
+	for _, k := range defaultHidden {
+		if !slices.Contains(l.Order, k) && !slices.Contains(l.Hidden, k) {
+			l.Hidden = append(l.Hidden, k)
+		}
+	}
+	return l
 }
 
 func (s *Server) getDashboardLayout(w http.ResponseWriter, r *http.Request) {
@@ -87,6 +119,8 @@ func (s *Server) putDashboardLayout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// publish and answer the effective layout, the one GET returns
+	l = s.DashboardLayout.layout()
 	if s.Hub != nil {
 		s.Hub.Publish(gateway.Event{Type: "dashboard_layout", Data: l})
 	}

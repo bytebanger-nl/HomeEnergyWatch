@@ -152,6 +152,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/prices/fetch", s.fetchPrices)
 	s.routeCosts(mux, "/api", s.energy)
 	s.routeCosts(mux, "/api/water", s.water)
+	s.routeAdvice(mux)
 	mux.HandleFunc("GET /api/scenarios", s.listScenarios)
 	mux.HandleFunc("POST /api/scenarios", s.saveScenario)
 	mux.HandleFunc("PUT /api/scenarios/{id}", s.saveScenario)

@@ -773,3 +773,18 @@ input.port { width: 6.5em; }
   .settings:not([data-open]) .settings-group a[aria-current="page"] { background: none; font-weight: 400; }
 }
 .port-input { max-width: 8em; }
+
+/* Energieadvies (advice.js) */
+.advice-lines { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.advice-line { font-size: 14px; line-height: 1.4; }
+.advice-line.good strong { color: var(--ok, var(--accent)); }
+.advice-line.muted { color: var(--text-2); }
+.advice-profiles-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.advice-profiles-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.advice-form { display: grid; gap: 10px; }
+.advice-form h3, .advice-profile h3, .advice-heating h3 { margin: 0; }
+.advice-form .field input { min-height: 36px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0; font-size: 14px; }
+.kv dt { color: var(--text-2); }
+.kv dd { margin: 0; font-weight: 600; }
+@media (max-width: 600px) { .kv { grid-template-columns: 1fr; gap: 0; } .kv dd { margin-bottom: 6px; } }

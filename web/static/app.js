@@ -6,6 +6,7 @@ import { renderUsage } from "./usage.js";
 import { renderAlerts, renderAutomations } from "./rules.js";
 import { renderSettings } from "./settings.js";
 import { renderKlimaat } from "./klimaat.js";
+import { renderAdvice } from "./advice.js";
 import { renderBerichten, inboxIcon } from "./berichten.js";
 import { api, orderKeys } from "./util.js";
 import { confirmLeave } from "./unsaved.js";
@@ -283,6 +284,7 @@ const routes = {
   historie: (v) => renderUsage(v, { view: "verbruik" }),
   kosten: (v, sub) => renderUsage(v, { view: "kosten", kind: sub === "water" ? "water" : sub === "verwarming" ? "heating" : "energy" }),
   meldingen: renderAlerts, automatisering: renderAutomations, apparaten: renderDevices, instellingen: renderSettings,
+  advies: renderAdvice, // opened from the Energieadvies tile, not a tab
   berichten: renderBerichten, // opened from the icon in the header, not a tab
 };
 let cleanup = null;

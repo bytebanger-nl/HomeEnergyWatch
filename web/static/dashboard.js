@@ -73,7 +73,9 @@ export function dashboard(defs, { ownAfter }) {
     state.dashboardLayout = { order, hidden };
     render();
     try {
-      await api("PUT", "/api/dashboard/layout", { order, hidden });
+      // the gateway answers the effective layout (a reset gives the default hidden tiles)
+      const saved = await api("PUT", "/api/dashboard/layout", { order, hidden });
+      if (saved) { state.dashboardLayout = saved; render(); }
       msg.hidden = true;
     } catch (e) {
       msg.hidden = false;

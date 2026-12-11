@@ -704,6 +704,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		srv.ServeTarget = serveTarget(cfg.httpAddr, false)
 	}
 	srv.Serve = &tsserve.CLI{}
+	go srv.RunAdviceNotifier(ctx)
 
 	handler := srv.Handler()
 	var servers []*http.Server

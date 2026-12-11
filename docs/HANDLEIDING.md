@@ -860,6 +860,134 @@ heeft een nep-mijn.ista.nl op :18081 (`HWLOCAL_ISTA_URL`, account
 5 dagen niet gemeten); `scripts/dev-sim.sh` zet dat al. Ontwerp:
 [docs/ISTA.md](ISTA.md).
 
+## Energieadvies
+
+Het energieadvies laat zien wanneer een apparaat het goedkoopst draait en of
+verwarmen met gas of met een warmtepomp (of airco) lager uitkomt. Het stuurt
+niets aan: er wordt geen apparaat geschakeld en geen regel geactiveerd.
+
+**Profielen.** Voeg per apparaat een profiel toe en wijzig het later met
+*Wijzigen*. Je kiest één van twee bronnen:
+
+- **Gekoppeld apparaat**: kies een stopcontact of kWh-meter. Het energieverbruik
+  per run wordt dan geschat uit de gemeten kwartieren van dat apparaat in de
+  laatste 14 dagen (alleen kwartieren waarin het apparaat draait; stand-by telt
+  niet mee). Een run telt alleen mee als hij wordt afgesloten door een volledig
+  gemeten stilstaand kwartier: een gat in de meting of een run die nog loopt aan
+  het eind van de periode, telt niet mee. Zijn er te weinig gemeten kwartieren (minstens 8), dan krijg je
+  geen advies voor dat profiel, met de reden erbij.
+- **Ingevoerd**: vul vermogen in kW of energie in kWh in (één van de twee).
+
+Een gekoppeld apparaat moet een stopcontact of kWh-meter zijn; een P1-meter
+kun je niet koppelen. Een profiel houdt zijn eigen identiteit: hernoemen of een
+ander profiel verwijderen verandert niet welk apparaat bij welk profiel hoort.
+Is het gekoppelde apparaat verwijderd, dan staat dat bij het profiel; andere
+profielen blijven gewoon werken.
+
+**Energiemeter.** Heb je één P1-meter, dan wordt die gebruikt. Heb je er meer,
+kies dan in *Energiemeter* welke de prijsberekening volgt. Zonder keuze krijg je
+een melding in plaats van een willekeurige meter.
+
+Verder: naam, looptijd in minuten (veelvoud van 15), eventueel wanneer het mag
+draaien (*beschikbaar*, mag over middernacht), stille uren, de tijd waarop het
+klaar moet zijn (*klaar om*, geldt voor de dag waarop de run start), de minimale
+besparing (standaard 5 cent) en of je een melding wilt. Grenzen: 200 kWh per run
+en 50 kW (een run van 200 kWh in een kwartier vraagt 800 kW en wordt geweigerd).
+
+**Hoe het advies rekent.** Voor vandaag en morgen zoekt het advies de runs die
+aaneengesloten, binnen de beschikbaarheid en buiten de stille uren vallen en
+voor de *klaar om*-tijd van hun startdag eindigen. Het advies noemt:
+
+- *Referentie*: de vroegste run van die dag (direct starten).
+- *Goedkoopste*: de goedkoopste run die op die dag begint.
+- Een verschuiving wordt alleen geadviseerd bij een besparing van minstens de
+  minimale besparing.
+
+Een dag zonder advies zegt waarom: geen run past op die dag, of er is nog geen
+zekere prijs. Er wordt dan niets geraden.
+
+**Voorlopig advies.** Zolang nog niet alle prijzen bekend zijn voor een andere
+run van dezelfde dag die ook had kunnen passen, is de goedkoopste run
+*voorlopig*. Dat staat er uitdrukkelijk bij en er wordt geen verschuiving
+geadviseerd. Pas als alle kandidaten bekend zijn, is het advies definitief.
+
+**Aanname: alleen stroom van het net.** Zonder die aanname is elke kostprijs een
+scenario: de teruglevering en eigen opwek die na de run komen, zijn niet bekend.
+Dan staat bij de run *scenario* en het bedrag tegenover direct starten, met het
+verschil, zonder verschuiving. Vink je *Alleen stroom van het net* aan bij
+*Energiemeter en aannames* (geen zonnepanelen, geen batterij), dan is de kostprijs
+definitief, behalve in 2026 met een gat in de gemeten salderingsstand: dan blijft
+het een scenario. Het advies toont welke aanname er geldt.
+
+**Voorwaardelijk advies.** Een scenario of een advies met een gat in de
+salderingsstand van 2026 staat bij de run als *voorwaardelijk*. Zo'n advies wordt
+nooit als melding verstuurd.
+
+**Kosten en voorbehoud.** Een run wordt geprijsd als geheel, niet als een
+prijs per kWh maal het verbruik. Elk kwartier van de run telt mee met de
+prijs van dat kwartier, de salderingsstand van het jaar en wat er eerder die
+dag of het jaar al is ingevoerd of teruggeleverd. Bij saldering geldt dat
+teruglevering die al is gebruikt, niet nog eens verrekend wordt. Daardoor kan
+een run die over een salderingsgrens loopt duurder uitvallen dan de losse
+kWh-prijs. Het advies rekent met gelijkmatig verbruik over de run en zonder
+vaste kosten, eigen opwek of export die nog moet komen. De bedragen zijn daarom
+een voorbeeldrekening, geen belofte.
+
+Bij elk profiel staan de **prijsbron** (contracten, markt, hoeveel kwartieren
+bekend zijn en tot wanneer), de **datakwaliteit** (bij een gekoppeld apparaat
+het aantal gemeten kwartieren en de periode) en de **geldigheid**: tot wanneer de
+schatting geldig is en tot wanneer de prijzen bekend zijn. Daarna wordt geen
+advies gegeven. Het advies is van het moment waarop het is berekend
+(*Advies van ...*).
+
+**Meldingen.** Een melding is optioneel per profiel. Ze gaat via dezelfde
+pushmeldingen als de regels, dus alleen naar apps waar meldingen aan staan. Een
+melding:
+
+- wordt alleen gestuurd voor een **definitief** advies met een verschuiving,
+  dus alleen met de aanname *alleen stroom van het net*; niet voor een voorlopig,
+  voorwaardelijk of scenario-advies;
+- komt hooguit twee uur voor de goedkoopste start, en maar één keer per profiel
+  per startdag. Een run die kort na middernacht start, is al op de avond ervoor
+  in het advies te zien, en de melding wordt dan ook op die avond gestuurd;
+- wordt eerst vastgelegd en dan verstuurd. Een herstart of een mislukte
+  verzending leidt daarom niet tot een tweede melding; een melding die niet
+  is afgeleverd, wordt niet opnieuw geprobeerd. Afleveren is niet gegarandeerd.
+- wordt niet verstuurd als het profiel tussen het berekenen en het versturen de
+  melding heeft uitgezet.
+
+**Verwarming.** Dit is een scenario bij een gelijkmatige warmtevraag over de
+gasdag, geen actueel advies: het hangt af van hoeveel warmte je werkelijk nodig
+hebt en wanneer. Vul je eigen aannames in: de gasenergie-inhoud (staat op de
+gasnota, 8 tot 12 kWh per m³), het ketelrendement (0,5 tot 1,1) en de COP
+van de warmtepomp of airco (1 tot 8). De vergelijking gebruikt de gasdag
+(06:00 tot 06:00) die nu loopt: de gasprijs van die dag en het gemiddelde van
+de stroomprijs over dezelfde periode, uit één prijsberekening. Ook bij een
+contractwissel binnen de gasdag gelden beide prijzen over dezelfde periode; dat
+wordt vermeld. Dat vereist prijzen voor het hele tijdvak. Je ziet de
+omslagprijs en de uitkomst bij een COP en ketelrendement iets lager en hoger.
+Bij een gasprijs van nul of een stroomprijs van nul is er geen omslagpunt-COP.
+Het is een rekenvergelijking, geen comfortgarantie.
+
+**Batterij en zon.** Hiervoor is geen advies: er ontbreken een laadtoestand,
+rendementen, vermogensgrenzen, slijtagekosten en de salderings- of
+exportregels. Die worden niet verzonnen; het detailscherm zegt wat er ontbreekt.
+
+**Dashboard, verversen en opslaan.** De tegel *Energieadvies* staat standaard
+verborgen; zet hem aan via *Aanpassen*. Een dashboard dat je eerder hebt
+opgeslagen, toont de tegel daarna ook verborgen tot je hem zelf aanzet. Het
+advies wordt ververst op elk kwartier van de klok en bij terugkeren naar het
+scherm. Instellingen worden alleen opgeslagen als ze nog op de laatst geladen
+versie zijn gebaseerd. Is er in de tussentijd iets gewijzigd (ook in een ander
+browservenster), dan krijg je een melding, laadt het scherm de nieuwe
+instellingen en blijven je ingevulde waarden staan om opnieuw te bekijken.
+Er wordt niet automatisch opnieuw opgeslagen. Na een mislukte verversing blijft
+het oude advies staan, met de melding dat het verouderd kan zijn; vensters die
+al zijn begonnen of na *geldig tot* liggen, worden niet als actueel getoond.
+
+Nog niet beschikbaar: een automatische schakeling op basis van het advies. Het
+advies stuurt nooit zelf een apparaat aan.
+
 ## Meldingen en automatisering
 
 Er zijn twee soorten regels, elk op een eigen tabblad:
@@ -1662,6 +1790,8 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `POST /api/devices` `{"host"}` | apparaat toevoegen op IP |
 | `GET /api/outages?device&days=30` | wanneer een apparaat (HomeWizard of plugin; zonder `device` alle apparaten) niet bereikbaar was in de laatste `days` dagen, nieuwste eerst: `count`, `unread`, `total_s`, `to` en `outages` (`device_id`, `start`, `end` (leeg: nog steeds), `cut` (de gateway stopte tijdens de storing), `message`, `read`) |
 | `POST /api/outages/read` `{"device","until"}` | storingen (van één apparaat of alle) die vóór `until` begonnen als gelezen markeren |
+| `GET /api/advice` | energieadvies: per profiel het advies voor vandaag en morgen, de verwarmingsvergelijking en tot wanneer de prijzen bekend zijn (alleen-lezen) |
+| `GET /api/advice/settings`, `PUT /api/advice/settings` `{"revision","settings":{"profiles","heating"}}` | profielen en verwarmingsaannames opslaan (gevalideerd; `400` met de reden; `409` als de instellingen intussen zijn gewijzigd) |
 | `GET /api/notices?days=30` | berichten over wat misging (`kind`: `report`, `backup`, `control`, `login`, `plugin`; `title`, `text`, `first`, `last`, `count`, `read`), nieuwste eerst, met `unread` en `to` |
 | `POST /api/notices/read` `{"until"}` | berichten die vóór `until` voor het laatst gebeurden als gelezen markeren |
 | `GET /api/inbox` | wat ongelezen is, voor het belletje: `unread`, `outages`, `notices` en per apparaat `devices` (`unread`, `open`) |
