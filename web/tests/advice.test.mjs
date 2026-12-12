@@ -358,3 +358,15 @@ test("R4: a profile analysed again counts as learning on the tile and says so", 
   assert.equal(m.state, "A2");
   assert.match(m.sub, /Wasmachine: wordt opnieuw geanalyseerd/);
 });
+
+test("a scenario under import-only names the netting position, never asks to turn import-only on", () => {
+  const d = { day: "2026-06-10", reason: "ok", conditional: true, provisional: false, saving_eur: 0.1,
+    best: { start: "2026-06-10T20:00:00Z", end: "2026-06-10T21:00:00Z", eur: 0.2, conditional: true },
+    reference: { start: "2026-06-10T10:15:00Z", end: "2026-06-10T11:15:00Z", eur: 0.3, conditional: true } };
+  const ctx = { now: Date.parse("2026-06-10T10:07:00Z"), current: true };
+  assert.match(adv.dayLine(d, "UTC", "2026-06-10", ctx).text, /teruglevering die nog niet bekend is/);
+  const only = adv.dayLine(d, "UTC", "2026-06-10", { ...ctx, importOnly: true }).text;
+  assert.match(only, /saldering van dit jaar is niet volledig gemeten/);
+  assert.doesNotMatch(only, /teruglevering die nog niet bekend/);
+  assert.equal(adv.conditionalWhy(true).includes("Instellingen"), false);
+});

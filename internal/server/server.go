@@ -49,6 +49,8 @@ type Info struct {
 
 // Server holds the HTTP handlers.
 type Server struct {
+	// Now is the clock of the advice (nil: time.Now); tests set it.
+	Now      func() time.Time
 	Manager  *gateway.Manager
 	Recorder *history.Recorder
 	// Boiler sets the gas next to the heating demand (optional)

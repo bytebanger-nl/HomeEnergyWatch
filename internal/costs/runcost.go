@@ -34,8 +34,9 @@ type PriceSet struct {
 	power    []store.MarketPrice
 	loc      *time.Location
 	// importOnly: the caller states the meter takes power from the grid only
-	// (no own generation or storage). Without that statement a run's cost
-	// rests on future export that is not known, so it is conditional.
+	// (no own generation or storage), also in the quarters that were not
+	// measured. Without that statement a run's cost rests on future export
+	// that is not known, so it is conditional (see conditional).
 	importOnly bool
 	gas        func(t time.Time) (float64, bool)
 }
@@ -53,7 +54,8 @@ type Run struct {
 	// Conditional: the cost rests on something not known yet: the feed-in and
 	// own generation that come after the moment of the run, unless the caller
 	// stated the meter is import-only; and, before 2027, a netting position
-	// that is not fully measured. Not a final cost.
+	// that is not fully measured and could still change the netting (see
+	// PriceSet.conditional). Not a final cost.
 	Conditional bool
 }
 
@@ -202,14 +204,29 @@ func (s PriceSet) runAt(i int, kwh []float64) Run {
 		if sl.year < NettingEndsYear && math.Min(nI, nE) > n0 {
 			r.Netted = true
 		}
-		// the feed-in after this run is unknown unless the meter is import-only;
-		// an unmeasured netting position matters only while netting applies
-		if !s.importOnly || (sl.year < NettingEndsYear && sl.unsure) {
+		if s.conditional(sl, cumI, cumE) {
 			r.Conditional = true
 		}
 		cumI, cumE = nI, nE
 	}
 	return r
+}
+
+// conditional reports whether the cost of energy in slot sl, with the
+// netting position cumI/cumE before it, rests on something not known yet.
+//   - Without the import-only statement the feed-in after the run is unknown.
+//   - With it, the only unknown is an unmeasured netting position, and only
+//     while netting applies (before NettingEndsYear). Import-only means the
+//     quarters that were not measured had no export either, so the year's
+//     export is exactly the measured cumE, and only the import is too low.
+//     The netting room min(import, export) is then already exact when
+//     cumE <= cumI: more import does not change it. A meter that never
+//     exported (cumE 0) is final, however much history is missing.
+func (s PriceSet) conditional(sl *slot, cumI, cumE float64) bool {
+	if !s.importOnly {
+		return true
+	}
+	return sl.year < NettingEndsYear && sl.unsure && cumE > cumI
 }
 
 // electricityNet is the electricity part of a bucket's total: supply and tax

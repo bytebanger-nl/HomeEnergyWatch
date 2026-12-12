@@ -1108,10 +1108,16 @@ de prijsberekening. Heb je er meer, kies er dan één onder *Instellingen*; zond
 keuze krijg je een melding in plaats van een willekeurige meter. Zonder de
 aanname *Alleen stroom van het net* is elke kostprijs een scenario: de
 teruglevering en eigen opwek die na de run komen, zijn niet bekend. Vink je die
-aan (geen zonnepanelen, geen batterij), dan is de kostprijs definitief, behalve
-in 2026 met een gat in de gemeten salderingsstand. Een scenario of zo'n gat
-maakt het advies *voorwaardelijk*; dan wordt er niet verschoven en geen melding
-gestuurd.
+aan (geen zonnepanelen, geen batterij), dan is de kostprijs definitief. Die
+aanname geldt ook voor de kwartieren die niet gemeten zijn (bijvoorbeeld omdat
+de P1-meter pas sinds kort is gekoppeld): daar is dan ook niets teruggeleverd.
+Hoe weinig historie er ook is, zonder gemeten teruglevering in het jaar valt er
+niets te salderen en is de prijs vast. Alleen in 2026, als er dit jaar wél is
+teruggeleverd én een deel van het jaar niet gemeten is, kan de onbekende afname
+in dat gat nog gesaldeerd worden; dan blijft de prijs open. Een scenario of zo'n
+open salderingsstand maakt het advies *voorwaardelijk*; dan wordt er niet
+verschoven en geen melding gestuurd. Na het opslaan van deze instelling laadt
+elke open app het advies opnieuw.
 
 **Kosten en voorbehoud.** Een run wordt via de kostenberekening als geheel
 geprijsd, niet als een prijs per kWh maal het verbruik: elk kwartier telt mee

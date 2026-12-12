@@ -274,14 +274,48 @@ func TestRunIn2026ImportOnlyIsFinal(t *testing.T) {
 	}
 }
 
-// Import-only in 2026 with a gap in the measured history: the netting position is
-// unknown, so the run stays conditional.
-func TestRunIn2026ImportOnlyWithAGapIsConditional(t *testing.T) {
+// Import-only in 2026 with history that was not measured (here: the first
+// months of the year, as when the P1 meter was added in April, plus a partial
+// quarter) and no export: import-only means the unmeasured quarters had no
+// export either, so nothing can be netted and the cost is final, the full
+// import price.
+func TestRunIn2026ImportOnlyWithUnmeasuredHistoryIsFinal(t *testing.T) {
+	day := time.Date(2026, 6, 10, 0, 0, 0, 0, ams)
+	fx := newFixture(t, day.AddDate(0, 0, 1))
+	dynamic2026(t, fx)
+	fx.prices(t, prices.Market, day.Add(11*time.Hour), 15*time.Minute, 100, 100, 100, 100)
+	var qs []store.Quarter
+	for q := time.Date(2026, 4, 1, 0, 0, 0, 0, ams); q.Before(day.Add(11 * time.Hour)); q = q.Add(15 * time.Minute) {
+		qs = append(qs, store.Quarter{Start: q, ImportKWh: f(0.05), ExportKWh: f(0)})
+	}
+	fx.quarters(t, qs...)
+	fx.quarters(t, store.Quarter{Start: day.AddDate(0, 0, -20).Add(4 * time.Hour), Quality: "partial", Coverage: 0.5, ImportKWh: f(0), ExportKWh: f(0)})
+	from := day.Add(11 * time.Hour)
+	set, err := fx.c.PriceSet(context.Background(), "p1", from, from.Add(time.Hour), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, ok := set.Run(from, []float64{1})
+	if !ok || r.Conditional || r.Netted || !r.Known || !near(r.EUR, supplyKWh+taxKWh) {
+		t.Fatalf("2026 import-only, unmeasured history, no export: %+v, want the full import price, final", r)
+	}
+	// without the statement the same run is a scenario
+	all, _ := fx.c.PriceSet(context.Background(), "p1", from, from.Add(time.Hour), false)
+	if r, _ := all.Run(from, []float64{1}); !r.Conditional {
+		t.Fatalf("without import-only: %+v, want conditional", r)
+	}
+}
+
+// Import-only in 2026 with a gap, but more export measured this year than
+// import: the import of the gap is unknown, and it could still be netted
+// against that export, so the run stays conditional.
+func TestRunIn2026ImportOnlyWithAGapAndNettingRoomIsConditional(t *testing.T) {
 	day := time.Date(2026, 6, 10, 0, 0, 0, 0, ams)
 	fx := newFixture(t, day.AddDate(0, 0, 1))
 	dynamic2026(t, fx)
 	fx.prices(t, prices.Market, day.Add(11*time.Hour), 15*time.Minute, 100, 100, 100, 100)
 	measuredUpTo(t, fx, day.Add(11*time.Hour))
+	fx.quarters(t, store.Quarter{Start: day.AddDate(0, 0, -30).Add(12 * time.Hour), ExportKWh: f(3), ImportKWh: f(0)})
 	fx.quarters(t, store.Quarter{Start: day.AddDate(0, 0, -20).Add(4 * time.Hour), Quality: "partial", Coverage: 0.5, ImportKWh: f(0), ExportKWh: f(0)})
 	from := day.Add(11 * time.Hour)
 	set, err := fx.c.PriceSet(context.Background(), "p1", from, from.Add(time.Hour), true)
@@ -289,7 +323,7 @@ func TestRunIn2026ImportOnlyWithAGapIsConditional(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r, _ := set.Run(from, []float64{1}); !r.Conditional {
-		t.Fatalf("2026 gap import-only: %+v, want conditional", r)
+		t.Fatalf("2026 gap with netting room, import-only: %+v, want conditional", r)
 	}
 }
 

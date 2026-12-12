@@ -8,6 +8,7 @@ import (
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/advice"
 	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
+	"github.com/bytebanger-nl/homeenergywatch/internal/gateway"
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
 )
 
@@ -93,7 +94,7 @@ func (s *Server) getAdvice(w http.ResponseWriter, r *http.Request) {
 	if loc == nil {
 		loc = time.Local
 	}
-	res, err := advice.Build(r.Context(), env, st.Settings, time.Now(), loc)
+	res, err := advice.Build(r.Context(), env, st.Settings, s.now(), loc)
 	if err != nil {
 		s.Log.Error("advice", "err", err)
 		writeError(w, http.StatusInternalServerError, "energieadvies niet beschikbaar")
@@ -152,6 +153,14 @@ func (s *Server) adviceSettingsBody(ctx context.Context, st advice.Stored) (map[
 // is the one the client read; when the settings changed since, the answer is
 // 409 and nothing is written. The answer is the value written, with its own
 // revision, read back from the same stored bytes.
+// now is the clock of the advice.
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
 func (s *Server) putAdviceSettings(w http.ResponseWriter, r *http.Request) {
 	if s.Costs == nil {
 		writeError(w, http.StatusServiceUnavailable, "kosten niet beschikbaar")
@@ -202,6 +211,11 @@ func (s *Server) putAdviceSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "instellingen niet beschikbaar")
 		return
 	}
+	// the advice of every open app rests on these settings (import-only,
+	// meter): they load it again, as after a change of an appliance
+	if s.Hub != nil {
+		s.Hub.Publish(gateway.Event{Type: "appliances", Data: map[string]any{"settings": true}})
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -224,7 +238,7 @@ func (s *Server) postAdviceFeedback(w http.ResponseWriter, r *http.Request) {
 	if loc == nil {
 		loc = time.Local
 	}
-	err := advice.SaveFeedback(r.Context(), s.Costs.Store, body.ApplianceID, body.Day, body.Verdict, time.Now(), loc)
+	err := advice.SaveFeedback(r.Context(), s.Costs.Store, body.ApplianceID, body.Day, body.Verdict, s.now(), loc)
 	var invalid advice.InvalidError
 	switch {
 	case errors.As(err, &invalid):

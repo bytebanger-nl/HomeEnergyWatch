@@ -85,6 +85,18 @@ export function isCurrent(res, now, refreshError) {
  * stale (the advice is out of date), muted. A window that already started is not
  * offered.
  */
+/**
+ * Why a cost is a scenario (d.conditional). Without the import-only statement:
+ * the feed-in after the run is not known. With it, only one thing can leave a
+ * cost open: this year's netting position, when part of the year was not
+ * measured and export was measured that could still be netted.
+ */
+export function conditionalWhy(importOnly) {
+  return importOnly
+    ? "De saldering van dit jaar is niet volledig gemeten en er is teruggeleverd, dus de kosten liggen nog niet vast"
+    : "De kosten hangen af van teruglevering die nog niet bekend is";
+}
+
 export function dayLine(d, tz, today, ctx = { now: Date.now(), current: true }) {
   const label = dayLabel(d.day, tz);
   if (!ctx.current) return { label, tone: "stale", text: "Verouderd advies: ververs het advies voordat je een venster gebruikt." };
@@ -97,7 +109,7 @@ export function dayLine(d, tz, today, ctx = { now: Date.now(), current: true }) 
       : "";
     return {
       label, tone: "conditional",
-      text: `Scenario, geen zeker advies: goedkoopste venster ${span(d.best, tz, today)} (${eur.format(d.best.eur)} voor de run).${cmp} De kosten hangen af van teruglevering die nog niet bekend is, dus geen verschuiving.${netted}`,
+      text: `Scenario, geen zeker advies: goedkoopste venster ${span(d.best, tz, today)} (${eur.format(d.best.eur)} voor de run).${cmp} ${conditionalWhy(ctx.importOnly)}, dus geen verschuiving.${netted}`,
     };
   }
   if (d.provisional) {
@@ -355,7 +367,9 @@ export function tileModel({ result, appliances, error }, now = Date.now(), devic
   if (days.length && !firm.length) {
     return days.some((d) => d.conditional)
       ? { ...empty, notes, state: "A4", title: "Nog geen zeker advies",
-        sub: "De kosten hangen af van teruglevering die nog niet bekend is: het advies is een scenario. Geldt voor je meter alleen stroom van het net? Zet dat aan onder Instellingen." }
+        sub: result?.import_only
+          ? `${conditionalWhy(true)}: het advies is een scenario.`
+          : `${conditionalWhy(false)}: het advies is een scenario. Geldt voor je meter alleen stroom van het net? Zet dat aan onder Instellingen.` }
       : { ...empty, notes, state: "A4", title: "Nog geen zeker advies",
         sub: "Nog niet alle prijzen zijn bekend: het advies is voorlopig en kan nog veranderen." };
   }
@@ -438,9 +452,9 @@ function feedbackRow(pa, d, say) {
 }
 
 function adviceCard(pa, d, appliance, ctx) {
-  const { tz, today, now, current, types, devices } = ctx;
+  const { tz, today, now, current, types, devices, importOnly } = ctx;
   const id = pa.profile?.id || pa.appliance?.id || "";
-  const line = d ? dayLine(d, tz, today, { now, current }) : null;
+  const line = d ? dayLine(d, tz, today, { now, current, importOnly }) : null;
   const good = line?.tone === "good";
   const [chipText, chipTone] = confidenceChip(pa, appliance);
   const status = h("p", { class: "hint", role: "status" });
@@ -601,7 +615,7 @@ function adviceSection(body, ctx) {
     seg.replaceChildren(...days.map((x) => h("button", { type: "button", "aria-pressed": String(x === day), onclick: () => { day = x; draw(); } },
       x === today ? "Vandaag" : "Morgen")));
     const focus = content.contains(document.activeElement);
-    content.replaceChildren(...adviceContent(res, st.appliances, day, { tz, today, now, current, types: st.appliances?.types || [], devices: ctx.devices() }));
+    content.replaceChildren(...adviceContent(res, st.appliances, day, { tz, today, now, current, importOnly: !!res?.import_only, types: st.appliances?.types || [], devices: ctx.devices() }));
     if (focus) title.focus();
   };
   const off = feed.subscribe((st) => { last = st; draw(); });

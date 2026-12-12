@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"io"
 	"log/slog"
 	"net/http"
@@ -273,5 +274,97 @@ func TestAdviceFeedback(t *testing.T) {
 		if w := do(h, "POST", "/api/advice/feedback", "127.0.0.1:1", c.body, nil); w.Code != c.code {
 			t.Errorf("%s: %d %s, want %d", c.body, w.Code, w.Body, c.code)
 		}
+	}
+}
+
+// End to end, the case of a gateway whose P1 meter was added a month ago: a
+// dynamic contract, no solar panels and no battery (no export), and only a
+// month of measured history in the year (2026, when netting still applies).
+// Without the import-only statement every run is a scenario; with it the
+// advice is final and advises the cheap evening, and the save reaches every
+// open app through the stream.
+func TestAdviceImportOnlyDynamicWithoutSolarIsFinal(t *testing.T) {
+	s, st, h := adviceServer(t)
+	ctx := context.Background()
+	now := time.Date(2026, 6, 10, 10, 7, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	s.Costs.Now = s.Now
+	if _, err := s.Contracts.Save(ctx, costs.Contract{Name: "Dynamisch", Start: "2026-05-01", Type: costs.TypeDynamic,
+		Electricity: costs.Electricity{MarkupCt: 2, TaxCt: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	// one month of measured P1 history: import only, never export
+	var qs []store.Quarter
+	use, none := 0.1, 0.0
+	for q := now.AddDate(0, -1, 0).Truncate(time.Hour); q.Before(now.Truncate(15 * time.Minute)); q = q.Add(15 * time.Minute) {
+		qs = append(qs, store.Quarter{DeviceID: "p1", Start: q, ImportKWh: &use, ExportKWh: &none, Quality: history.QualityComplete, Coverage: 1})
+	}
+	if err := st.SaveQuarters(ctx, qs); err != nil {
+		t.Fatal(err)
+	}
+	// market prices for today and tomorrow: dear in the day, cheap from 20:00
+	var rows []store.MarketPrice
+	day := time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 2*96; i++ {
+		v := 300.0
+		if h := (i % 96) / 4; h >= 20 {
+			v = 50
+		}
+		rows = append(rows, store.MarketPrice{Start: day.Add(time.Duration(i) * 15 * time.Minute), Duration: 15 * time.Minute, Value: v, Source: "test"})
+	}
+	if err := st.SavePrices(ctx, prices.Market, rows); err != nil {
+		t.Fatal(err)
+	}
+	createAppliance(t, h, vaatwasser)
+	type dayAdvice struct {
+		Day          string                      `json:"day"`
+		Best         *struct{ Conditional bool } `json:"best"`
+		Conditional  bool                        `json:"conditional"`
+		Provisional  bool                        `json:"provisional"`
+		ShiftAdvised bool                        `json:"shift_advised"`
+		SavingEUR    float64                     `json:"saving_eur"`
+	}
+	read := func() (bool, []dayAdvice) {
+		w := do(h, "GET", "/api/advice", "127.0.0.1:1", "", nil)
+		var res struct {
+			ImportOnly bool `json:"import_only"`
+			Profiles   []struct {
+				Days []dayAdvice `json:"days"`
+			} `json:"profiles"`
+		}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil || len(res.Profiles) != 1 {
+			t.Fatalf("advice: %d %s", w.Code, w.Body)
+		}
+		return res.ImportOnly, res.Profiles[0].Days
+	}
+	only, days := read()
+	if only || len(days) == 0 || days[0].Best == nil || !days[0].Conditional || days[0].ShiftAdvised {
+		t.Fatalf("without import-only: %v %+v, want a scenario", only, days)
+	}
+
+	events, cancel := s.Hub.Subscribe()
+	defer cancel()
+	rev, set, _ := readSettings(t, h)
+	set["import_only"] = true
+	delete(set, "profiles")
+	body, _ := json.Marshal(map[string]any{"revision": rev, "settings": set})
+	if w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", string(body), nil); w.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	select {
+	case ev := <-events:
+		if !strings.Contains(string(ev), `"type":"appliances"`) {
+			t.Fatalf("stream event %s, want appliances", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no stream event after the settings were saved")
+	}
+
+	only, days = read()
+	if !only || days[0].Day != "2026-06-10" || days[0].Best == nil || days[0].Best.Conditional || days[0].Conditional || days[0].Provisional {
+		t.Fatalf("import-only: %v %+v, want a final advice for today", only, days)
+	}
+	if !days[0].ShiftAdvised || days[0].SavingEUR <= 0.05 {
+		t.Fatalf("import-only today: %+v, want the cheap evening advised", days[0])
 	}
 }
