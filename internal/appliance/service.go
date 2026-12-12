@@ -380,6 +380,29 @@ func (s *Service) ActivityName(id string) (string, bool) {
 	return src.Name, ok
 }
 
+// MeterHistory is what a meter has measured, for the editor: since when,
+// and from when a new link would learn (at most the learning year).
+type MeterHistory struct {
+	DeviceID  string     `json:"device_id"`
+	From      *time.Time `json:"from"`
+	LearnFrom *time.Time `json:"learn_from"`
+	Days      int        `json:"days"`
+}
+
+// MeterHistory returns the measured history of device at now; From and
+// LearnFrom are nil when the meter has no quarter hours yet.
+func (s *Service) MeterHistory(ctx context.Context, device string, now time.Time) (MeterHistory, error) {
+	out := MeterHistory{DeviceID: device}
+	from, ok, err := s.Store.MeasuredFrom(ctx, device)
+	if err != nil || !ok || from.After(now) {
+		return out, err
+	}
+	learn := BackfillStart(from, ok, now)
+	out.From, out.LearnFrom = &from, &learn
+	out.Days = int(now.Sub(from) / (24 * time.Hour))
+	return out, nil
+}
+
 // ActivitySources returns the plugin devices that can be an activity
 // source, by name; never nil.
 func (s *Service) ActivitySources() []ActivitySource {

@@ -24,6 +24,8 @@ const NEW = "nieuw";
 const EDIT = "bewerken";
 export const DEFAULT_TZ = "Europe/Amsterdam"; // until the first answer names the gateway's zone
 const MIN_PER_HOUR = 60;
+const DAYS_PER_YEAR = 365; // for "ruim N jaar" in the meter history note
+const DAYS_PER_MONTH = 30; // for "ruim N maanden"
 const QUARTER_MIN = 15;
 const MAX_DURATION_MIN = 24 * MIN_PER_HOUR; // the gateway's limit for a run or a registration
 const MAX_ENERGY_KWH = 200; // the gateway's limits for manual values
@@ -397,6 +399,7 @@ export function applianceApi(call = api) {
     removeEvent: (id, eid) => call("DELETE", `${A}/${e(id)}/events/${e(eid)}`),
     learning: (id, action, keepManual = true) => call("POST", `${A}/${e(id)}/learning`, { action, keep_manual: keepManual }),
     feedback: (body) => call("POST", "/api/advice/feedback", body),
+    meterHistory: (device) => call("GET", `${A}/meter-history?device=${e(device)}`),
   };
 }
 
@@ -516,6 +519,25 @@ export const POWER_ASSUMPTION = "Zonder meter rekent de app dit vermogen maal de
  * gebruiken?"}, or null. meters: the sockets and kWh meters; current: the
  * chosen meter ("" for none).
  */
+/**
+ * What the editor says about the history of a newly chosen meter (GET
+ * /api/appliances/meter-history): since when it measured and that the app
+ * fills in the values from it after saving; "" when unknown.
+ */
+export function meterHistoryText(hist, { shared = false, kind = "socket", cycle = true } = {}) {
+  if (!hist) return "";
+  const what = kind === "kwh" ? "deze kWh-meter" : "deze stekker";
+  if (shared) return `Gedeelde meter: de app leert uit de metingen van ${what} geen energie of gebruiksmomenten, omdat er meer apparaten op zitten. Vul je eigen waarden in.`;
+  if (!knownDate(hist.from)) return `Er zijn nog geen metingen van ${what}. De app leert vanaf nu en vult de waarden zelf in zodra er genoeg gebruik gemeten is.`;
+  const since = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short", year: "numeric" }).format(new Date(hist.from));
+  const days = isNum(hist.days) ? hist.days : 0;
+  const span = days >= DAYS_PER_YEAR ? `ruim ${Math.floor(days / DAYS_PER_YEAR)} jaar`
+    : days >= DAYS_PER_MONTH ? `ruim ${Math.floor(days / DAYS_PER_MONTH)} maanden` : days === 1 ? "1 dag" : `${days} dagen`;
+  const values = cycle ? "energie per keer, duur, hoe vaak en wanneer je hem gebruikt" : "het verbruik per dag en wanneer je hem gebruikt";
+  const window = days > DAYS_PER_YEAR ? " (het laatste jaar telt mee)" : "";
+  return `Er zijn metingen van ${what} sinds ${since} (${span}). Na het opslaan leert de app daaruit zelf ${values}${window}; dat duurt een paar seconden. Vul hieronder alleen iets in als je een eigen waarde wilt gebruiken.`;
+}
+
 export function linkedMeterOffer(source, meters, current) {
   const id = source?.linked_meter_id;
   if (!id || id === current) return null;
@@ -703,6 +725,10 @@ function applianceForm({ id, config, revision, devices, data, defaults = {}, rel
   device.value = c.source?.device_id || "";
   const shared = h("input", { type: "checkbox", checked: !!c.source?.shared });
   const sourceNote = h("p", { class: "appl-note", role: "status", hidden: true });
+  // what the chosen meter already measured: the app learns from it after saving
+  const historyNote = h("p", { class: "appl-note", role: "status", hidden: true });
+  const histories = new Map(); // meter id -> its history (or a promise of it)
+  let historyFor = "";
   // 2b. when an airco or heater ran, from its plugin (variable use): times, never energy
   const sources = Array.isArray(data.activity_sources) ? data.activity_sources : null;
   const activity = h("select", { "aria-label": "Activiteit uit airco-plugin" }, h("option", { value: "" }, "Geen"),
@@ -806,6 +832,7 @@ function applianceForm({ id, config, revision, devices, data, defaults = {}, rel
       h("label", { class: "appl-option" }, srcMeter, h("span", {}, h("b", {}, "Gekoppelde energiemeter"),
         h("small", { class: "hint" }, "Een stekker of kWh-meter die dit apparaat meet. De app vult de waarden dan zelf in uit de metingen."))),
       meterBox,
+      historyNote,
       h("label", { class: "appl-option" }, srcNone, h("span", {}, h("b", {}, "Geen energiemeter — handmatig profiel"),
         h("small", { class: "hint" }, "De app kan het verbruik dan niet zelf meten; jouw waarden zijn aannames tot je een meter koppelt."))),
       sourceNote, activityBox),
@@ -931,6 +958,26 @@ function applianceForm({ id, config, revision, devices, data, defaults = {}, rel
       bandBox.hidden = false;
       bandBox.replaceChildren(h("button", { class: "btn-link", type: "button", onclick: () => { bandOpen = true; sync(); } }, "Typische waarde tonen"),
         " Geen eigen waarde? De app kan een typische bandbreedte als schatting gebruiken.");
+    }
+    // the history of a newly chosen meter, which the app learns from after saving
+    const pick = metered && device.value && device.value !== c.source?.device_id ? device.value : "";
+    if (pick !== historyFor) {
+      historyFor = pick;
+      historyNote.hidden = true;
+      if (pick) {
+        if (!histories.has(pick)) histories.set(pick, A.meterHistory(pick).catch(() => null));
+        histories.get(pick).then((hist) => {
+          if (historyFor !== pick) return;
+          const kind = meters.find((d) => d.id === pick)?.kind;
+          historyNote.textContent = meterHistoryText(hist, { shared: shared.checked, kind, cycle });
+          historyNote.hidden = !historyNote.textContent;
+        });
+      }
+    } else if (pick && !historyNote.hidden) {
+      const kind = meters.find((d) => d.id === pick)?.kind;
+      Promise.resolve(histories.get(pick)).then((hist) => {
+        if (historyFor === pick) historyNote.textContent = meterHistoryText(hist, { shared: shared.checked, kind, cycle });
+      });
     }
     // a change of meter starts a new measuring period from now
     const was = c.source?.device_id;

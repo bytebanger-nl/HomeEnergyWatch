@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/advice"
+	"github.com/bytebanger-nl/homeenergywatch/internal/history"
+	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
 func TestAppliancesCRUD(t *testing.T) {
@@ -265,5 +267,40 @@ func TestApplianceMigrationAttention(t *testing.T) {
 	}
 	if w := do(h, "GET", "/api/appliances/b2/profile", "127.0.0.1:1", "", nil); strings.Contains(w.Body.String(), "shift_off_reason") {
 		t.Fatalf("b2 has a reason: %s", w.Body)
+	}
+}
+
+// The editor asks since when a meter measured, to say the app learns from it
+// after saving: a meter without quarters has no history, one with two years
+// learns from at most the learning year; an unknown meter is 404.
+func TestApplianceMeterHistory(t *testing.T) {
+	_, st, h := adviceServer(t)
+	get := func(dev string) (int, map[string]any) {
+		w := do(h, "GET", "/api/appliances/meter-history?device="+dev, "127.0.0.1:1", "", nil)
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	if code, out := get("skt"); code != http.StatusOK || out["from"] != nil || out["learn_from"] != nil || out["days"] != 0.0 {
+		t.Fatalf("no history: %d %v", code, out)
+	}
+	one := 0.1
+	first := time.Now().UTC().Truncate(time.Hour).Add(-2 * 365 * 24 * time.Hour)
+	if err := st.SaveQuarters(context.Background(), []store.Quarter{{DeviceID: "skt", Start: first, ImportKWh: &one, Quality: history.QualityComplete, Coverage: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	code, out := get("skt")
+	if code != http.StatusOK || out["from"] != first.Format(time.RFC3339) || out["days"].(float64) < 729 {
+		t.Fatalf("history: %d %v", code, out)
+	}
+	learn, err := time.Parse(time.RFC3339, out["learn_from"].(string))
+	if err != nil || time.Since(learn) > 367*24*time.Hour || !learn.After(first) {
+		t.Fatalf("learn_from %v (%v)", out["learn_from"], err)
+	}
+	if code, _ := get("nope"); code != http.StatusNotFound {
+		t.Fatalf("unknown meter: %d", code)
+	}
+	if code, _ := get(""); code != http.StatusBadRequest {
+		t.Fatalf("no meter: %d", code)
 	}
 }

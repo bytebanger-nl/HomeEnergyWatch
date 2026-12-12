@@ -446,7 +446,11 @@ op zit.
 
 - **Een eigen meter** (een stekker of kWh-meter waar alleen dit apparaat op
   zit): de app leert dan zelf hoeveel energie een keer draaien kost, hoe lang
-  het duurt, hoe vaak en op welke dagen en uren je het meestal gebruikt. Vink
+  het duurt, hoe vaak en op welke dagen en uren je het meestal gebruikt. Kies je
+  een meter met historie, dan zegt het formulier sinds wanneer die meet; na het
+  opslaan vult de app de waarden binnen een paar seconden zelf in uit (het
+  laatste jaar van) die metingen. De velden in het formulier zijn alleen voor
+  een eigen waarde; laat ze leeg om alles uit de metingen te halen. Vink
   *Gedeelde meter* aan als er meer apparaten op dezelfde meter zitten; de app
   gebruikt die meting dan niet en leert het patroon alleen uit je registraties.
 - **Geen meter**: vul zelf de energie per keer in (of het vermogen en de duur,

@@ -465,3 +465,16 @@ test("the other value of a field says where it comes from", () => {
   assert.equal(A.candidateText({ key: "energy_kwh", value: 1.1, candidate: { value: 1.1, origin: "manual" } }), "", "the same value is not repeated");
   assert.equal(A.candidateText({ key: "energy_kwh", value: 1.1, candidate: null }), "");
 });
+
+test("the editor says what a chosen meter measured and that the app learns from it", () => {
+  const year = A.meterHistoryText({ from: "2025-10-03T00:00:00Z", days: 435 });
+  assert.match(year, /^Er zijn metingen van deze stekker sinds 3 okt\.? 2025 \(ruim 1 jaar\)\./);
+  assert.match(year, /leert de app daaruit zelf energie per keer, duur, hoe vaak en wanneer je hem gebruikt \(het laatste jaar telt mee\)/);
+  const months = A.meterHistoryText({ from: "2026-09-01T00:00:00Z", days: 102 }, { kind: "kwh", cycle: false });
+  assert.match(months, /deze kWh-meter .*\(ruim 3 maanden\).*het verbruik per dag/);
+  assert.doesNotMatch(months, /laatste jaar/);
+  assert.match(A.meterHistoryText({ from: null, days: 0 }), /^Er zijn nog geen metingen van deze stekker\. De app leert vanaf nu/);
+  assert.match(A.meterHistoryText({ from: "2025-10-03T00:00:00Z", days: 435 }, { shared: true }), /^Gedeelde meter: /);
+  assert.equal(A.meterHistoryText(null), "");
+  assert.equal(A.meterHistoryText({ from: "0001-01-01T00:00:00Z", days: 0 }).startsWith("Er zijn nog geen metingen"), true);
+});

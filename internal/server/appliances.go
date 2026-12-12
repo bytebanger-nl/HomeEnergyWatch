@@ -16,6 +16,7 @@ import (
 // Nothing here switches a device.
 func (s *Server) routeAppliances(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/appliances", s.listAppliances)
+	mux.HandleFunc("GET /api/appliances/meter-history", s.applianceMeterHistory)
 	mux.HandleFunc("POST /api/appliances", s.createAppliance)
 	mux.HandleFunc("GET /api/appliances/{id}", s.getAppliance)
 	mux.HandleFunc("PUT /api/appliances/{id}", s.updateAppliance)
@@ -69,6 +70,30 @@ func (s *Server) applianceError(w http.ResponseWriter, err error, notFound strin
 		s.Log.Error("appliances", "err", err)
 		writeError(w, http.StatusInternalServerError, msgNoAppliances)
 	}
+}
+
+// applianceMeterHistory answers since when a meter has measured, so the
+// editor can say what the app will learn from after saving
+// (?device=<meter id>).
+func (s *Server) applianceMeterHistory(w http.ResponseWriter, r *http.Request) {
+	if !s.appliancesReady(w) {
+		return
+	}
+	id := r.URL.Query().Get("device")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "Geef een meter op.")
+		return
+	}
+	if _, ok := s.applianceDevice(id); !ok {
+		writeError(w, http.StatusNotFound, "Meter niet gevonden.")
+		return
+	}
+	h, err := s.Appliances.MeterHistory(r.Context(), id, time.Now())
+	if err != nil {
+		s.applianceError(w, err, msgApplianceNotFnd)
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
 }
 
 func (s *Server) listAppliances(w http.ResponseWriter, r *http.Request) {
