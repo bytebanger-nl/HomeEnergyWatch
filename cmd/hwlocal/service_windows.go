@@ -76,6 +76,8 @@ func (*service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<- 
 			if lf, err := openLogFile(filepath.Join(dir, "hwlocal.log"), logMaxBytes); err == nil {
 				defer lf.Close()
 				out = lf
+				// a service has no stderr: without this a crash leaves no trace
+				_ = lf.captureCrashes()
 			}
 		}
 	}
