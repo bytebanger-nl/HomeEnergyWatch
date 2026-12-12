@@ -195,7 +195,11 @@ func (d *Device) PairVerify() error {
 		return &PairVerifyError{"M4", err}
 	}
 	d.ss = ss
-	d.cc.UpgradeEnc(ss)
+	cc := d.cc
+	if cc == nil {
+		return &PairVerifyError{"M4", errNoConn}
+	}
+	cc.UpgradeEnc(ss)
 	d.verified = true
 
 	d.startBackgroundRead()

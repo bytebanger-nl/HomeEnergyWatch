@@ -47,6 +47,9 @@ type Device struct {
 	accs  []*Accessory
 }
 
+// errNoConn: the device has no connection (closed meanwhile); the next call reconnects.
+var errNoConn = errors.New("hkontroller: no connection")
+
 type roundTripper struct {
 	d  *Device
 	mu sync.Mutex
@@ -70,28 +73,37 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	// the background reader answers this request through its own reply slot;
 	// the slot is never closed, and it is cleared when the request returns
+	// HomeWizard fork: the device's connection is replaced or cleared (d.cc =
+	// nil) by a close from another goroutine: a stale background reader, a
+	// reconnect, mDNS loss. Work on the connection this request started with,
+	// so such a close makes the request fail instead of crashing on nil.
+	cc := r.d.cc
+	if cc == nil {
+		return nil, errNoConn
+	}
+
 	reply := newPendingReply()
-	r.d.cc.setPending(reply)
-	defer r.d.cc.setPending(nil)
+	cc.setPending(reply)
+	defer cc.setPending(nil)
 
 	// HomeWizard fork: the Tado Internet Bridge does not answer requests that
 	// carry Go's default User-Agent (Go-http-client/1.1). An empty value omits it.
 	req.Header["User-Agent"] = []string{""}
 
-	if !r.d.cc.inBackground {
+	if !cc.inBackground {
 		// Synchronous request: bound the write too (see below). The background
 		// event reader keeps its own, unbounded, reads.
-		if err := r.d.cc.Conn.SetDeadline(time.Now().Add(reqTimeout)); err != nil {
-			r.d.cc.close()
+		if err := cc.Conn.SetDeadline(time.Now().Add(reqTimeout)); err != nil {
+			cc.close()
 			return nil, err
 		}
 	}
-	err := req.Write(r.d.cc)
+	err := req.Write(cc)
 	if err != nil {
 		return nil, err
 	}
 
-	if r.d.cc.inBackground {
+	if cc.inBackground {
 		// select err or response
 		select {
 		case res := <-reply.response:
@@ -110,26 +122,26 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	// context. A bridge that never answers would block forever, so the
 	// request and its body share one deadline; on failure the connection is
 	// closed and the next request reconnects.
-	conn := r.d.cc.Conn
+	conn := cc.Conn
 	if err := conn.SetDeadline(time.Now().Add(reqTimeout)); err != nil {
-		r.d.cc.close()
+		cc.close()
 		return nil, err
 	}
-	rd := bufio.NewReader(r.d.cc)
+	rd := bufio.NewReader(cc)
 	res, err := http.ReadResponse(rd, req)
 	if err != nil {
-		r.d.cc.close()
+		cc.close()
 		return nil, err
 	}
 	body, err := io.ReadAll(res.Body)
 	res.Body.Close()
 	if err != nil {
-		r.d.cc.close()
+		cc.close()
 		return nil, err
 	}
 	res.Body = io.NopCloser(bytes.NewReader(body))
 	if err := conn.SetDeadline(time.Time{}); err != nil {
-		r.d.cc.close()
+		cc.close()
 		return nil, err
 	}
 
@@ -180,19 +192,19 @@ func (d *Device) GetDnssdEntry() dnssd.BrowseEntry {
 }
 
 func (d *Device) doRequest(req *http.Request) (*http.Response, error) {
-	if d.httpc == nil || d.cc.closed {
+	if cc := d.cc; d.httpc == nil || cc == nil || cc.closed {
 		return nil, errors.New("no http client available")
 	}
 	return d.httpc.Do(req)
 }
 func (d *Device) doPost(url string, contentType string, body io.Reader) (*http.Response, error) {
-	if d.httpc == nil || d.cc.closed {
+	if cc := d.cc; d.httpc == nil || cc == nil || cc.closed {
 		return nil, errors.New("no http client available")
 	}
 	return d.httpc.Post(url, contentType, body)
 }
 func (d *Device) doGet(url string) (*http.Response, error) {
-	if d.httpc == nil || d.cc.closed {
+	if cc := d.cc; d.httpc == nil || cc == nil || cc.closed {
 		return nil, errors.New("no http client available")
 	}
 	return d.httpc.Get(url)
@@ -256,13 +268,13 @@ func (d *Device) OffUnpaired(ch <-chan emitter.Event) {
 }
 
 func (d *Device) close(reason error) error {
-	log.Debug.Println("device <%s> close call with reason: %v\n", d.Name, reason)
+	log.Debug.Printf("device <%s> close call with reason: %v\n", d.Name, reason)
 	d.closeReason = reason
 	var err error
-	if d.cc != nil {
-		d.cc.close()
+	if cc := d.cc; cc != nil {
+		cc.close()
 		if d.verified {
-			for range d.cc.backgroundStop {
+			for range cc.backgroundStop {
 			}
 		}
 		d.cc = nil
@@ -311,10 +323,19 @@ func (d *Device) connect() error {
 }
 
 func (d *Device) startBackgroundRead() {
+	cc := d.cc
+	if cc == nil {
+		return
+	}
 	go func() {
-		d.cc.loop()
+		cc.loop()
 		log.Debug.Println("background read: loop stopped")
-		d.close(errors.New("stop background read"))
+		// HomeWizard fork: a reader that stops after a reconnect belongs to
+		// the old connection; closing the device then would drop the new one
+		// mid-request.
+		if d.cc == cc {
+			d.close(errors.New("stop background read"))
+		}
 	}()
 }
 
