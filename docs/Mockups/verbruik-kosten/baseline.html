@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ontwerpbaseline Verbruik en Kosten (#169)</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f7;--surface:#fcfcfb;--surface-2:#f0efec;--text:#0b0b0b;--text-2:#52514e;--muted:#898781;--border:rgba(11,11,11,.10);--accent:#2a78d6;--good:#0ca30c;--warning:#fab219;--critical:#d03b3b;--import:#2a78d6;--export:#eb6834;--gas:#1baf7a;--fixed:#8b6fd0;--total:#0b0b0b}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0d0d0d;--surface:#1a1a19;--surface-2:#262624;--text:#f0efec;--text-2:#c3c2b7;--border:rgba(255,255,255,.10);--accent:#3987e5;--import:#3987e5;--export:#d95926;--gas:#199e70;--fixed:#9a82e0;--total:#f0efec}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);font:15px/1.45 system-ui,"Segoe UI",sans-serif;padding:24px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;color:var(--text-2);margin:28px 0 10px}
+.frame{border:1px dashed var(--muted);border-radius:16px;padding:16px;margin-bottom:24px}
+.md{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px}
+.btn{border:1px solid var(--border);background:var(--surface-2);border-radius:10px;padding:5px 12px;font-weight:500;font-size:14px;color:var(--text);display:inline-block}
+.btn.primary{background:var(--accent);color:#fff;border-color:transparent}.btn.danger{color:var(--critical)}.btn.ghost{background:none;margin-left:auto}
+.grp{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-2);margin:14px 10px 4px}
+.grp:first-child{margin-top:0}
+.row{display:flex;gap:10px;align-items:center;padding:7px 10px 7px 32px;border-radius:10px}
+.row.sel{background:var(--surface-2);font-weight:600}
+.head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.head h3{margin:0;font-size:20px}
+.in{border:1px solid var(--border);border-radius:10px;padding:5px 10px;background:var(--surface);font-size:14px}
+.pbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 6px}
+.seg,.tabs{display:inline-flex;background:var(--surface-2);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg span,.tabs span{padding:4px 10px;border-radius:8px;font-size:14px;color:var(--text-2)}.seg span.on,.tabs span.on{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--border)}
+.tabs{margin:12px 0 0}
+.pnav{display:inline-flex;gap:6px;align-items:center}.pnav b{min-width:9em;text-align:center;font-size:14px}
+.hint{font-size:12px;color:var(--muted)}.sub{font-size:13px;color:var(--text-2);margin:4px 0 0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.tile .lbl{font-size:13px;color:var(--text-2);display:flex;gap:6px;align-items:center}.tile .val{font-size:22px;font-weight:600}
+.key{display:inline-block;width:10px;height:10px;border-radius:3px}
+.ch{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.legend{display:flex;gap:12px;font-size:13px;color:var(--text-2);flex-wrap:wrap}.legend span{display:inline-flex;gap:5px;align-items:center}
+.bars{display:flex;align-items:flex-end;gap:4px;height:180px;margin-top:12px;border-bottom:1px solid var(--border)}.bars span{flex:1;background:var(--import);border-radius:3px 3px 0 0;opacity:.85}
+.note{font-size:13px;color:var(--text-2);border-left:3px solid var(--accent);padding:6px 10px;background:var(--surface-2);border-radius:0 8px 8px 0;margin:12px 0}
+.contract{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}.contract b{display:block}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.f{display:grid;gap:4px}.f label{font-size:13px;color:var(--text-2)}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left}
+.phone{width:390px;display:inline-block;vertical-align:top;margin-right:24px}
+.phone .row{padding:11px 10px}.phone .row:after{content:"›";margin-left:auto;color:var(--muted);font-size:18px}
+.legend-box{font-size:13px;color:var(--text-2);margin:0 0 6px}
+</style></head><body>
+<h1>Verbruik en Kosten — ontwerpbaseline (#169)</h1>
+<p class="hint">Referentie vóór de implementatie: indeling, hiërarchie en interactie zoals goedgekeurd. Kleuren en vormen zijn de bestaande tokens van app.css (licht en donker; stroom blauw, gas groen, teruglevering oranje, vaste kosten paars). Bedragen zijn illustratief: het scherm toont alleen de bestaande totalen, geen nieuwe KPI's.</p>
+
+<h2>A. Desktop — Verbruik (master-detail)</h2>
+<div class="frame md" id="verbruik">
+ 
+ <div class="nav">
+  <div class="grp">▮▮ Verbruik</div>
+  <div class="row sel">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">€ Kosten</div>
+  <div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">⋯ Overig</div>
+  <div class="row">Netkwaliteit</div>
+ </div>
+ <div>
+  <div class="head"><h3>Verbruik · Energie</h3><span class="in">Hele aansluiting (P1-meter) ▾</span><span class="btn ghost">PDF</span></div>
+  <div class="pbar"><span class="seg"><span class="on">Vandaag</span><span>Gisteren</span><span>7 dagen</span><span>Maand</span><span>Jaar</span><span>Contractperiode</span><span>Alles</span><span>Vergelijk</span></span><span class="pnav"><span class="btn">‹</span><b>vr 11 dec 2026</b><span class="btn">›</span></span></div>
+  <p class="sub">Wat je huis gebruikte: stroom en gas.</p>
+  <div class="tiles"><div class="card tile"><div class="lbl"><i class="key" style="background:var(--import)"></i>Afname</div><div class="val">8,4 kWh</div><div class="hint"></div></div><div class="card tile"><div class="lbl"><i class="key" style="background:var(--export)"></i>Teruglevering</div><div class="val">3,1 kWh</div><div class="hint"></div></div><div class="card tile"><div class="lbl"><i class="key" style="background:var(--gas)"></i>Gas</div><div class="val">2,7 m³</div><div class="hint"></div></div></div>
+  <div class="card"><b>Vermogen</b><div class="bars" style="height:120px"><span style="height:10%"></span><span style="height:39%"></span><span style="height:68%"></span><span style="height:27%"></span><span style="height:56%"></span><span style="height:15%"></span><span style="height:44%"></span><span style="height:73%"></span><span style="height:32%"></span><span style="height:61%"></span><span style="height:20%"></span><span style="height:49%"></span><span style="height:78%"></span><span style="height:37%"></span><span style="height:66%"></span><span style="height:25%"></span><span style="height:54%"></span><span style="height:13%"></span><span style="height:42%"></span><span style="height:71%"></span><span style="height:30%"></span><span style="height:59%"></span><span style="height:18%"></span><span style="height:47%"></span><span style="height:76%"></span><span style="height:35%"></span><span style="height:64%"></span><span style="height:23%"></span><span style="height:52%"></span><span style="height:11%"></span><span style="height:40%"></span><span style="height:69%"></span><span style="height:28%"></span><span style="height:57%"></span><span style="height:16%"></span><span style="height:45%"></span><span style="height:74%"></span><span style="height:33%"></span><span style="height:62%"></span><span style="height:21%"></span><span style="height:50%"></span><span style="height:79%"></span><span style="height:38%"></span><span style="height:67%"></span><span style="height:26%"></span><span style="height:55%"></span><span style="height:14%"></span><span style="height:43%"></span></div></div>
+  <div style="height:10px"></div>
+  <div class="card"><div class="ch"><div><b>Energie per kwartier</b><div class="hint">Afname boven, teruglevering onder de nullijn.</div></div><div class="legend"><span><i class="key" style="background:var(--import)"></i>Stroom</span><span><i class="key" style="background:var(--gas)"></i>Gas</span><span><i class="key" style="background:var(--fixed)"></i>Vaste kosten</span><span><i class="key" style="background:var(--export)"></i>Terug</span></div></div><div class="bars"><span style="height:20%"></span><span style="height:57%"></span><span style="height:34%"></span><span style="height:71%"></span><span style="height:48%"></span><span style="height:25%"></span><span style="height:62%"></span><span style="height:39%"></span><span style="height:76%"></span><span style="height:53%"></span><span style="height:30%"></span><span style="height:67%"></span><span style="height:44%"></span><span style="height:21%"></span><span style="height:58%"></span><span style="height:35%"></span><span style="height:72%"></span><span style="height:49%"></span><span style="height:26%"></span><span style="height:63%"></span><span style="height:40%"></span><span style="height:77%"></span><span style="height:54%"></span><span style="height:31%"></span><span style="height:68%"></span><span style="height:45%"></span><span style="height:22%"></span><span style="height:59%"></span><span style="height:36%"></span><span style="height:73%"></span><span style="height:50%"></span><span style="height:27%"></span><span style="height:64%"></span><span style="height:41%"></span><span style="height:78%"></span><span style="height:55%"></span><span style="height:32%"></span><span style="height:69%"></span><span style="height:46%"></span><span style="height:23%"></span><span style="height:60%"></span><span style="height:37%"></span><span style="height:74%"></span><span style="height:51%"></span><span style="height:28%"></span><span style="height:65%"></span><span style="height:42%"></span><span style="height:79%"></span></div><p class="hint">Toon als tabel</p></div>
+ </div>
+</div>
+
+<h2>B. Desktop — Kosten · Overzicht</h2>
+<div class="frame md" id="kosten">
+ 
+ <div class="nav">
+  <div class="grp">▮▮ Verbruik</div>
+  <div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">€ Kosten</div>
+  <div class="row sel">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">⋯ Overig</div>
+  <div class="row">Netkwaliteit</div>
+ </div>
+ <div>
+  <div class="head"><h3>Kosten · Energie</h3><span class="in">Hele aansluiting (P1-meter) ▾</span><span class="btn ghost">PDF</span></div>
+  <div class="tabs"><span class="on">Overzicht</span><span>Voorschot</span><span>Contracten</span><span>Scenario's</span></div>
+  <div class="pbar"><span class="seg"><span>Vandaag</span><span>Gisteren</span><span>7 dagen</span><span class="on">Maand</span><span>Jaar</span><span>Contractperiode</span><span>Alles</span><span>Vergelijk</span></span><span class="pnav"><span class="btn">‹</span><b>december 2026</b><span class="btn">›</span></span></div>
+  <p class="sub">Volgens je energiecontract, inclusief btw.</p>
+  <div class="tiles"><div class="card tile"><div class="lbl">Totaal</div><div class="val">€ 84,10</div><div class="hint">312 kWh afname, 96 m³ gas</div></div><div class="card tile"><div class="lbl"><i class="key" style="background:var(--import)"></i>Stroom</div><div class="val">€ 61,20</div><div class="hint">waarvan € 30,10 energiebelasting</div></div><div class="card tile"><div class="lbl"><i class="key" style="background:var(--gas)"></i>Gas</div><div class="val">€ 38,90</div><div class="hint">waarvan € 21,00 energiebelasting</div></div><div class="card tile"><div class="lbl"><i class="key" style="background:var(--fixed)"></i>Vaste kosten</div><div class="val">€ 14,30</div><div class="hint">per dag naar rato</div></div><div class="card tile"><div class="lbl"><i class="key" style="background:var(--export)"></i>Teruglevering</div><div class="val">€ −30,30</div><div class="hint">110 kWh</div></div><div class="card tile"><div class="lbl">Onvolledig</div><div class="val"></div><div class="hint">12 kwartieren gedeeltelijk gemeten (geschat). Wat ontbreekt er? ›</div></div></div>
+  <div class="card"><div class="ch"><div><b>Kosten</b><div class="hint">Per dag, inclusief btw. Terugleveren en salderen staan onder de nullijn.</div></div><div class="legend"><span><i class="key" style="background:var(--import)"></i>Stroom</span><span><i class="key" style="background:var(--gas)"></i>Gas</span><span><i class="key" style="background:var(--fixed)"></i>Vaste kosten</span><span><i class="key" style="background:var(--export)"></i>Terug</span></div></div><div class="bars"><span style="height:20%"></span><span style="height:57%"></span><span style="height:34%"></span><span style="height:71%"></span><span style="height:48%"></span><span style="height:25%"></span><span style="height:62%"></span><span style="height:39%"></span><span style="height:76%"></span><span style="height:53%"></span><span style="height:30%"></span><span style="height:67%"></span><span style="height:44%"></span><span style="height:21%"></span><span style="height:58%"></span><span style="height:35%"></span><span style="height:72%"></span><span style="height:49%"></span><span style="height:26%"></span><span style="height:63%"></span><span style="height:40%"></span><span style="height:77%"></span><span style="height:54%"></span><span style="height:31%"></span><span style="height:68%"></span><span style="height:45%"></span><span style="height:22%"></span><span style="height:59%"></span><span style="height:36%"></span><span style="height:73%"></span><span style="height:50%"></span></div><p class="hint">Toon als tabel</p></div>
+ </div>
+</div>
+
+<h2>C. Kosten · Voorschot (contractgebonden, geen periodebalk)</h2>
+<div class="frame md" id="voorschot">
+ 
+ <div class="nav">
+  <div class="grp">▮▮ Verbruik</div>
+  <div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">€ Kosten</div>
+  <div class="row sel">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">⋯ Overig</div>
+  <div class="row">Netkwaliteit</div>
+ </div>
+ <div>
+  <div class="head"><h3>Kosten · Energie</h3><span class="in">Hele aansluiting (P1-meter) ▾</span></div>
+  <div class="tabs"><span>Overzicht</span><span class="on">Voorschot</span><span>Contracten</span><span>Scenario's</span></div>
+  <p class="note">Het voorschot hoort bij de afrekenperiode van je contract, niet bij een periode die je bij Overzicht kiest.</p>
+  <div class="card"><b>Voorschot</b><div class="hint">Leverancier dynamisch 2026 · afrekenperiode 1 januari 2026 t/m 31 december 2026 · nu € 120 per maand</div>
+   <div class="tiles"><div><div class="hint">Betaald tot nu toe</div><div class="val" style="font-size:20px;font-weight:600">€ 1.320</div></div><div><div class="hint">Kosten tot nu toe</div><div class="val" style="font-size:20px;font-weight:600">€ 1.210</div></div><div><div class="hint">Stand</div><div class="val" style="font-size:20px;font-weight:600">€ 110</div><div class="hint">je staat voor</div></div></div>
+   <p><b>Verwacht bij de afrekening: € 95 terug</b> (tussen € 40 terug en € 150 terug)</p><p class="hint">Prognose voor de rest van de periode …</p></div>
+ </div>
+</div>
+
+<h2>D. Kosten · Contracten — compacte lijst en editor</h2>
+<div class="frame md" id="contracten">
+ 
+ <div class="nav">
+  <div class="grp">▮▮ Verbruik</div>
+  <div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">€ Kosten</div>
+  <div class="row sel">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">⋯ Overig</div>
+  <div class="row">Netkwaliteit</div>
+ </div>
+ <div>
+  <div class="head"><h3>Kosten · Energie</h3><span class="in">Hele aansluiting (P1-meter) ▾</span></div>
+  <div class="tabs"><span>Overzicht</span><span>Voorschot</span><span class="on">Contracten</span><span>Scenario's</span></div>
+  <p class="sub">Bedragen inclusief btw. Een contract loopt tot het volgende begint, of tot de einddatum.</p>
+  <div class="card contract"><div><b>Leverancier dynamisch 2026</b><span class="hint">Dynamisch · vanaf 1 januari 2026 doorlopend · vervolg op Leverancier dynamisch 2025 (tariefwijziging)</span></div><div><span class="btn">Nieuwe periode</span> <span class="btn">Bewerken</span> <span class="btn danger">Verwijderen</span></div></div>
+  <div class="card contract"><div><b>Leverancier dynamisch 2025</b><span class="hint">Dynamisch · vanaf 1 januari 2025 t/m 31 december 2025</span></div><div><span class="btn">Nieuwe periode</span> <span class="btn">Bewerken</span> <span class="btn danger">Verwijderen</span></div></div>
+  <p><span class="btn primary">Contract toevoegen</span></p>
+  <h2>Editor (vervangt de lijst tot Opslaan of Annuleren; onopgeslagen wijzigingen worden bewaakt)</h2>
+  <div class="card"><p class="hint" style="margin-top:0">‹ Alle contracten</p><b style="font-size:17px">Contract bewerken</b>
+   <div class="grid3" style="margin-top:10px"><div class="f"><label>Naam</label><span class="in">Leverancier dynamisch 2026</span></div><div class="f"><label>Soort</label><span class="in">Dynamisch (marktprijs + opslag)</span></div><div class="f"><label>Begindatum</label><span class="in">01-01-2026</span></div></div>
+   <p class="hint">Stroom · Gas · Vaste kosten per maand · Voorschot · Verwacht jaarverbruik · Btw — de bestaande velden, ongewijzigd</p>
+   <p><span class="btn primary">Opslaan</span> <span class="btn">Annuleren</span></p></div>
+ </div>
+</div>
+
+<h2>E. Kosten · Scenario's (alleen energie, hele aansluiting)</h2>
+<div class="frame md" id="scenarios">
+ 
+ <div class="nav">
+  <div class="grp">▮▮ Verbruik</div>
+  <div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">€ Kosten</div>
+  <div class="row">Energie</div><div class="row sel">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">⋯ Overig</div>
+  <div class="row">Netkwaliteit</div>
+ </div>
+ <div>
+  <div class="head"><h3>Kosten · Stroom</h3><span class="in">Hele aansluiting (P1-meter) ▾</span></div>
+  <div class="tabs"><span>Overzicht</span><span>Voorschot</span><span>Contracten</span><span class="on">Scenario's</span></div>
+  <p class="sub">Wat had je betaald met een ander contract? … Scenario's tellen niet mee in je kosten of voorschot.</p>
+  <div class="card"><span class="in">Afgelopen 12 maanden ▾</span><table style="margin-top:10px"><tr><th>Maand</th><th>Werkelijk</th><th>Vast 2026</th></tr><tr><td>januari 2026</td><td>€ 142</td><td>€ 151</td></tr><tr><td>februari 2026</td><td>€ 128</td><td>€ 133</td></tr><tr><th>Totaal</th><td><b>€ 1.284</b></td><td><b>€ 1.340</b></td></tr><tr><th>Verschil</th><td></td><td>€ 56 duurder</td></tr></table></div>
+  <div style="height:8px"></div>
+  <div class="card contract"><div><b>Vast 2026</b><span class="hint">Scenario · vast/variabel</span></div><div><span class="btn">Bewerken</span> <span class="btn danger">Verwijderen</span></div></div>
+  <p><span class="btn primary">Scenario toevoegen</span> <span class="btn">Mijn contract als startpunt</span></p>
+ </div>
+</div>
+
+<h2>F. Overig · Netkwaliteit</h2>
+<div class="frame md" id="net">
+ 
+ <div class="nav">
+  <div class="grp">▮▮ Verbruik</div>
+  <div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">€ Kosten</div>
+  <div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">⋯ Overig</div>
+  <div class="row sel">Netkwaliteit</div>
+ </div>
+ <div>
+  <div class="head"><h3>Netkwaliteit</h3><span class="in">Hele aansluiting (P1-meter) ▾</span><span class="btn ghost">PDF</span></div>
+  <div class="pbar"><span class="seg"><span class="on">Vandaag</span><span>Gisteren</span><span>7 dagen</span><span>Maand</span><span>Jaar</span><span>Contractperiode</span><span>Alles</span><span>Vergelijk</span></span><span class="pnav"><span class="btn">‹</span><b>vr 11 dec 2026</b><span class="btn">›</span></span></div>
+  <p class="sub">Kwaliteit van de aansluiting: spanning, stroomsterkte en vermogen per fase.</p>
+  <div class="card"><b>Spanning per fase</b><div class="bars" style="height:110px"><span style="height:70%;background:var(--l1,var(--import))"></span><span style="height:71%;background:var(--l2,var(--import))"></span><span style="height:72%;background:var(--l3,var(--import))"></span><span style="height:73%;background:var(--l1,var(--import))"></span><span style="height:74%;background:var(--l2,var(--import))"></span><span style="height:75%;background:var(--l3,var(--import))"></span><span style="height:76%;background:var(--l1,var(--import))"></span><span style="height:77%;background:var(--l2,var(--import))"></span><span style="height:78%;background:var(--l3,var(--import))"></span><span style="height:79%;background:var(--l1,var(--import))"></span><span style="height:80%;background:var(--l2,var(--import))"></span><span style="height:81%;background:var(--l3,var(--import))"></span><span style="height:70%;background:var(--l1,var(--import))"></span><span style="height:71%;background:var(--l2,var(--import))"></span><span style="height:72%;background:var(--l3,var(--import))"></span><span style="height:73%;background:var(--l1,var(--import))"></span><span style="height:74%;background:var(--l2,var(--import))"></span><span style="height:75%;background:var(--l3,var(--import))"></span><span style="height:76%;background:var(--l1,var(--import))"></span><span style="height:77%;background:var(--l2,var(--import))"></span><span style="height:78%;background:var(--l3,var(--import))"></span><span style="height:79%;background:var(--l1,var(--import))"></span><span style="height:80%;background:var(--l2,var(--import))"></span><span style="height:81%;background:var(--l3,var(--import))"></span><span style="height:70%;background:var(--l1,var(--import))"></span><span style="height:71%;background:var(--l2,var(--import))"></span><span style="height:72%;background:var(--l3,var(--import))"></span><span style="height:73%;background:var(--l1,var(--import))"></span><span style="height:74%;background:var(--l2,var(--import))"></span><span style="height:75%;background:var(--l3,var(--import))"></span><span style="height:76%;background:var(--l1,var(--import))"></span><span style="height:77%;background:var(--l2,var(--import))"></span><span style="height:78%;background:var(--l3,var(--import))"></span><span style="height:79%;background:var(--l1,var(--import))"></span><span style="height:80%;background:var(--l2,var(--import))"></span><span style="height:81%;background:var(--l3,var(--import))"></span><span style="height:70%;background:var(--l1,var(--import))"></span><span style="height:71%;background:var(--l2,var(--import))"></span><span style="height:72%;background:var(--l3,var(--import))"></span><span style="height:73%;background:var(--l1,var(--import))"></span><span style="height:74%;background:var(--l2,var(--import))"></span><span style="height:75%;background:var(--l3,var(--import))"></span><span style="height:76%;background:var(--l1,var(--import))"></span><span style="height:77%;background:var(--l2,var(--import))"></span><span style="height:78%;background:var(--l3,var(--import))"></span><span style="height:79%;background:var(--l1,var(--import))"></span><span style="height:80%;background:var(--l2,var(--import))"></span><span style="height:81%;background:var(--l3,var(--import))"></span><span style="height:70%;background:var(--l1,var(--import))"></span><span style="height:71%;background:var(--l2,var(--import))"></span><span style="height:72%;background:var(--l3,var(--import))"></span><span style="height:73%;background:var(--l1,var(--import))"></span><span style="height:74%;background:var(--l2,var(--import))"></span><span style="height:75%;background:var(--l3,var(--import))"></span><span style="height:76%;background:var(--l1,var(--import))"></span><span style="height:77%;background:var(--l2,var(--import))"></span><span style="height:78%;background:var(--l3,var(--import))"></span><span style="height:79%;background:var(--l1,var(--import))"></span><span style="height:80%;background:var(--l2,var(--import))"></span><span style="height:81%;background:var(--l3,var(--import))"></span></div></div>
+  <div style="height:10px"></div><div class="card"><b>Gebeurtenissen van de meter</b><p class="hint">Spanningsdips, -pieken en stroomuitval</p></div>
+ </div>
+</div>
+
+<h2>G. Mobiel — lijst → detail → terug (Verwarming: kamer in plaats van apparaat; water en ista zonder Scenario's)</h2>
+<div id="mobile">
+ <div class="frame phone">
+  <div class="grp">▮▮ Verbruik</div><div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">€ Kosten</div><div class="row">Energie</div><div class="row">Stroom</div><div class="row">Gas</div><div class="row">Water</div><div class="row">Verwarming</div>
+  <div class="grp">⋯ Overig</div><div class="row">Netkwaliteit</div>
+ </div>
+ <div class="frame phone"><p class="hint" style="margin-top:0">‹ Verbruik en Kosten</p>
+  <div class="head"><h3>Kosten · Verwarming</h3></div><p><span class="in" style="display:block">Alle kamers ▾</span></p>
+  <div class="tabs"><span class="on">Overzicht</span><span>Voorschot</span><span>Contracten</span></div>
+  <div class="pbar"><span class="in">Maand ▾</span><span class="pnav"><span class="btn">‹</span><b>november 2026</b><span class="btn">›</span></span></div>
+  <div class="tiles"><div class="card tile"><div class="lbl">Totaal</div><div class="val">€ 41,20</div><div class="hint">212 eenheden</div></div><div class="card tile"><div class="lbl"><i class="key" style="background:var(--export)"></i>Verbruik</div><div class="val">€ 29,00</div><div class="hint">eenheden × prijs per eenheid</div></div></div>
+  <div class="card"><b>Kosten</b><div class="bars" style="height:120px"><span style="height:20%;background:var(--export)"></span><span style="height:57%;background:var(--export)"></span><span style="height:34%;background:var(--export)"></span><span style="height:71%;background:var(--export)"></span><span style="height:48%;background:var(--export)"></span><span style="height:25%;background:var(--export)"></span><span style="height:62%;background:var(--export)"></span><span style="height:39%;background:var(--export)"></span><span style="height:76%;background:var(--export)"></span><span style="height:53%;background:var(--export)"></span><span style="height:30%;background:var(--export)"></span><span style="height:67%;background:var(--export)"></span></div></div>
+ </div>
+</div>
+</body></html>

@@ -130,16 +130,16 @@ week **mailen** via je eigen mailserver.
 
 ### Verbruik en Kosten
 
-Eén tabblad voor energie, water en verwarming: kies het apparaat, de periode
-(vandaag tot en met *alles*, of precies je contractperiode, of *Vergelijk*
-met eerdere jaren) en de weergave.
+Eén tabblad voor energie, water en verwarming: kies links verbruik, kosten of
+netkwaliteit, en daarbij het apparaat en de periode (vandaag tot en met
+*alles*, of precies je contractperiode, of *Vergelijk* met eerdere jaren).
 
 <p align="center">
   <img src="docs/img/verbruik.png" alt="Stroom- en gasverbruik per maand over een jaar, met afname boven en teruglevering onder de nullijn" width="900">
 </p>
 
 <p align="center">
-  <img src="docs/img/kosten.png" alt="Kosten per maand per onderdeel, met daaronder de voorschotkaart met verwachte afrekening en advies" width="900">
+  <img src="docs/img/kosten.png" alt="Kosten per maand per onderdeel, met de tabbladen voor voorschot, contracten en scenario's" width="900">
 </p>
 
 <table>

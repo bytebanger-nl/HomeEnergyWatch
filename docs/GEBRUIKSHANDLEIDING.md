@@ -187,25 +187,31 @@ computer.
 
 ## 3. Verbruik en Kosten
 
-Eén tabblad voor alles wat terugkijkt. Bovenaan maak je vier keuzes; ze
-gelden voor alles eronder.
+Eén tabblad voor alles wat terugkijkt. Links staat een menu met drie
+groepen; rechts zie je wat je daar kiest.
 
-![De keuzes: Energie, Water of Verwarming, het apparaat, de periode en de weergave](img/handleiding/vk-keuzes.png)
+![Het menu met Verbruik, Kosten en Overig, en rechts de keuze van de periode](img/handleiding/vk-keuzes.png)
 
-1. **Soort**: *Energie*, *Stroom*, *Gas* (met een slimme meter met gas),
-   *Water* (met een watermeter) of *Verwarming* (met ista). *Stroom* en *Gas*
-   zijn *Energie* met alleen dat deel: dezelfde keuzes, maar alleen de
-   totalen, grafieken, kosten en vaste kosten van stroom of van gas. Bij
-   *Gas* is er alleen de slimme meter en geen weergave *Net*.
-2. **Apparaat**: *Hele aansluiting* (de slimme meter), of één tussenstekker of
-   kWh-meter.
+1. **Verbruik** en **Kosten**, elk met *Energie*, *Stroom*, *Gas* (met een
+   slimme meter met gas), *Water* (met een watermeter) en *Verwarming* (met
+   ista). *Stroom* en *Gas* zijn *Energie* met alleen dat deel: dezelfde
+   keuzes, maar alleen de totalen, grafieken, kosten en vaste kosten van
+   stroom of van gas. Onder **Overig** staat *Netkwaliteit* (zie [Net](#net)).
+   Je ziet alleen wat bij jouw meters past.
+2. **Apparaat**, naast de titel: *Hele aansluiting* (de slimme meter), of één
+   tussenstekker of kWh-meter. Bij *Gas* is er alleen de slimme meter; bij
+   *Verwarming* kies je een kamer.
 3. **Periode**: *Vandaag*, *Gisteren*, *7 dagen*, *Maand*, *Jaar*,
    *Contractperiode* (een contract van begin tot eind) of *Alles*. Met ‹ en ›
    ga je een periode terug of vooruit. *Vergelijk* zet deze contractperiode
    naast eerdere jaren (zie [Vergelijken met eerdere jaren](#vergelijken-met-eerdere-jaren)).
-4. **Weergave**: *Verbruik*, *Kosten* of *Net*.
+   Ga je van *Verbruik* naar *Kosten* van hetzelfde soort (of terug), dan
+   blijft de periode staan, ook als je met ‹ terug was gegaan.
 
-Met **PDF** naast de weergave maak je een rapport over de periode die je
+De app onthoudt wat je het laatst bekeek. Op de telefoon zie je eerst het
+menu; een tik opent het onderdeel en *‹ Verbruik en Kosten* brengt je terug.
+
+Met **PDF** naast de titel maak je een rapport over de periode die je
 ziet (bij *Water* over het water, bij *Stroom* en *Gas* over dat deel). Wat er in een rapport staat, lees je in
 [Rapporten en e-mail](#rapporten-en-e-mail).
 
@@ -233,8 +239,8 @@ stroom en gas blijft een gat leeg, omdat hun prijs per uur of dag verschilt.
 
 ![Het gas per 5 minuten, verdeeld over verwarming en warm water, met daaronder de warmtevraag van tado](img/handleiding/cv-ketel.png)
 
-Heb je een slimme meter met gas en tado, dan staat bij **Gas**, weergave
-*Verbruik*, voor *Vandaag*, *Gisteren* en *7 dagen* de kaart **CV-ketel**. De
+Heb je een slimme meter met gas en tado, dan staat bij **Verbruik → Gas**
+voor *Vandaag*, *Gisteren* en *7 dagen* de kaart **CV-ketel**. De
 staven zijn het gas per 5 minuten (bij 7 dagen per uur):
 
 - **Verwarming**: een tado-zone vroeg om warmte;
@@ -306,7 +312,7 @@ jaren*.
 
 ### Net
 
-Alleen bij de slimme meter en kWh-meters: de spanning, de stroomsterkte en het
+**Overig → Netkwaliteit**, alleen bij de slimme meter en kWh-meters: de spanning, de stroomsterkte en het
 vermogen per fase per minuut, en de **netgebeurtenissen** die de slimme meter
 telt (spanningsdips, -pieken en stroomstoringen, ook die van toen de gateway
 uit stond).
@@ -315,7 +321,10 @@ uit stond).
 
 ![De kosten van een maand per onderdeel, met de kosten per dag](img/handleiding/vk-kosten.png)
 
-Wat je verbruik kostte volgens je contracten: totaal, stroom (met hoeveel
+Onder **Kosten** staan vier tabbladen: **Overzicht**, **Voorschot**,
+**Contracten** en **Scenario's** (zie hoofdstuk 4). Ze horen bij de hele
+aansluiting; kies je een tussenstekker of kWh-meter, dan is er alleen
+*Overzicht*. Op *Overzicht* zie je wat je verbruik kostte volgens je contracten: totaal, stroom (met hoeveel
 energiebelasting), gas, vaste kosten en teruglevering (negatief: dat krijg je
 terug, met tot en met 2026 het salderen). Per uur voor één dag, anders per
 dag, maand of jaar.
@@ -337,8 +346,11 @@ Energy-app.
 
 ## 4. Contracten, voorschot en vergelijken
 
-Onder **Verbruik en Kosten → Kosten** staan onder de grafiek je voorschot, je
-contracten en de vergelijking met andere contracten.
+Onder **Verbruik en Kosten → Kosten** staan naast *Overzicht* de tabbladen
+**Voorschot**, **Contracten** en **Scenario's**. Wisselen tussen de tabbladen
+laat je periode en apparaat staan. Heb je een contract of scenario veranderd
+maar nog niet opgeslagen, dan staat er een stip bij het tabblad en vraagt de
+app of je weg wilt voordat je de wijziging kwijtraakt.
 
 ### Contracten
 
@@ -353,7 +365,8 @@ zonder einddatum loopt het tot het volgende contract. Alle bedragen zijn
 - **Nieuwe periode** bij een tariefwijziging bij dezelfde leverancier: een
   kopie met een nieuwe begindatum, die doorloopt in hetzelfde afrekenjaar en
   hetzelfde voorschot.
-- **Bewerken** opent het formulier:
+- **Bewerken** opent het formulier in plaats van de lijst; *‹ Alle contracten*
+  of *Annuleren* brengt je terug zonder op te slaan:
 
 ![Het contractformulier: soort, datums, tarieven, vaste kosten en voorschot](img/handleiding/vk-contract-form.png)
 
@@ -373,7 +386,9 @@ zonder einddatum loopt het tot het volgende contract. Alle bedragen zijn
 
 ![De voorschotkaart: betaald, kosten, stand, verwachte afrekening en advies](img/handleiding/vk-voorschot.png)
 
-Met een voorschot zie je per afrekenperiode:
+Het voorschot hoort bij de afrekenperiode van je contract, niet bij de
+periode die je bij *Overzicht* kiest; daarom heeft dit tabblad geen keuze van
+de periode. Met een voorschot zie je per afrekenperiode:
 
 - wat je tot nu toe **betaald** hebt en wat het **gekost** heeft, en hoe je
   ervoor staat;
@@ -403,7 +418,7 @@ met *Aanpassen onder Instellingen* kom je bij de plek waar je ze wijzigt.
 
 ![Werkelijke kosten per maand naast die van een vast contract](img/handleiding/vk-vergelijken.png)
 
-Wat had je betaald met een ander contract? Met **Scenario toevoegen** (of
+Wat had je betaald met een ander contract? Op het tabblad **Scenario's** maak je met **Scenario toevoegen** (of
 **Mijn contract als startpunt**) maak je een contract zonder datums met andere
 tarieven. Per maand zie je je werkelijke kosten naast die van elk scenario,
 en onderaan het verschil. Kies boven de tabel de periode: de afgelopen 12
@@ -452,7 +467,7 @@ De uitgebreide uitleg staat in de referentie, [HANDLEIDING.md](HANDLEIDING.md)
 
 ![Waterkosten per maand over een jaar](img/handleiding/vk-water.png)
 
-Kies bovenaan *Water*. Water heeft eigen contracten met dezelfde opbouw:
+Kies in het menu *Water* onder *Verbruik* of *Kosten*. Water heeft eigen contracten met dezelfde opbouw:
 een tarief en de belasting op leidingwater per m³ (die belasting telt over de
 eerste 300 m³ per jaar), vastrecht per maand en een voorschot. Rioolheffing en
 waterschapsheffing voeg je toe als vaste post als je ze wilt meetellen.
@@ -461,7 +476,7 @@ waterschapsheffing voeg je toe als vaste post als je ze wilt meetellen.
 
 Heb je ista-meters op je radiatoren en een account op mijn.ista.nl, voeg dan
 de plugin *ista (verwarming)* toe onder [Instellingen](#10-instellingen). Kies
-daarna bovenaan *Verwarming*.
+daarna in het menu *Verwarming* onder *Verbruik* of *Kosten*.
 
 ![Verwarmingsverbruik per dag in eenheden, naast vorig jaar en het gebouwgemiddelde](img/handleiding/vk-verwarming-verbruik.png)
 
@@ -479,14 +494,14 @@ daarna bovenaan *Verwarming*.
 
 ![Verwarmingskosten van de maand met de voorschotkaart van ista](img/handleiding/vk-verwarming-kosten.png)
 
-- **Kosten**: voer per afrekenperiode (1 juli tot en met 30 juni) een
+- **Kosten**: op het tabblad *Contracten* voer je per afrekenperiode (1 juli tot en met 30 juni) een
   verwarmingscontract in met je vloeroppervlak, je voorschot en, zodra je die
   hebt, de getallen van de jaarafrekening. Neem daarbij de totalen van het
   hele complex over (alle woningen samen), niet de prijzen per eenheid of per
   dm²: die rekent de app zelf uit en laat ze in het formulier zien. Daarna
   toont het contract wat je bijbetaalt of terugkrijgt (afrekening min je
   betaalde voorschot), zodat je dat met de afrekening kunt vergelijken. Tot dan
-  rekent de app met de prijzen van de vorige afrekening. De voorschotkaart werkt zoals bij energie.
+  rekent de app met de prijzen van de vorige afrekening. De voorschotkaart (tabblad *Voorschot*) werkt zoals bij energie.
 
 ---
 
@@ -962,8 +977,8 @@ huis heb je https nodig; zie
   weg met de pagina.
 - De periode kies je uit een lijst in plaats van met knoppen.
 - Formulieren (contracten, meldingen, automatiseringen) staan onder elkaar.
-  Automatisering en Instellingen tonen eerst een lijst; een tik opent het
-  onderdeel en *‹ Alle …* brengt je terug.
+  Verbruik en Kosten, Automatisering en Instellingen tonen eerst een lijst;
+  een tik opent het onderdeel en *‹ …* brengt je terug.
 
 <p>
   <img src="img/handleiding/tel-tegels.png" alt="Eigen tegels op een telefoon" width="240">

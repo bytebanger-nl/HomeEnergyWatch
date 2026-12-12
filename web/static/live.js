@@ -175,7 +175,7 @@ function usageCostLoader(cards) {
 // without a contract.
 const ENERGY_NO_CONTRACT = [
   "Er is geen energiecontract voor vandaag. ",
-  ["#/verbruik?view=kosten&kind=energy", "Voeg je contract toe onder Verbruik en Kosten › Kosten"],
+  ["#/verbruik?view=kosten&kind=energy", "Voeg je contract toe onder Verbruik en Kosten › Kosten › Contracten"],
   " om hier te zien wat stroom, gas en vaste kosten je vandaag tot nu toe kosten.",
 ];
 const hasGas = (b, device) => measuresGas(device) || b.gas_m3 || b.gas_eur || b.gas_tax_eur;
@@ -217,7 +217,7 @@ const WATER_COSTS = {
   key: "costs-water", title: "Waterkosten vandaag", api: "/api/water/costs", device: () => waterDevice(), part: null,
   noContract: [
     "Er is geen watercontract voor vandaag. ",
-    ["#/verbruik?view=kosten&kind=water", "Voeg je watercontract toe onder Verbruik en Kosten › Water › Kosten"],
+    ["#/verbruik?view=kosten&kind=water", "Voeg je watercontract toe onder Verbruik en Kosten › Kosten › Water › Contracten"],
     " om hier te zien wat water en vaste kosten je vandaag tot nu toe kosten.",
   ],
   carriers: () => ["water"],

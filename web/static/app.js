@@ -3,6 +3,7 @@
 import { renderLive } from "./live.js";
 import { renderDevices } from "./devices.js";
 import { renderUsage } from "./usage.js";
+import { routeChoice } from "./usageview.js";
 import { renderAlerts } from "./rules.js";
 import { renderAutomations } from "./automations.js";
 import { renderSettings } from "./settings.js";
@@ -280,10 +281,12 @@ export function applyDevice(device) {
 
 // ---------- router ----------
 const routes = {
-  dashboard: renderLive, klimaat: renderKlimaat, verbruik: (v) => renderUsage(v),
-  // the tabs Historie and Kosten became "Verbruik en Kosten"; their links still work
-  historie: (v) => renderUsage(v, { view: "verbruik" }),
-  kosten: (v, sub) => renderUsage(v, { view: "kosten", kind: sub === "water" ? "water" : sub === "verwarming" ? "heating" : "energy" }),
+  dashboard: renderLive, klimaat: renderKlimaat,
+  // Verbruik en Kosten: #/verbruik/<soort>, #/kosten/<soort>, #/verbruik/netkwaliteit;
+  // the old tabs Historie and Kosten became part of it, and their links still work
+  verbruik: (v, sub) => renderUsage(v, routeChoice("verbruik", sub)),
+  historie: (v) => renderUsage(v, routeChoice("historie", "")),
+  kosten: (v, sub) => renderUsage(v, routeChoice("kosten", sub)),
   meldingen: renderAlerts, automatisering: renderAutomations, apparaten: renderDevices, instellingen: renderSettings,
   advies: renderAdvice, // opened from the Energieadvies tile, not a tab
   berichten: renderBerichten, // opened from the icon in the header, not a tab

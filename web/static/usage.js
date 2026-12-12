@@ -1,11 +1,19 @@
-// "Verbruik en Kosten": one tab for usage, costs and grid quality. The
-// choices on top are shared: Energie, Stroom, Gas, Water or Verwarming (Stroom
-// and Gas are Energie limited to one part, see KINDS), the device (for
-// heating the room), the period and the view (Verbruik, Kosten, Net). The views are panels of history.js (Verbruik, Net),
-// costs.js (Kosten) and heating.js (Verwarming, from ista); this module only
-// chooses what they show. For heating a contract period is an ista
-// settlement period and today is not offered. A contract period is a contract from its start to its end, with
-// contracts that continue one another (a tariff change at the same
+// "Verbruik en Kosten": usage, costs and grid quality of the home. On a
+// desktop a menu of destinations on the left (Verbruik, Kosten and Overig,
+// each with Energie, Stroom, Gas, Water and Verwarming where the home has
+// them) and the chosen one on the right; on a phone the menu, which opens one
+// destination, like Instellingen and Automatisering. A destination is a route:
+// #/verbruik/<soort>, #/kosten/<soort> and #/verbruik/netkwaliteit
+// (usageview.js); the old links (#/kosten, #/kosten/water, #/historie,
+// #/verbruik?view=kosten&kind=water&device=<id>&period=year) keep working.
+// The device (for heating the room) and the period are chosen on the right
+// and remembered (hw.usage), with the destination. Kosten has the tabs
+// Overzicht, Voorschot, Contracten and Scenario's where they apply.
+// The panels are history.js (Verbruik, Netkwaliteit), costs.js (Kosten) and
+// heating.js (Verwarming, from ista); this module only chooses what they
+// show. For heating a contract period is an ista settlement period and today
+// is not offered. A contract period is a contract from its start to its end,
+// with contracts that continue one another (a tariff change at the same
 // supplier) taken together; ‹ and › go to the previous or next one.
 // Under Gas, Verbruik shows for the last days the CV-ketel panel too
 // (boiler.js): the gas per 5 minutes next to tado's heating demand.
@@ -15,74 +23,34 @@ import { state, subscribe } from "./app.js";
 import { historyPanel } from "./history.js";
 import { costsPanel } from "./costs.js";
 import { heatingPanel, hasHeating, heatingRange, roomName } from "./heating.js";
-import { h, api, dates, val, measuresGas } from "./util.js";
+import { h, api, dates, measuresGas } from "./util.js";
 import { downloadReport } from "./reports.js";
 import { comparePanel } from "./compare.js";
 import { boilerPanel, hasBoiler } from "./boiler.js";
+import { iconSpan } from "./icons.js";
+import { KINDS, PERIODS, VIEWS, COST_TABS, routeOf, devicesFor, destinations, costTabs, contractPeriods, routeChoice } from "./usageview.js";
 
-/**
- * The kinds of the Soort choice. base is the timeline the panels and the API
- * use (energy, water, heating); part limits an energy view to electricity or
- * gas (null: both). Stroom and Gas are Energie with a part, nothing more.
- */
-const KINDS = {
-  energy: { label: "Energie", base: "energy", part: null },
-  electricity: { label: "Stroom", base: "energy", part: "electricity" },
-  gas: { label: "Gas", base: "energy", part: "gas" },
-  water: { label: "Water", base: "water", part: null },
-  heating: { label: "Verwarming", base: "heating", part: null },
-};
-
-const PERIODS = [
-  { id: "today", label: "Vandaag" },
-  { id: "yesterday", label: "Gisteren" },
-  { id: "week", label: "7 dagen" },
-  { id: "month", label: "Maand" },
-  { id: "year", label: "Jaar" },
-  { id: "contract", label: "Contractperiode" },
-  { id: "all", label: "Alles" },
-  { id: "compare", label: "Vergelijk" },
-];
-// a saved view "weken" (heating, removed) falls back to Verbruik
-const VIEWS = [["verbruik", "Verbruik"], ["kosten", "Kosten"], ["net", "Net"]];
 // the periods with minute data, for the CV-ketel panel
 const BOILER_PERIODS = new Set(["today", "yesterday", "week"]);
 const HEATING_PERIODS = new Set(["yesterday", "week", "month", "year", "contract", "all", "compare"]);
-const COST_KINDS = new Set(["p1", "socket", "kwh"]); // and water
-const NET_KINDS = new Set(["p1", "kwh"]);
 
 const prefs = {
   get() { try { return JSON.parse(localStorage.getItem("hw.usage") || "{}"); } catch { return {}; } },
   set(v) { try { localStorage.setItem("hw.usage", JSON.stringify({ ...this.get(), ...v })); } catch { /* private mode */ } },
 };
 
+const phone = window.matchMedia("(max-width: 640px)");
+// the routes of this screen: going from one destination to another keeps what
+// the old single view kept (the period offset within a kind, the tab of Kosten)
+const SCREEN = /^#\/(verbruik|kosten|historie)(?=[/?]|$)/;
+let carry = null;     // {kind, offset, tab} of the destination just left for another one
+let focusBack = null; // the destination whose menu link gets the focus after "‹ Verbruik en Kosten" (phone)
+
 const longDate = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "long", year: "numeric" });
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const parseDate = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
-const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-/**
- * Contract periods, newest first: each contract on its own, except that a
- * contract that continues the one before (a tariff change) joins its period.
- * end is the last day (inclusive) or "" while it runs.
- */
-export function contractPeriods(contracts) {
-  const cs = [...contracts].sort((a, b) => a.start.localeCompare(b.start));
-  const out = [];
-  cs.forEach((c, i) => {
-    const following = cs[i + 1];
-    const end = c.end || (following ? iso(addDays(parseDate(following.start), -1)) : "");
-    const last = out[out.length - 1];
-    if (c.continues && last) {
-      last.parts.push(c);
-      last.end = end;
-    } else {
-      out.push({ start: c.start, end, parts: [c] });
-    }
-  });
-  return out.reverse();
-}
+const gasMeter = (d) => d.kind === "p1" && measuresGas(d);
 
 /**
  * The period of a range id, `offset` periods back. bucket is what the usage
@@ -127,10 +95,47 @@ function period(id, offset, periods, firstYear) {
   }
 }
 
+const GROUPS = [
+  { view: "verbruik", title: "Verbruik", icon: "bars", kinds: Object.keys(KINDS) },
+  { view: "kosten", title: "Kosten", icon: "document", kinds: Object.keys(KINDS) },
+  { view: "net", title: "Overig", icon: "network", kinds: ["energy"] },
+];
+const destKey = (view, kind) => (view === "net" ? "net" : `${view}:${kind}`);
+
+/** The menu of destinations; update() shows what the home has and marks the one on screen. */
+function usageNav() {
+  const links = new Map(); // destKey -> {li, a}
+  const boxes = GROUPS.map((g) => {
+    const items = g.kinds.map((kind) => {
+      const key = destKey(g.view, kind);
+      const text = g.view === "net" ? "Netkwaliteit" : KINDS[kind].label;
+      const a = h("a", { href: routeOf(g.view, kind), "aria-label": g.view === "net" ? text : `${g.title}: ${text}` }, text);
+      a.addEventListener("click", () => { focusBack = null; });
+      const li = h("li", {}, a);
+      links.set(key, { li, a, view: g.view, kind });
+      return li;
+    });
+    return { g, box: h("div", { class: "settings-group" }, h("h3", {}, iconSpan(g.icon), g.title), h("ul", {}, ...items)) };
+  });
+  const node = h("nav", { class: "settings-nav vk-nav", "aria-label": "Verbruik en Kosten" }, ...boxes.map((b) => b.box));
+  return {
+    node,
+    link: (key) => links.get(key)?.a,
+    update(dests, current) {
+      for (const [key, l] of links) {
+        l.li.hidden = l.view === "net" ? !dests.net : !dests[l.view][l.kind];
+        if (key === current) l.a.setAttribute("aria-current", "page");
+        else l.a.removeAttribute("aria-current");
+      }
+      for (const b of boxes) b.box.hidden = [...b.box.querySelectorAll("li")].every((li) => li.hidden);
+    },
+  };
+}
+
 /**
- * The tab. opts (from the router, for old links) may preset the view and
- * the kind; #/verbruik?view=kosten&kind=water&device=<id>&period=year does
- * the same.
+ * The screen. opts (from the router: usageview.routeChoice) is the
+ * destination the route asks for ({view, kind}); the query of an old link
+ * (?view=, kind=, device=, period=) goes first, the saved choice last.
  */
 export function renderUsage(view, opts = {}) {
   const saved = prefs.get();
@@ -140,18 +145,42 @@ export function renderUsage(view, opts = {}) {
     kind: pick("kind", (v) => Object.hasOwn(KINDS, v)) || "energy",
     device: pick("device", (v) => typeof v === "string" && v !== "") || "",
     period: pick("period", (v) => PERIODS.some((p) => p.id === v)) || "today",
-    view: pick("view", (v) => VIEWS.some(([id]) => id === v)) || "verbruik",
+    view: pick("view", (v) => VIEWS.includes(v)) || "verbruik",
     offset: 0,
+    tab: "overzicht",
   };
-  // an old link to the costs of a meter (#/kosten?device=…) or to water
+  // the menu's Netkwaliteit is the electricity of the connection: under Energie
+  // (or Stroom); a saved or linked Net of another kind shows its Verbruik, as before
+  if (opts.view === "net" && !["energy", "electricity"].includes(ui.kind)) ui.kind = "energy";
+  // from another destination of this screen: a new kind starts with its first
+  // device at the latest period, as the old kind choice did; the tab stays
+  const from = carry;
+  carry = null;
+  // a destination chosen in this screen (menu, back and forward), not a link from elsewhere or the saved choice
+  let chosen = !!from;
+  if (from) {
+    ui.tab = from.tab;
+    if (from.kind === ui.kind) ui.offset = from.offset;
+    else if (!query.get("device")) ui.device = "";
+    // the usage of a day picked under "Wat ontbreekt er?"
+    if (from.day != null) {
+      ui.period = "today";
+      ui.offset = from.day;
+      prefs.set({ kind: ui.kind, device: ui.device, period: ui.period, view: ui.view });
+    }
+  }
+  // a link to a destination (or an old link to the costs of a meter) is remembered
   if (query.get("device") || opts.view) prefs.set({ device: ui.device, view: ui.view, kind: ui.kind });
+  // a phone shows the menu until a destination is chosen
+  const open = !!opts.view || [...query.keys()].length > 0;
 
   const segmented = (label, items, onPick) => {
     const g = h("div", { class: "segmented", role: "group", "aria-label": label });
     for (const [id, text] of items) g.append(h("button", { type: "button", "data-id": id, onclick: () => onPick(id) }, text));
     return g;
   };
-  const kindGroup = segmented("Soort", Object.entries(KINDS).map(([id, k]) => [id, k.label]), (id) => { ui.kind = id; ui.device = ""; ui.offset = 0; save(); draw(); });
+  const nav = usageNav();
+  const title = h("h2", { class: "vk-title", tabindex: "-1" });
   const deviceSelect = h("select", { class: "select", "aria-label": "Apparaat", onchange: () => { ui.device = deviceSelect.value; save(); draw(); } });
   const periodGroup = segmented("Periode", PERIODS.map((p) => [p.id, p.label]), (id) => setPeriod(id));
   periodGroup.classList.add("period-buttons");
@@ -160,10 +189,9 @@ export function renderUsage(view, opts = {}) {
   const prev = h("button", { class: "btn", type: "button" }, "‹");
   const next = h("button", { class: "btn", type: "button" }, "›");
   const label = h("span", { class: "period-label" });
-  const viewGroup = segmented("Weergave", VIEWS, (id) => { ui.view = id; save(); draw(); });
-  const viewHint = h("span", { class: "secondary view-hint" });
+  const viewHint = h("p", { class: "secondary view-hint", "data-cost-tab": "overzicht" });
   // a PDF report over the period shown (energy, a part of it, or water; not heating)
-  const pdf = h("button", { class: "btn-ghost pdf-button", type: "button", title: "Rapport over deze periode als PDF" }, "PDF");
+  const pdf = h("button", { class: "btn-ghost pdf-button", type: "button", title: "Rapport over deze periode als PDF", "data-cost-tab": "overzicht" }, "PDF");
   let pdfRange = null;
   pdf.addEventListener("click", async () => {
     if (!pdfRange) return;
@@ -172,18 +200,44 @@ export function renderUsage(view, opts = {}) {
     try {
       await downloadReport(pdfRange);
     } catch (e) {
-      notice.hidden = false;
-      notice.replaceChildren(h("p", {}, e.message));
+      if (!gone) {
+        notice.hidden = false;
+        notice.replaceChildren(h("p", {}, e.message));
+      }
     } finally {
       pdf.disabled = false;
       pdf.textContent = "PDF";
     }
   });
   const contractInfo = h("div", { class: "contract-info", hidden: true });
-  const notice = h("div", { class: "notice", hidden: true });
+  const notice = h("div", { class: "notice", hidden: true, "data-cost-tab": "overzicht" });
+  // the advance follows the contract's settlement period, not the period chosen for the overview
+  const advanceNote = h("p", { class: "secondary vk-tab-note", hidden: true, "data-cost-tab": "voorschot" },
+    "Het voorschot hoort bij de afrekenperiode van je contract, niet bij de periode die je bij Overzicht kiest.");
+
+  // the tabs of Kosten (only those that apply are shown)
+  const tabRow = h("div", { class: "segmented vk-tabs", role: "tablist", "aria-label": "Kosten", hidden: true });
+  const tabBtn = {};
+  for (const [id, text] of COST_TABS) {
+    tabBtn[id] = h("button", { type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-id": id }, text);
+    tabBtn[id].addEventListener("click", () => { ui.tab = id; showTabs(tabsNow); });
+    tabRow.append(tabBtn[id]);
+  }
+  tabRow.addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const shown = tabsNow;
+    const i = shown.indexOf(detail.dataset.tab);
+    const to = e.key === "Home" ? 0 : e.key === "End" ? shown.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + shown.length) % shown.length;
+    e.preventDefault();
+    ui.tab = shown[to];
+    showTabs(tabsNow);
+    tabBtn[ui.tab].focus();
+  });
+  let tabsNow = [];
 
   const history = historyPanel();
   const compare = comparePanel();
+  compare.node.dataset.costTab = "overzicht";
   const boiler = boilerPanel();
   const heating = heatingPanel(() => { if (ui.kind === "heating") draw(); });
   // stored ista data counts too: the account may have no devices added
@@ -195,29 +249,55 @@ export function renderUsage(view, opts = {}) {
   for (const [kind, panel] of Object.entries(costs)) {
     // from the details of what is missing: the usage of that day
     panel.onDay((d) => {
-      ui.view = "verbruik";
-      ui.period = "today";
-      ui.offset = Math.max(0, Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400e3));
-      save();
-      draw();
+      // applied by the next view only when the move is not cancelled (unsaved edits)
+      const to = routeOf("verbruik", ui.kind);
+      dayJump = { hash: to, offset: Math.max(0, Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400e3)) };
+      location.hash = to;
+      setTimeout(() => { dayJump = null; }); // a cancelled move leaves nothing behind
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
     panel.onContracts((list) => {
       contracts[kind] = contractPeriods(list);
       if (kind === KINDS[ui.kind].base) draw();
     });
+    // whether there is an advance decides the tab Voorschot
+    panel.onAdvance(() => { if (kind === KINDS[ui.kind].base && shownView === "kosten" && ui.period !== "compare") showTabs(costTabs({ base: kind, whole: wholeNow, advance: panel.hasAdvance() })); });
   }
 
-  const periodRow = h("div", { class: "row" }, periodGroup, periodSelect, h("div", { class: "row period-nav" }, prev, label, next));
-  const viewRow = h("div", { class: "row" }, viewGroup, viewHint, pdf);
-  view.append(
-    h("section", { class: "card usage-filters", "aria-label": "Keuzes" },
-      h("div", { class: "row" }, kindGroup, deviceSelect),
-      periodRow,
-      contractInfo,
-      viewRow),
-    notice, history.node, boiler.node, costs.energy.node, costs.water.node, heating.node, compare.node,
-  );
+  const back = h("a", { class: "settings-back", href: "#/verbruik" }, "‹ Verbruik en Kosten");
+  back.addEventListener("click", () => { focusBack = destKey(shownView, ui.kind); });
+  const periodBar = h("div", { class: "vk-period", "data-cost-tab": "overzicht" },
+    h("div", { class: "row" }, periodGroup, periodSelect, h("div", { class: "row period-nav" }, prev, label, next)),
+    contractInfo);
+  const detail = h("div", { class: "settings-content vk-detail" },
+    back,
+    h("div", { class: "vk-head" }, title, deviceSelect, pdf),
+    tabRow, periodBar, viewHint, advanceNote,
+    notice, history.node, boiler.node, costs.energy.node, costs.water.node, heating.node, compare.node);
+  const root = h("div", { class: "settings vk", "data-open": open ? "true" : null }, nav.node, detail);
+  // the menu link of the route on screen (shown as Verbruik for an old link): no route change, so choose it here
+  nav.node.addEventListener("click", (ev) => {
+    const a = ev.target.closest("a");
+    if (!a || a.getAttribute("href") !== location.hash) return;
+    ev.preventDefault();
+    const [name, sub = ""] = a.getAttribute("href").slice(2).split("/");
+    const c = routeChoice(name, sub);
+    ui.view = c.view;
+    if (c.kind) ui.kind = c.kind;
+    if (c.view === "net" && !["energy", "electricity"].includes(ui.kind)) ui.kind = "energy";
+    chosen = true;
+    save();
+    draw();
+  });
+  view.append(root);
+
+  // the unsaved edits of a contract or scenario mark their tab
+  const markDirty = () => {
+    for (const [id] of COST_TABS) {
+      tabBtn[id].classList.toggle("dirty", !!detail.querySelector(`[data-cost-tab="${id}"] form[data-dirty="true"]`));
+    }
+  };
+  for (const type of ["input", "change", "click", "hw:form"]) detail.addEventListener(type, markDirty);
 
   const save = () => prefs.set({ kind: ui.kind, device: ui.device, period: ui.period, view: ui.view });
   function setPeriod(id) { ui.period = id; ui.offset = 0; save(); draw(); }
@@ -226,65 +306,99 @@ export function renderUsage(view, opts = {}) {
 
   const press = (group, id) => { for (const b of group.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.id === id)); };
   const hasWater = () => [...state.devices.values()].some((d) => d.kind === "water");
-  const gasMeter = (d) => d.kind === "p1" && measuresGas(d);
   const hasGas = () => [...state.devices.values()].some(gasMeter);
   const hasIsta = () => istaData || hasHeating();
 
-  /** The devices of the chosen kind: the P1 meter as the whole connection first; gas only the P1 meter with gas. */
-  function devicesOf(kind) {
-    const all = [...state.devices.values()];
-    if (kind === "water") return all.filter((d) => d.kind === "water");
-    if (kind === "gas") return all.filter(gasMeter);
-    const p1 = all.filter((d) => d.kind === "p1");
-    const rest = all.filter((d) => ["socket", "kwh", "battery"].includes(d.kind))
-      .sort((a, b) => (a.name || "").localeCompare(b.name || "", "nl"));
-    return [...p1, ...rest];
+  /** Shows the tabs that apply (none outside Kosten); a chosen tab that does not apply shows Overzicht and stays chosen. */
+  function showTabs(tabs) {
+    tabsNow = tabs;
+    const shown = tabs.includes(ui.tab) ? ui.tab : "overzicht";
+    tabRow.hidden = !tabs.length;
+    for (const [id] of COST_TABS) {
+      tabBtn[id].hidden = !tabs.includes(id);
+      tabBtn[id].setAttribute("aria-selected", String(id === shown));
+      tabBtn[id].tabIndex = id === shown ? 0 : -1;
+    }
+    if (tabs.length) detail.dataset.tab = shown;
+    else delete detail.dataset.tab;
+    advanceNote.hidden = !tabs.length;
+    markDirty();
   }
 
+  let gone = false;    // the screen was left: late answers draw nothing
+  let dayJump = null;  // {hash, offset}: a day picked under "Wat ontbreekt er?", on its way to Verbruik
+  let shownView = "";  // the view on screen (the chosen one, or Verbruik where it does not apply)
+  let wholeNow = true; // whether the costs shown are those of the whole connection
+  let navNow = null;   // {dests, key}: what the menu shows and the destination on screen
+  // the menu marks the destination where it is shown beside it (not on the phone's menu alone)
+  const markNav = () => { if (navNow) nav.update(navNow.dests, open || !phone.matches ? navNow.key : ""); };
+
   function draw() {
+    if (gone) return;
     boiler.hide();
     if (ui.kind === "water" && !hasWater() && state.loaded) ui.kind = "energy";
     if (ui.kind === "gas" && !hasGas() && state.loaded) ui.kind = "energy";
     if (ui.kind === "heating" && !hasIsta() && state.loaded && istaChecked) ui.kind = "energy";
-    for (const b of kindGroup.querySelectorAll("button")) {
-      if (b.dataset.id === "gas") b.hidden = !hasGas() && ui.kind !== "gas";
-      if (b.dataset.id === "water") b.hidden = !hasWater();
-      if (b.dataset.id === "heating") b.hidden = !hasIsta();
-    }
-    press(kindGroup, ui.kind);
+    const all = [...state.devices.values()];
     const { base, part } = KINDS[ui.kind];
     const heat = base === "heating";
+    // the view: Netkwaliteit only for the electricity of a P1 or kWh meter,
+    // Kosten only with a device that has costs; else Verbruik, as before
+    let v = VIEWS.includes(ui.view) ? ui.view : "verbruik";
+    if (v === "net" && (heat || part === "gas")) v = "verbruik";
+    let list = [];
+    if (!heat) {
+      if (chosen) {
+        // a destination chosen in the menu: a device that has it
+        if (v !== "verbruik" && !devicesFor(all, v, ui.kind, gasMeter).length) v = "verbruik";
+      } else {
+        // an old link or the saved choice keeps its device; where that device
+        // has no costs or grid quality, Verbruik, as before
+        const own = devicesFor(all, "verbruik", ui.kind, gasMeter);
+        const device = own.find((d) => d.id === ui.device) || own[0];
+        if (v !== "verbruik" && !(device && devicesFor(all, v, ui.kind, gasMeter).some((d) => d.id === device.id))) v = "verbruik";
+      }
+      // grid quality is not compared: a chosen Netkwaliteit shows today, an old choice Verbruik, as before
+      if (v === "net" && ui.period === "compare") {
+        if (chosen) { ui.period = "today"; ui.offset = 0; save(); } else v = "verbruik";
+      }
+      list = devicesFor(all, v, ui.kind, gasMeter);
+    }
     const comparing = ui.period === "compare";
+    shownView = v;
+    navNow = { dests: destinations(all, { gasMeter, ista: hasIsta(), current: ui.kind }), key: destKey(v, ui.kind) };
+    markNav();
+    title.textContent = v === "net" ? "Netkwaliteit" : `${v === "kosten" ? "Kosten" : "Verbruik"} · ${KINDS[ui.kind].label}`;
     heating.node.hidden = !heat || comparing;
-    compare.node.hidden = !comparing;
+    compare.node.hidden = !comparing || v === "net";
     pdf.hidden = heat || comparing;
     if (heat) {
-      drawHeating();
+      drawHeating(v);
       return;
     }
     heating.hide();
     for (const b of periodGroup.querySelectorAll("button")) b.hidden = false;
     for (const o of periodSelect.options) o.hidden = false;
-    const list = devicesOf(ui.kind);
     if (!list.length) {
       deviceSelect.replaceChildren();
+      deviceSelect.hidden = true;
+      showTabs([]);
       for (const n of [history.node, costs.energy.node, costs.water.node, compare.node]) n.hidden = true;
       notice.hidden = false;
       notice.replaceChildren(h("h2", {}, state.loaded ? "Nog geen apparaten" : "Laden…"), h("p", {}, state.loaded ? "Voeg eerst een apparaat toe onder Apparaten." : ""));
       return;
     }
+    deviceSelect.hidden = false;
     const device = list.find((d) => d.id === ui.device) || list[0];
     ui.device = device.id;
     deviceSelect.setAttribute("aria-label", "Apparaat");
     deviceSelect.replaceChildren(...list.map((d) => h("option", { value: d.id, selected: d.id === device.id },
       d.kind === "p1" ? `Hele aansluiting (${d.name})` : d.name)));
+    const whole = base === "water" || device.kind === "p1";
+    wholeNow = whole;
+    // while comparing, only the comparison, as before; the chosen tab comes back after it
+    showTabs(v === "kosten" ? (comparing ? ["overzicht"] : costTabs({ base, whole, advance: costs[base].hasAdvance() })) : []);
 
-    // the views this device has (Vergelijk: usage and costs)
-    // grid quality is electricity only: not for Gas
-    const can = { verbruik: true, kosten: base === "water" || COST_KINDS.has(device.kind), net: !comparing && base === "energy" && part !== "gas" && NET_KINDS.has(device.kind) };
-    for (const b of viewGroup.querySelectorAll("button")) b.hidden = !can[b.dataset.id];
-    const viewId = can[ui.view] ? ui.view : "verbruik";
-    press(viewGroup, viewId);
     viewHint.textContent = {
       verbruik: device.kind === "p1" ? { electricity: "Wat je huis aan stroom gebruikte.", gas: "Wat je huis aan gas gebruikte." }[part] || "Wat je huis gebruikte: stroom en gas."
         : base === "water" ? "Wat er door de watermeter ging." : "Wat dit apparaat gebruikte.",
@@ -292,23 +406,33 @@ export function renderUsage(view, opts = {}) {
         : device.kind === "p1" ? { electricity: "Het stroomdeel van je energiecontract, inclusief btw.", gas: "Het gasdeel van je energiecontract, inclusief btw." }[part] || "Volgens je energiecontract, inclusief btw."
         : "Afname van dit apparaat tegen je contractprijs, zonder vaste kosten.",
       net: "Kwaliteit van de aansluiting: spanning, stroomsterkte en vermogen per fase.",
-    }[viewId];
+    }[v];
 
-    // the period; a contract period only with contracts of this kind
+    // the period; a contract period only with contracts of this kind; grid quality is not compared
     const periods = contracts[base];
-    for (const b of periodGroup.querySelectorAll("button")) b.hidden = b.dataset.id === "contract" && !periods.length;
-    for (const o of periodSelect.options) o.hidden = o.value === "contract" && !periods.length;
+    const offered = (id) => !(id === "contract" && !periods.length) && !(id === "compare" && v === "net");
+    for (const b of periodGroup.querySelectorAll("button")) b.hidden = !offered(b.dataset.id);
+    for (const o of periodSelect.options) o.hidden = !offered(o.value);
     if (ui.period === "contract" && !periods.length) ui.period = "today";
     if (ui.period === "contract") ui.offset = Math.min(ui.offset, periods.length - 1);
     press(periodGroup, ui.period);
     periodSelect.value = ui.period;
+    history.node.hidden = v === "kosten" || comparing;
+    costs.energy.node.hidden = comparing || !(v === "kosten" && base === "energy");
+    costs.water.node.hidden = comparing || !(v === "kosten" && base === "water");
+    notice.hidden = true;
+    if (v === "kosten") {
+      costs[base].setExtras(whole);
+      if (!whole && !comparing) {
+        notice.hidden = false;
+        notice.replaceChildren(h("p", {}, "Contracten, voorschot en vergelijken horen bij de hele aansluiting: kies bij Apparaat de P1-meter."));
+      }
+    }
     if (comparing) {
       label.textContent = "Tot en met gisteren";
       prev.hidden = next.hidden = true;
       drawContract(null);
-      notice.hidden = true;
-      for (const n of [history.node, costs.energy.node, costs.water.node]) n.hidden = true;
-      compare.load({ kind: base, part, view: viewId, device: device.id });
+      compare.load({ kind: base, part, view: v, device: device.id });
       return;
     }
     const firstYears = [...contracts.energy, ...contracts.water].map((c) => Number(c.start.slice(0, 4)));
@@ -328,29 +452,19 @@ export function renderUsage(view, opts = {}) {
     if (p.from >= pdfRange.to) pdfRange = null;
     pdf.hidden = !pdfRange;
 
-    notice.hidden = true;
-    history.node.hidden = viewId === "kosten";
-    costs.energy.node.hidden = !(viewId === "kosten" && base === "energy");
-    costs.water.node.hidden = !(viewId === "kosten" && base === "water");
-    if (viewId === "kosten") {
-      const panel = costs[base];
-      const whole = base === "water" || device.kind === "p1";
-      panel.setExtras(whole);
-      if (!whole) {
-        notice.hidden = false;
-        notice.replaceChildren(h("p", {}, "Contracten, voorschot en vergelijken horen bij de hele aansluiting: kies bij Apparaat de P1-meter."));
-      }
-      panel.load(whole ? "" : device.id, p, part);
+    if (v === "kosten") {
+      costs[base].load(whole ? "" : device.id, p, part);
     } else {
-      history.load(device, p, viewId, view.clientWidth, part);
+      history.load(device, p, v, view.clientWidth, part);
       if (part === "gas" && BOILER_PERIODS.has(ui.period) && hasBoiler()) boiler.load(p.from, p.to);
     }
   }
 
   /** Heating: the room in the place of the device, the periods ista has days for, and the views Verbruik and Kosten. */
-  function drawHeating() {
+  function drawHeating(v) {
     contractInfo.hidden = true;
     notice.hidden = true;
+    deviceSelect.hidden = false;
     for (const n of [history.node, costs.energy.node, costs.water.node]) n.hidden = true;
     const comparing = ui.period === "compare";
     heating.show(); // also for Vergelijk: the rooms and the address come from it
@@ -361,6 +475,9 @@ export function renderUsage(view, opts = {}) {
     deviceSelect.replaceChildren(h("option", { value: "" }, "Alle kamers"),
       ...rooms.map((r) => h("option", { value: String(r.id), selected: String(r.id) === ui.device }, roomName(r, addr))));
     deviceSelect.value = ui.device;
+    wholeNow = true;
+    // while comparing, the heating panel (with its advance and contracts) is not shown, as before
+    showTabs(v === "kosten" ? (comparing ? ["overzicht"] : costTabs({ base: "heating", whole: true })) : []);
 
     const periods = addr?.periods || [];
     for (const b of periodGroup.querySelectorAll("button")) b.hidden = !HEATING_PERIODS.has(b.dataset.id) || (b.dataset.id === "contract" && !periods.length);
@@ -382,19 +499,16 @@ export function renderUsage(view, opts = {}) {
         + (range.period.from !== range.period.start ? ` · bewoond vanaf ${longDate.format(parseDate(range.period.from))}` : "")));
     }
 
-    for (const b of viewGroup.querySelectorAll("button")) b.hidden = b.dataset.id === "net";
-    const viewId = ui.view === "net" ? "verbruik" : ui.view;
-    press(viewGroup, viewId);
     viewHint.textContent = {
       verbruik: ui.period === "yesterday" ? "Verbruik per kamer van die dag, volgens ista." : ui.device ? "Wat de meter op deze radiator telde." : "Wat je verwarming gebruikte, per kamer, volgens ista.",
       kosten: "Volgens je verwarmingscontract en de afrekening van ista.",
-    }[viewId];
+    }[v];
     if (comparing) {
-      compare.load({ kind: "heating", view: viewId, device: ui.device, cuid: addr?.cuid || "" });
+      compare.load({ kind: "heating", view: v, device: ui.device, cuid: addr?.cuid || "" });
       return;
     }
     if (!heating.ready()) return; // drawn again once the addresses are in
-    heating.load({ room: ui.device, view: viewId, range });
+    heating.load({ room: ui.device, view: v, range });
   }
 
   function drawContract(c) {
@@ -422,5 +536,25 @@ export function renderUsage(view, opts = {}) {
   });
   key = devicesKey();
   draw();
-  return () => { unsubscribe(); heating.hide(); };
+
+  // a chosen destination moves the focus to its title; back on the menu, to the link it came from
+  if (open) {
+    title.focus({ preventScroll: true });
+  } else if (focusBack) {
+    nav.link(focusBack)?.focus();
+    focusBack = null;
+  }
+  // crossing the phone width changes nothing on screen but the mark in the menu
+  phone.addEventListener("change", markNav);
+  return () => {
+    gone = true;
+    phone.removeEventListener("change", markNav);
+    unsubscribe();
+    heating.dispose();
+    for (const panel of Object.values(costs)) panel.dispose();
+    // to another destination of this screen: hand over what the old view kept
+    carry = SCREEN.test(location.hash)
+      ? { kind: ui.kind, offset: ui.offset, tab: ui.tab, day: dayJump?.hash === location.hash ? dayJump.offset : null }
+      : null;
+  };
 }

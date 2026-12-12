@@ -6,6 +6,7 @@ import { columnChart } from "./charts.js";
 import { state } from "./app.js";
 import { h, api, energy, gas, liters, dates, legendItem, eur } from "./util.js";
 import { electricity, gasCost, credit, waterCost, fixedCost, partTotal, partMissing, partComplete, shortMissingText } from "./costview.js";
+import { track } from "./unsaved.js";
 
 export { eur };
 const axisFmt = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 });
@@ -29,11 +30,11 @@ const WATER_SUGGESTIONS = ["Vastrecht"];
 const KINDS = {
   energy: {
     id: "energy", api: "/api", label: "Energie",
-    noContract: "Voeg hieronder je energiecontract toe; dan worden de kosten berekend uit je verbruik en de marktprijzen.",
+    noContract: "Voeg onder Contracten je energiecontract toe; dan worden de kosten berekend uit je verbruik en de marktprijzen.",
   },
   water: {
     id: "water", api: "/api/water", label: "Water",
-    noContract: "Voeg hieronder je watercontract toe, met de tarieven van je jaarafrekening of van de site van je waterbedrijf; dan worden de kosten berekend uit het verbruik van je watermeter.",
+    noContract: "Voeg onder Contracten je watercontract toe, met de tarieven van je jaarafrekening of van de site van je waterbedrijf; dan worden de kosten berekend uit het verbruik van je watermeter.",
   },
 };
 
@@ -110,7 +111,9 @@ function nextPaymentOnOrAfter(from, start) {
 /**
  * The costs panel of "Verbruik en Kosten" for one timeline (energy or
  * water): totals, the costs chart with its table, the advance, the
- * contracts and (energy) the what-if scenarios. The tab (usage.js) chooses
+ * contracts and (energy) the what-if scenarios, each part marked with the
+ * tab of Kosten it belongs to (data-cost-tab; usage.js shows one tab at a
+ * time). The tab (usage.js) chooses
  * the device and the period: load(device, p) with device "" for the whole
  * connection (or the water meter) or a socket or kWh meter, and p a period
  * ({from, to, costBucket}); load(device, p, part) limits energy to part
@@ -121,26 +124,28 @@ export function costsPanel(kindId) {
   const k = KINDS[kindId] || KINDS.energy;
   const water = k.id === "water";
   const ui = { contracts: [], device: "", p: null, part: null, advances: [] };
-  let listener = null;
+  let listener = null, advanceListener = null;
+  let gone = false; // the screen was left: late answers and callbacks change nothing
 
   const notice = h("div", { class: "notice", hidden: true });
   const summary = h("section", { class: "summary", "aria-label": "Totalen" });
   // what the "Onvolledig" tile counts, per period (opened from that tile)
   const gapsBox = h("section", { class: "card gaps-card", hidden: true, "aria-label": "Wat ontbreekt er" });
   let onDay = null;
-  const advance = h("section", { class: "card advance-card", hidden: true, "aria-label": "Voorschot" });
+  const advance = h("section", { class: "card advance-card", hidden: true, "aria-label": "Voorschot", "data-cost-tab": "voorschot" });
   const card = chartCard();
   const contractList = h("div", { class: "contract-list" });
   const addBtn = h("button", { class: "btn primary", type: "button" }, "Contract toevoegen");
   const formSlot = h("div");
-  const contractsTitle = h("h2", { class: "section-title" }, water ? "Watercontracten" : "Contracten");
   const contractsHelp = h("p", { class: "secondary contract-help" }, "Bedragen inclusief btw. Een contract loopt tot het volgende begint, of tot de einddatum. Vaste kosten per maand tellen per dag mee (× 12 / 365) vanaf de begindatum."
     + (water ? " Verandert alleen het tarief (meestal per 1 januari), maak dan een nieuwe periode als vervolg op het vorige contract." : ""));
-  const node = h("div", { class: "usage-panel" },
-    notice, summary, gapsBox, card.node, advance,
-    contractsTitle, contractsHelp, contractList, h("div", { class: "row" }, addBtn), formSlot);
+  // the list, or the form that edits one contract in its place
+  const listBox = h("div", {}, contractsHelp, contractList, h("div", { class: "row" }, addBtn));
+  const contractsBox = h("div", { "data-cost-tab": "contracten" }, listBox, formSlot);
+  const overview = h("div", { "data-cost-tab": "overzicht" }, notice, summary, gapsBox, card.node);
+  const node = h("div", { class: "usage-panel" }, overview, advance, contractsBox);
   // what-if scenarios are for energy only: you cannot choose your water company
-  const compare = water ? null : compareSection(() => ui.contracts);
+  const compare = water ? null : compareSection(() => ui.contracts, () => gone);
   if (compare) node.append(compare.node);
   addBtn.addEventListener("click", () => openForm(null));
 
@@ -160,7 +165,11 @@ export function costsPanel(kindId) {
       return;
     }
     if (my !== gapsSeq || gapsBox.hidden) return;
-    renderGaps(gapsBox, res, { water, device: !!ui.device, part: ui.part, close: () => toggleGaps(false), onDay });
+    try {
+      renderGaps(gapsBox, res, { water, device: !!ui.device, part: ui.part, close: () => toggleGaps(false), onDay });
+    } catch (e) {
+      gapsBox.replaceChildren(h("div", { class: "form-error" }, `Kon niet tonen wat er ontbreekt: ${e.message}`));
+    }
   }
   /** Opens or closes the details of the "Onvolledig" tile. */
   function toggleGaps(open = gapsBox.hidden) {
@@ -192,7 +201,7 @@ export function costsPanel(kindId) {
     } catch (e) {
       res = { error: e.message };
     }
-    if (my !== seq) return;
+    if (my !== seq || gone) return;
     card.chart.classList.remove("loading");
     if (res.error) {
       notice.hidden = false;
@@ -221,27 +230,38 @@ export function costsPanel(kindId) {
   }
   const reload = () => { if (ui.p) load(ui.device, ui.p, ui.part); };
 
+  let contractsSeq = 0;
   async function loadContracts() {
+    const my = ++contractsSeq;
+    let list;
     try {
-      ui.contracts = (await api("GET", `${k.api}/contracts`)).contracts;
+      list = (await api("GET", `${k.api}/contracts`)).contracts;
     } catch (e) {
-      contractList.replaceChildren(h("div", { class: "form-error" }, e.message));
+      if (my === contractsSeq && !gone) contractList.replaceChildren(h("div", { class: "form-error" }, e.message));
       return;
     }
+    if (my !== contractsSeq || gone) return; // a newer load (after a write) or the screen was left
+    ui.contracts = list;
     renderContracts();
     loadAdvance();
     compare?.load();
     listener?.(ui.contracts);
   }
 
+  let advanceSeq = 0;
   async function loadAdvance() {
+    const my = ++advanceSeq;
+    let list;
     try {
       const res = await api("GET", `${k.api}/advance`);
-      ui.advances = res.advances || (res.advance ? [res.advance] : []);
+      list = res.advances || (res.advance ? [res.advance] : []);
     } catch {
-      ui.advances = [];
+      list = [];
     }
+    if (my !== advanceSeq || gone) return;
+    ui.advances = list;
     drawAdvance();
+    advanceListener?.();
   }
   /** The advance; with a part, a contract that splits electricity and gas shows only that part's advance. */
   function drawAdvance() {
@@ -296,11 +316,18 @@ export function costsPanel(kindId) {
     const del = h("button", { class: "btn danger", type: "button" }, "Verwijderen");
     del.addEventListener("click", async () => {
       if (!confirm(`Contract "${c.name}" verwijderen?`)) return;
+      // one write at a time; it finishes when the screen is left, but changes nothing on screen then
+      for (const b of [edit, copy, del]) b.disabled = true;
       try {
         await api("DELETE", `${k.api}/contracts/${c.id}`);
-        await loadContracts();
-        reload();
-      } catch (err) { alert(err.message); }
+      } catch (err) {
+        for (const b of [edit, copy, del]) b.disabled = false;
+        if (!gone) alert(err.message);
+        return;
+      }
+      if (gone) return;
+      await loadContracts();
+      reload();
     });
     return h("section", { class: "card contract" },
       h("div", { class: "contract-head" },
@@ -315,13 +342,22 @@ export function costsPanel(kindId) {
       ? { id: 0, name: "", type: "water", start: iso(new Date()), end: "", water: {}, monthly: WATER_SUGGESTIONS.map((name) => ({ name, eur: 0 })) }
       : { id: 0, name: "", type: "dynamic", start: iso(new Date()), end: "", vat_pct: 21, electricity: {}, gas: {}, monthly: FIXED_SUGGESTIONS.map((name) => ({ name, eur: 0 })) };
     const initial = c || (last ? { ...nextPeriod(last), continues: false } : blank);
+    // a save that ends after this form was closed closes nothing
     const form = contractForm(initial, async () => {
-      formSlot.replaceChildren();
+      if (gone) return;
+      if (formSlot.firstChild === form) closeForm();
       await loadContracts();
       reload();
-    }, () => formSlot.replaceChildren(), { water, api: k.api });
+    }, closeForm, { water, api: k.api });
     formSlot.replaceChildren(form);
+    listBox.hidden = true;
     form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  /** Back to the list (after saving or cancelling). */
+  function closeForm() {
+    formSlot.replaceChildren();
+    listBox.hidden = false;
+    formSlot.dispatchEvent(new Event("hw:form", { bubbles: true })); // its tab is no longer changed
   }
 
   const ready = loadContracts();
@@ -331,11 +367,16 @@ export function costsPanel(kindId) {
     ready,
     contracts: () => ui.contracts,
     onContracts(fn) { listener = fn; },
+    /** Whether there is an advance to show (the tab Voorschot); fn() is called when that may have changed. */
+    hasAdvance: () => ui.advances.length > 0,
+    onAdvance(fn) { advanceListener = fn; },
+    /** The screen was left: answers and callbacks that come later change nothing. */
+    dispose() { gone = true; },
     /** fn(date) shows the usage of one day (a link in the details of what is missing). */
     onDay(fn) { onDay = fn; },
     /** Shows or hides the contracts, advance and scenarios (only with the whole connection). */
     setExtras(on) {
-      for (const n of [contractsTitle, contractsHelp, contractList, addBtn.parentNode, formSlot]) n.hidden = !on;
+      contractsBox.hidden = !on;
     },
   };
 }
@@ -436,12 +477,15 @@ function gapKinds(o) {
     contract: {
       title: "Geen contract",
       text: "Dagen die onder geen enkel contract vallen. Daar zijn geen kosten berekend, ook geen vaste kosten.",
-      todo: "Voeg hieronder een contract toe, of pas de begin- of einddatum van een contract aan.",
+      todo: "Voeg onder Contracten een contract toe, of pas de begin- of einddatum van een contract aan.",
     },
   };
 }
 
 const GAPS_SHOWN = 10;
+// the missing market prices of the other part: not missing for Stroom or Gas
+// alone (as missing_electricity and missing_gas of a cost bucket, costview.partMissing)
+const OTHER_PRICES = { electricity: "gas_prices", gas: "prices" };
 
 /** The details of what is missing: per kind the periods, what it means and what to do. */
 function renderGaps(node, res, o) {
@@ -450,7 +494,7 @@ function renderGaps(node, res, o) {
   const head = h("div", { class: "chart-head" }, h("h3", {}, "Wat ontbreekt er?"), close);
   const groups = [];
   for (const [kind, info] of Object.entries(kinds)) {
-    if (kind === OTHER_PRICES[o.part]) continue;
+    if (kind === OTHER_PRICES[o.part]) continue; // Stroom without gas prices, Gas without electricity prices
     const gaps = res.gaps.filter((g) => g.kind === kind);
     if (!gaps.length) continue;
     const total = gaps.reduce((s, g) => s + g.count, 0);
@@ -648,7 +692,7 @@ function diffText(scenario, actual) {
   return d < 0 ? `${eur(-d)} goedkoper` : `${eur(d)} duurder`;
 }
 
-function compareSection(contracts) {
+function compareSection(contracts, isGone) {
   const period = h("select", { "aria-label": "Periode" }, ...COMPARE_PERIODS.map((p) => h("option", { value: p.id }, p.label)));
   const table = h("div", { class: "table-wrap" });
   const note = h("p", { class: "hint" });
@@ -658,17 +702,24 @@ function compareSection(contracts) {
   const copy = h("button", { class: "btn", type: "button" }, "Mijn contract als startpunt");
   let scenarios = [];
 
-  const node = h("div", {},
-    h("h2", { class: "section-title" }, "Vergelijken"),
+  // the comparison and the list, or the form that edits one scenario in their place
+  const listBox = h("div", {},
     h("p", { class: "secondary contract-help" }, "Wat had je betaald met een ander contract? Een scenario rekent je eigen gemeten verbruik door met andere tarieven, over dezelfde dagen als je echte contracten. Scenario's tellen niet mee in je kosten of voorschot."),
     h("section", { class: "card compare-card" },
       h("div", { class: "row" }, period),
       table, note),
-    list, h("div", { class: "row" }, add, copy), formSlot);
+    list, h("div", { class: "row" }, add, copy));
+  const node = h("div", { "data-cost-tab": "scenarios" }, listBox, formSlot);
 
+  const closeForm = () => {
+    formSlot.replaceChildren();
+    listBox.hidden = false;
+    formSlot.dispatchEvent(new Event("hw:form", { bubbles: true })); // its tab is no longer changed
+  };
   const openForm = (c) => {
-    const form = contractForm(c, async () => { formSlot.replaceChildren(); await loadScenarios(); }, () => formSlot.replaceChildren(), { scenario: true });
+    const form = contractForm(c, async () => { if (isGone()) return; if (formSlot.firstChild === form) closeForm(); await loadScenarios(); }, closeForm, { scenario: true });
     formSlot.replaceChildren(form);
+    listBox.hidden = true;
     form.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   add.addEventListener("click", () => openForm({ id: 0, name: "", type: "fixed", vat_pct: 21, electricity: {}, gas: {}, monthly: FIXED_SUGGESTIONS.map((name) => ({ name, eur: 0 })) }));
@@ -681,13 +732,18 @@ function compareSection(contracts) {
   });
   period.addEventListener("change", () => load());
 
+  let listSeq = 0;
   async function loadScenarios() {
+    const my = ++listSeq;
+    let res;
     try {
-      scenarios = (await api("GET", "/api/scenarios")).scenarios;
+      res = (await api("GET", "/api/scenarios")).scenarios;
     } catch (e) {
-      list.replaceChildren(h("div", { class: "form-error" }, e.message));
+      if (my === listSeq && !isGone()) list.replaceChildren(h("div", { class: "form-error" }, e.message));
       return;
     }
+    if (my !== listSeq || isGone()) return;
+    scenarios = res;
     list.replaceChildren(...scenarios.map(scenarioCard));
     load();
   }
@@ -703,7 +759,15 @@ function compareSection(contracts) {
     const del = h("button", { class: "btn danger", type: "button" }, "Verwijderen");
     del.addEventListener("click", async () => {
       if (!confirm(`Scenario "${sc.name}" verwijderen?`)) return;
-      try { await api("DELETE", `/api/scenarios/${sc.id}`); await loadScenarios(); } catch (err) { alert(err.message); }
+      edit.disabled = del.disabled = true;
+      try {
+        await api("DELETE", `/api/scenarios/${sc.id}`);
+      } catch (err) {
+        edit.disabled = del.disabled = false;
+        if (!isGone()) alert(err.message);
+        return;
+      }
+      if (!isGone()) await loadScenarios();
     });
     return h("section", { class: "card contract" },
       h("div", { class: "contract-head" },
@@ -728,7 +792,7 @@ function compareSection(contracts) {
       table.replaceChildren(h("div", { class: "form-error" }, e.message));
       return;
     }
-    if (my !== seq) return;
+    if (my !== seq || isGone()) return;
     const cmp = res.comparison;
     const actual = cmp.actual;
     const head = ["Maand", "Werkelijk", ...cmp.scenarios.map((s) => s.scenario.name)];
@@ -1033,6 +1097,52 @@ export function advanceEditor(c, start, key = "advance") {
   return { toggle, node, read, filled: () => !!read()?.amounts.length };
 }
 
+/**
+ * The lifecycle of a contract or scenario form (energy, water and ista).
+ * Unsaved edits are what a save would send (payload()), so adding or
+ * removing a row counts as much as typing; leaving the screen with them asks
+ * first (unsaved.js), and data-dirty on the form marks its tab. submit(send)
+ * locks the whole form while the save runs, so nothing typed meanwhile is
+ * dropped when it closes; send(data) gets exactly the payload the guard keeps
+ * as sent. A failed save shows its error and keeps the edits.
+ */
+export function formLifecycle(form, payload, { error, save, onCancel }) {
+  const guard = track(form, () => JSON.stringify(payload()));
+  const mark = () => { form.dataset.dirty = String(guard.dirty()); };
+  for (const type of ["input", "change"]) form.addEventListener(type, mark);
+  // a button that adds or removes a row changes what a save sends
+  form.addEventListener("click", () => { guard.changed(); mark(); });
+  guard.loaded();
+  mark();
+  return {
+    cancel() { guard.drop(); onCancel(); },
+    async submit(send) {
+      error.hidden = true;
+      const sent = guard.begin();
+      form.inert = true;
+      save.disabled = true;
+      form.setAttribute("aria-busy", "true");
+      try {
+        const res = await send(JSON.parse(sent));
+        guard.saved(sent);
+        guard.drop();
+        return { ok: true, res };
+      } catch (err) {
+        error.textContent = err.message;
+        error.hidden = false;
+        return { ok: false };
+      } finally {
+        form.inert = false;
+        save.disabled = false;
+        form.removeAttribute("aria-busy");
+      }
+    },
+  };
+}
+
+/** The link above a form back to its list; it does what Annuleren does. */
+export const formBack = (text, onClick) => h("button", { class: "link-btn form-back", type: "button", onclick: onClick }, `‹ ${text}`);
+
 /** Form for a water contract: tariff per m³, tax on tap water, fixed costs, advance and expected yearly usage. */
 function waterContractForm(c, onSaved, onCancel, base) {
   const w = c.water || {};
@@ -1047,10 +1157,11 @@ function waterContractForm(c, onSaved, onCancel, base) {
   const estWater = numberInput(c.estimate?.water_m3 || "", { min: 0 });
   const error = h("div", { class: "form-error", role: "alert", hidden: true });
   const save = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
-  const cancel = h("button", { class: "btn", type: "button", onclick: onCancel }, "Annuleren");
+  const cancel = h("button", { class: "btn", type: "button", onclick: () => life.cancel() }, "Annuleren");
   const num = (input) => Number(input.value || 0);
 
   const form = h("form", { class: "card contract-form" },
+    formBack("Alle contracten", () => life.cancel()),
     h("h3", {}, c.id ? "Watercontract bewerken" : "Nieuw watercontract"),
     h("div", { class: "form-grid" },
       field("Naam", name),
@@ -1072,25 +1183,19 @@ function waterContractForm(c, onSaved, onCancel, base) {
     error,
     h("div", { class: "row form-actions" }, save, cancel));
 
+  // what a save sends
+  const payload = () => ({
+    name: name.value, type: "water", start: start.value, end: end.value, continues: continues.checked,
+    water: { rate_ct: num(rate), tax_ct: num(tax) },
+    monthly: monthly.read(),
+    advance: adv.read(),
+    estimate: { water_m3: num(estWater) },
+  });
+  const life = formLifecycle(form, payload, { error, save, onCancel });
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    error.hidden = true;
-    const body = {
-      name: name.value, type: "water", start: start.value, end: end.value, continues: continues.checked,
-      water: { rate_ct: num(rate), tax_ct: num(tax) },
-      monthly: monthly.read(),
-      advance: adv.read(),
-      estimate: { water_m3: num(estWater) },
-    };
-    save.disabled = true;
-    try {
-      onSaved(c.id ? await api("PUT", `${base}/contracts/${c.id}`, body) : await api("POST", `${base}/contracts`, body));
-    } catch (err) {
-      error.textContent = err.message;
-      error.hidden = false;
-    } finally {
-      save.disabled = false;
-    }
+    const r = await life.submit((body) => (c.id ? api("PUT", `${base}/contracts/${c.id}`, body) : api("POST", `${base}/contracts`, body)));
+    if (r.ok) onSaved(r.res);
   });
   return form;
 }
@@ -1203,11 +1308,12 @@ function contractForm(c, onSaved, onCancel, opts = {}) {
 
   const error = h("div", { class: "form-error", role: "alert", hidden: true });
   const save = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
-  const cancel = h("button", { class: "btn", type: "button", onclick: onCancel }, "Annuleren");
+  const cancel = h("button", { class: "btn", type: "button", onclick: () => life.cancel() }, "Annuleren");
   const num = (input) => Number(input.value || 0);
 
   const title = scenario ? (c.id ? "Scenario bewerken" : "Nieuw scenario") : (c.id ? "Contract bewerken" : "Nieuw contract");
   const form = h("form", { class: "card contract-form" },
+    formBack(scenario ? "Alle scenario's" : "Alle contracten", () => life.cancel()),
     h("h3", {}, title),
     scenario
       ? h("div", { class: "form-grid" }, field("Naam", name), typeField, gasTypeField)
@@ -1237,9 +1343,8 @@ function contractForm(c, onSaved, onCancel, opts = {}) {
     error,
     h("div", { class: "row form-actions" }, save, cancel));
 
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    error.hidden = true;
+  // what a save sends: the contract, or for a scenario its name, the 2027 rules and the tariffs
+  const payload = () => {
     const dyn = type.value === "dynamic";
     const dynGas = split.checked ? gasType.value === "dynamic" : dyn;
     const body = {
@@ -1260,22 +1365,17 @@ function contractForm(c, onSaved, onCancel, opts = {}) {
       estimate: { import_kwh: num(estImport), export_kwh: num(estExport), gas_m3: num(estGas) },
       export_vat: { yes: true, no: false }[exportVat.value] ?? null,
     };
-    save.disabled = true;
-    try {
-      let saved;
-      if (scenario) {
-        const sc = { name: name.value, rules_2027: rules2027.checked, contract: { ...body, start: "", end: "", continues: false, advance: null, gas_advance: null, estimate: null } };
-        saved = c.id ? await api("PUT", `/api/scenarios/${c.id}`, sc) : await api("POST", "/api/scenarios", sc);
-      } else {
-        saved = c.id ? await api("PUT", `/api/contracts/${c.id}`, body) : await api("POST", "/api/contracts", body);
-      }
-      onSaved(saved);
-    } catch (err) {
-      error.textContent = err.message;
-      error.hidden = false;
-    } finally {
-      save.disabled = false;
-    }
+    if (scenario) return { name: name.value, rules_2027: rules2027.checked, contract: { ...body, start: "", end: "", continues: false, advance: null, gas_advance: null, estimate: null } };
+    return body;
+  };
+  const life = formLifecycle(form, payload, { error, save, onCancel });
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const r = await life.submit((data) => {
+      if (scenario) return c.id ? api("PUT", `/api/scenarios/${c.id}`, data) : api("POST", "/api/scenarios", data);
+      return c.id ? api("PUT", `/api/contracts/${c.id}`, data) : api("POST", "/api/contracts", data);
+    });
+    if (r.ok) onSaved(r.res);
   });
   return form;
 }

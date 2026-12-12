@@ -155,17 +155,17 @@ Berekend uit de opgeslagen dagstanden, niet apart opgeslagen:
 - Vergelijking met dezelfde dagen vorig jaar en met het gebouwgemiddelde.
 - Een **weektabel** zoals de eigen spreadsheet: per week de stand per kamer,
   totaal, verbruik in die week, gebouw en verschil.
-- Plek in de PWA: een soort "Verwarming" in **Verbruik en Kosten**
-  (`usage.js`), naast energie en water en met dezelfde keuzes bovenaan: de
+- Plek in de PWA: "Verwarming" onder *Verbruik* en onder *Kosten* in het menu
+  van **Verbruik en Kosten** (`usage.js`), naast energie en water en met dezelfde keuzes: de
   kamer op de plek van het apparaat, de periode (7 dagen, Maand, Jaar,
   Contractperiode = een afrekenperiode van ista, Alles, en Gisteren: één dag
   met een kolom per kamer, of een melding met de laatst beschikbare dag als
-  ista die dag nog niet heeft; geen Vandaag) en de weergave (Verbruik,
-  Kosten; Weken is vervallen, `GET /api/ista/weeks` bestaat nog). Het paneel zelf staat in
+  ista die dag nog niet heeft; geen Vandaag), onder Verbruik of Kosten (Weken is vervallen, `GET /api/ista/weeks` bestaat nog). Het paneel zelf staat in
   `heating.js`. Kosten ziet eruit als bij water: totaal, verbruik en vaste
   kosten van de gekozen dagen (`GET /api/ista/costs?from&to&bucket`), de
-  voorschotkaart van de afrekenperiode en de lijst *Verwarmingscontracten*
-  (één per afrekenperiode) met hetzelfde soort formulier. Zichtbaar zodra er
+  voorschotkaart van de afrekenperiode (tabblad *Voorschot*) en de lijst
+  *Verwarmingscontracten* (tabblad *Contracten*, één per afrekenperiode) met
+  hetzelfde soort formulier. Zichtbaar zodra er
   ista-apparaten of ista-gegevens zijn. Plus een kaart *Verwarming dit
   seizoen* op het dashboard.
 - Een week of maand wordt afgekapt op de randen van het gevraagde bereik

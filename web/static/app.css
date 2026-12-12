@@ -315,9 +315,35 @@ input[type="url"], input[type="email"], input[type="search"], select {
 .segmented button { border: 0; background: transparent; padding: 5px 11px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--text-2); }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
 
-/* Verbruik en Kosten: the shared choices on top (usage.js) */
-.usage-filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.usage-filters .select { max-width: 100%; }
+/* Verbruik en Kosten (usage.js): the destinations on the left like Instellingen
+   (.settings), the chosen one on the right with its title, device, tabs and period */
+.vk-detail { display: flex; flex-direction: column; gap: 12px; }
+.vk-head { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.vk-title { margin: 0; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; }
+.vk-title:focus { outline: none; }
+.vk-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vk-head .select { max-width: 100%; min-width: 0; }
+.vk-period { display: flex; flex-direction: column; gap: 10px; }
+.vk-tabs { align-self: flex-start; }
+.vk-detail .view-hint, .vk-tab-note { margin: 0; }
+.vk-detail .contract-help { margin: 0 0 12px; }
+.contract-form .form-back { display: inline-block; margin-bottom: 8px; color: var(--text-2); }
+/* the tabs of Kosten: only the parts of the chosen tab (hidden parts stay hidden) */
+.vk-detail[data-tab="overzicht"] [data-cost-tab]:not([data-cost-tab="overzicht"]),
+.vk-detail[data-tab="voorschot"] [data-cost-tab]:not([data-cost-tab="voorschot"]),
+.vk-detail[data-tab="contracten"] [data-cost-tab]:not([data-cost-tab="contracten"]),
+.vk-detail[data-tab="scenarios"] [data-cost-tab]:not([data-cost-tab="scenarios"]) { display: none; }
+/* Vergelijk: the comparison takes the place of the panels' overview */
+@media (max-width: 960px) {
+  /* beside the menu eight period buttons do not fit: a list instead */
+  .vk .period-buttons { display: none; }
+  .vk .period-select { display: inline-block; }
+}
+@media (max-width: 640px) {
+  /* the title and PDF on one line, the device below them at full width */
+  .vk-title { flex: 1 1 auto; }
+  .vk-head .select { order: 1; flex: 1 1 100%; }
+}
 .period-nav { gap: 6px; flex-wrap: nowrap; }
 .period-label { font-weight: 600; font-size: 14px; min-width: 9em; text-align: center; }
 .period-select { display: none; }
@@ -489,6 +515,7 @@ table.data th { color: var(--text-2); font-weight: 600; }
 .form-actions { margin-top: 16px; }
 
 /* advance payments (Kosten) */
+.compare-card { margin-bottom: 12px; }
 .compare-card .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
 .compare-card table.data td:first-child { white-space: nowrap; }
 .advance-card { margin-bottom: 16px; }
@@ -847,8 +874,8 @@ input.port { width: 6.5em; }
 .auto-menu-item.danger, .auto-menu-item.danger .settings-icon { color: var(--critical); }
 /* tabs */
 .auto-tabs { align-self: flex-start; }
-.auto-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
-.auto-tabs button.dirty::after { content: " •"; color: var(--warning); }
+.auto-tabs button[aria-selected="true"], .vk-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.auto-tabs button.dirty::after, .vk-tabs button.dirty::after { content: " •"; color: var(--warning); }
 .auto-panels { min-width: 0; }
 .auto-panel[hidden] { display: none; }
 /* Overzicht */

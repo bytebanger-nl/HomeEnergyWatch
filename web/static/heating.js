@@ -8,7 +8,8 @@
 import { columnChart } from "./charts.js";
 import { state, subscribe } from "./app.js";
 import { h, api, dates, legendItem } from "./util.js";
-import { eur, chartCard, tile, advanceBlock, numberInput, field, advanceEditor, percentagesNode, resultText } from "./costs.js";
+import { confirmLeave } from "./unsaved.js";
+import { eur, chartCard, tile, advanceBlock, numberInput, field, advanceEditor, percentagesNode, resultText, formLifecycle, formBack } from "./costs.js";
 
 const nf0 = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 1 });
@@ -149,10 +150,25 @@ export function heatingPanel(onChange) {
 
   const status = h("p", { class: "secondary ista-status" });
   const syncBtn = h("button", { class: "btn", type: "button" }, "Nu bijwerken");
-  const addressSelect = h("select", { class: "select", "aria-label": "Adres", hidden: true, onchange: () => { ui.cuid = addressSelect.value; save(); onChange?.(); } });
+  // another address closes an open contract form: ask first when it has unsaved edits (no means: stay)
+  const addressSelect = h("select", { class: "select", "aria-label": "Adres", hidden: true, onchange: () => {
+    if (formSlot.firstChild && !confirmLeave()) { addressSelect.value = current()?.cuid || ""; return; }
+    ui.cuid = addressSelect.value; save(); onChange?.();
+  } });
   const body = h("div", { class: "usage-panel" });
+  // the contracts (tab Contracten of Kosten): the list, or the form that edits one in its place;
+  // kept apart from body, so redrawing the costs keeps an open form, its input and its focus
+  const listSlot = h("div", { class: "contract-list" });
+  const addBtn = h("button", { class: "btn primary", type: "button" }, "Contract toevoegen");
+  const listBox = h("div", {},
+    h("p", { class: "secondary contract-help" }, "Eén contract per afrekenperiode van ista (1 juli t/m 30 juni). Bedragen zoals op de jaarafrekening van ista. "
+      + "Zolang de afrekening er niet is, rekent de app met de prijzen die je invult, of met die van de laatste ingevoerde afrekening."),
+    listSlot, h("div", { class: "row" }, addBtn));
   const formSlot = h("div");
-  const node = h("div", {}, h("div", { class: "row ista-status-row" }, addressSelect, status, syncBtn), body);
+  let formCuid = ""; // the address of the open form
+  const contractsBox = h("div", { "data-cost-tab": "contracten", hidden: true }, listBox, formSlot);
+  const node = h("div", {}, h("div", { class: "row ista-status-row" }, addressSelect, status, syncBtn), body, contractsBox);
+  let gone = false; // the screen was left: answers and callbacks that come later change nothing
 
   syncBtn.addEventListener("click", async () => {
     syncBtn.disabled = true;
@@ -182,7 +198,7 @@ export function heatingPanel(onChange) {
     status.textContent = parts.join(" · ") || "Nog geen gegevens.";
     // poll while a sync runs, so the progress moves
     clearTimeout(statusTimer);
-    if (acc.some((a) => a.state === "syncing")) {
+    if (!gone && acc.some((a) => a.state === "syncing")) {
       statusTimer = setTimeout(async () => {
         const before = current()?.last_measured;
         await loadOverview();
@@ -203,6 +219,7 @@ export function heatingPanel(onChange) {
     if (my !== seq) return;
     const addr = current();
     if (!addr || !addr.periods.length || !opts.range) {
+      contractsBox.hidden = true;
       body.replaceChildren(h("div", { class: "notice" }, h("h2", {}, "Nog geen verwarmingsgegevens"),
         h("p", {}, "De gegevens van ista worden opgehaald zodra je account onder Instellingen › Plugins is toegevoegd. De eerste keer haalt de gateway alle dagen sinds je intrek op; dat duurt even.")));
       return;
@@ -219,11 +236,16 @@ export function heatingPanel(onChange) {
     return g;
   }
 
-  const fail = (my, e) => { if (my === seq) body.replaceChildren(h("div", { class: "notice" }, h("p", {}, e.message))); };
+  const fail = (my, e) => {
+    if (my !== seq) return;
+    contractsBox.hidden = true;
+    body.replaceChildren(h("div", { class: "notice" }, h("p", {}, e.message)));
+  };
   const q = (addr) => `cuid=${encodeURIComponent(addr.cuid)}`;
 
   // ---------- Verbruik ----------
   async function drawUsage(addr, { room, range }, my) {
+    contractsBox.hidden = true;
     // one day that ista does not have yet: say so instead of an empty chart
     if (range.day && (!addr.last_measured || addr.last_measured < range.from)) {
       body.replaceChildren(h("div", { class: "notice" }, h("p", {},
@@ -359,24 +381,23 @@ export function heatingPanel(onChange) {
         h("td", {}, bucketTitle(range.bucket, b) + (b.missing || b.unpriced ? " *" : "")),
         h("td", {}, num(b.units)), h("td", {}, eur(b.variable)), h("td", {}, eur(b.fixed)), h("td", {}, h("strong", {}, eur(b.total))))))));
 
-    const advance = h("section", { class: "card advance-card", "aria-label": "Voorschot" }, ...advanceChildren(c));
-    const list = h("div", { class: "contract-list" }, ...(contracts.length
+    const advance = h("section", { class: "card advance-card", "aria-label": "Voorschot", "data-cost-tab": "voorschot" }, ...advanceChildren(c));
+    listSlot.replaceChildren(...(contracts.length
       ? [...contracts].reverse().map((k) => contractCard(addr, k, settled[k.y]))
       : [h("div", { class: "notice" }, "Nog geen contracten.")]));
     const free = sortedPeriods(addr).filter((p) => !contracts.some((k) => k.y === p.y));
-    const addBtn = h("button", { class: "btn primary", type: "button", hidden: !free.length, onclick: () => openForm(addr, null, contracts) }, "Contract toevoegen");
-    formSlot.replaceChildren();
+    addBtn.hidden = !free.length;
+    addBtn.onclick = () => openForm(addr, null, contracts);
+    if (formCuid !== addr.cuid) closeForm(); // a form of another address
+    contractsBox.hidden = false;
 
+    const overviewTab = (n) => { n.dataset.costTab = "overzicht"; return n; };
     body.replaceChildren(
-      ...(contracts.length ? [] : [h("div", { class: "notice" }, h("h2", {}, "Nog geen verwarmingscontract"),
-        h("p", {}, "Voeg hieronder een contract toe met het vloeroppervlak en, als je die hebt, de prijzen van je ista-afrekening. Daarmee rekent de app je kosten en je voorschot uit."))]),
-      ...[staleNotice(staleSince(addr), range)].filter(Boolean),
-      h("section", { class: "summary", "aria-label": "Totalen" }, ...tiles),
-      card.node, advance,
-      h("h2", { class: "section-title" }, "Verwarmingscontracten"),
-      h("p", { class: "secondary contract-help" }, "Eén contract per afrekenperiode van ista (1 juli t/m 30 juni). Bedragen zoals op de jaarafrekening van ista. "
-        + "Zolang de afrekening er niet is, rekent de app met de prijzen die je invult, of met die van de laatste ingevoerde afrekening."),
-      list, h("div", { class: "row" }, addBtn), formSlot);
+      ...(contracts.length ? [] : [overviewTab(h("div", { class: "notice" }, h("h2", {}, "Nog geen verwarmingscontract"),
+        h("p", {}, "Voeg onder Contracten een contract toe met het vloeroppervlak en, als je die hebt, de prijzen van je ista-afrekening. Daarmee rekent de app je kosten en je voorschot uit.")))]),
+      ...[staleNotice(staleSince(addr), range)].filter(Boolean).map(overviewTab),
+      overviewTab(h("section", { class: "summary", "aria-label": "Totalen" }, ...tiles)),
+      overviewTab(card.node), advance);
     columnChart(card.chart, {
       label: "Stookkosten per periode",
       buckets: r.buckets.map((b) => ({ start: b.start, end: b.end, values: { variable: b.variable, fixed: b.fixed, total: b.total }, complete: !b.missing && !b.unpriced })),
@@ -490,7 +511,16 @@ export function heatingPanel(onChange) {
     const del = h("button", { class: "btn danger", type: "button" }, "Verwijderen");
     del.addEventListener("click", async () => {
       if (!confirm(`Contract voor afrekenperiode ${periodName(p)} verwijderen?`)) return;
-      try { await api("DELETE", `/api/ista/contracts/${k.y}?${q(addr)}`); reload(); } catch (err) { alert(err.message); }
+      // one write at a time; it finishes when the screen is left, but changes nothing on screen then
+      edit.disabled = del.disabled = true;
+      try {
+        await api("DELETE", `/api/ista/contracts/${k.y}?${q(addr)}`);
+      } catch (err) {
+        edit.disabled = del.disabled = false;
+        if (!gone) alert(err.message);
+        return;
+      }
+      if (!gone) reload();
     });
     return h("section", { class: "card contract" },
       h("div", { class: "contract-head" },
@@ -510,9 +540,19 @@ export function heatingPanel(onChange) {
       const last = contracts[contracts.length - 1];
       initial = { y: p.y, area_dm2: last?.area_dm2, advance: [], _new: true, _free: free };
     }
-    const form = contractForm(addr, initial, () => { formSlot.replaceChildren(); reload(); }, () => formSlot.replaceChildren());
+    // a save that ends after this form was closed (another address, another form) closes nothing
+    const form = contractForm(addr, initial, () => { if (gone) return; if (formSlot.firstChild === form) closeForm(); reload(); }, closeForm);
     formSlot.replaceChildren(form);
+    formCuid = addr.cuid;
+    listBox.hidden = true;
     form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  /** Back to the list (after saving or cancelling). */
+  function closeForm() {
+    if (!formSlot.firstChild) return;
+    formSlot.replaceChildren();
+    listBox.hidden = false;
+    formSlot.dispatchEvent(new Event("hw:form", { bubbles: true })); // its tab is no longer changed
   }
 
   function contractForm(addr, k, onSaved, onCancel) {
@@ -582,10 +622,11 @@ export function heatingPanel(onChange) {
     finalOn.addEventListener("change", () => { finalBox.hidden = !finalOn.checked; });
     const error = h("div", { class: "form-error", role: "alert", hidden: true });
     const save = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
-    const cancel = h("button", { class: "btn", type: "button", onclick: onCancel }, "Annuleren");
+    const cancel = h("button", { class: "btn", type: "button", onclick: () => life.cancel() }, "Annuleren");
     const optNum = (el) => (el.value === "" ? undefined : Number(el.value));
 
     const form = h("form", { class: "card contract-form" },
+      formBack("Alle contracten", () => life.cancel()),
       h("h3", {}, isNew ? "Nieuw verwarmingscontract" : "Verwarmingscontract bewerken"),
       h("div", { class: "form-grid" },
         field("Afrekenperiode", periodSelect, "van ista, 1 juli t/m 30 juni"),
@@ -607,9 +648,8 @@ export function heatingPanel(onChange) {
       finalBox, error,
       h("div", { class: "row form-actions" }, save, cancel));
 
-    form.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      error.hidden = true;
+    // what a save sends: the period and the contract
+    const payload = () => {
       const y = Number(periodSelect.value);
       const body = {
         area_dm2: Number(area.value), unit_price: optNum(unitPrice), area_price: optNum(areaPrice),
@@ -619,16 +659,13 @@ export function heatingPanel(onChange) {
       if (k.note) body.note = k.note;
       if (finalOn.checked) body.final = Object.fromEntries(Object.entries(fv).map(([key, el]) => [key, Number(el.value || 0)]));
       for (const key of Object.keys(body)) if (body[key] === undefined) delete body[key];
-      save.disabled = true;
-      try {
-        await api("PUT", `/api/ista/contracts/${y}?${q(addr)}`, body);
-        onSaved();
-      } catch (err) {
-        error.textContent = err.message;
-        error.hidden = false;
-      } finally {
-        save.disabled = false;
-      }
+      return { y, body };
+    };
+    const life = formLifecycle(form, payload, { error, save, onCancel });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const r = await life.submit(({ y, body }) => api("PUT", `/api/ista/contracts/${y}?${q(addr)}`, body));
+      if (r.ok) onSaved();
     });
     return form;
   }
@@ -650,6 +687,11 @@ export function heatingPanel(onChange) {
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
       clearTimeout(statusTimer);
       seq++;
+    },
+    /** The screen was left: as hide(), and answers and callbacks that come later change nothing. */
+    dispose() {
+      gone = true;
+      this.hide();
     },
   };
 }

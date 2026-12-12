@@ -21,31 +21,34 @@ Deze handleiding is de naslag: installeren, instellen en hoe het werkt.
   apparaat aan onder **Apparaten** (*Meterstanden tonen op het dashboard*).
 - **Meldingen en automatisering:** pushmeldingen op elke waarde, en
   automatisch schakelen en bedienen, ook op basis van prijzen.
-- **Verbruik en Kosten:** één tabblad met bovenaan de keuzes *Energie*,
-  *Stroom*, *Gas*, *Water* of *Verwarming*, het apparaat, de periode (*Vandaag*, *Gisteren*, *7 dagen*,
-  *Maand*, *Jaar*, *Contractperiode*, *Alles*, met ‹ › terug en vooruit, of
-  *Vergelijk*) en de weergave:
+- **Verbruik en Kosten:** één tabblad met links een menu (op de telefoon eerst
+  het menu, dan het onderdeel) in drie groepen: **Verbruik** en **Kosten**,
+  elk met *Energie*, *Stroom*, *Gas*, *Water* en *Verwarming* (alleen wat je
+  meters hebben), en **Overig** met *Netkwaliteit*. Rechts staan het
+  apparaat, de periode (*Vandaag*, *Gisteren*, *7 dagen*, *Maand*, *Jaar*,
+  *Contractperiode*, *Alles*, met ‹ › terug en vooruit, of *Vergelijk*) en:
   - **Verbruik:** vermogen per minuut (vandaag, gisteren, 7 dagen), stroom
     en gas per kwartier (een dag), dag, maand of jaar. Kwartierwaarden worden
     berekend uit de meterstanden (net als de vroegere Grip op
     Energie-collector), met afname en teruglevering apart;
-  - **Kosten:** de kosten per uur (een dag), dag, maand of jaar, met
-    daaronder het voorschot, je contracten en *Vergelijken* (zie
-    [Kosten en contracten](#kosten-en-contracten));
-  - **Net** (P1- en kWh-meter): spanning, stroomsterkte en vermogen per fase
+  - **Kosten:** de tabbladen *Overzicht* (de kosten per uur (een dag), dag,
+    maand of jaar), *Voorschot*, *Contracten* en *Scenario's* (zie
+    [Kosten en contracten](#kosten-en-contracten)); die laatste drie alleen
+    voor de hele aansluiting, *Scenario's* alleen bij energie;
+  - **Netkwaliteit** (P1- en kWh-meter): spanning, stroomsterkte en vermogen per fase
     en de netgebeurtenissen.
 
   **Stroom** en **Gas** zijn *Energie* beperkt tot dat deel, met dezelfde
-  apparaten, perioden, contracten en weergaven: alleen de totalen, grafieken
+  apparaten, perioden, contracten en tabbladen: alleen de totalen, grafieken
   en kosten van dat deel. *Totaal* is daar het verbruik van dat deel plus
   zijn eigen vaste kosten (bij stroom min de teruglevering); welke vaste
   kosten bij stroom of gas horen, kies je per post bij het contract. *Gas*
-  toont alleen de slimme meter met gas en heeft geen weergave *Net*. De knop
+  toont alleen de slimme meter met gas en heeft geen *Netkwaliteit*. De knop
   **PDF** maakt dan een rapport met de samenvatting en dat deel; *Vergelijk*
   toont alleen de reeksen van dat deel (bij kosten zonder vaste kosten en
   totaal).
 
-  **CV-ketel** (bij *Gas*, weergave *Verbruik*, periode *Vandaag*, *Gisteren*
+  **CV-ketel** (bij *Verbruik → Gas*, periode *Vandaag*, *Gisteren*
   of *7 dagen*; alleen met een P1-meter met gas en een tado-zone): het gas
   per 5 minuten (bij 7 dagen per uur) gestapeld als *Verwarming* (een zone
   vroeg om warmte), *Warm water* (geen zone vroeg) en *Onbekend* (geen vraag
@@ -347,7 +350,7 @@ per storing het begin, het einde, de duur en de foutmelding.
 
 ## Kosten en contracten
 
-Onder **Verbruik en Kosten**, weergave **Kosten**, zie je wat stroom en gas
+Onder **Verbruik en Kosten → Kosten**, tabblad **Overzicht**, zie je wat stroom en gas
 (en water, zie hieronder) kostten per uur (vandaag, gisteren), per dag (7
 dagen, maand), per maand (jaar, contractperiode) of per jaar (alles),
 berekend uit de kwartierhistorie, de
@@ -540,7 +543,7 @@ waarde gaat voor tot je hem terugzet op *Automatisch*; ook de trend en de
 weercorrectie kun je daar uitzetten en de 90% en 92% wijzigen. Daar zie je ook wat de automatische
 waarde nu is.
 
-**Vergelijken ("wat als").** Onderaan de weergave **Kosten** maak je scenario's: een
+**Vergelijken ("wat als").** Op het tabblad **Scenario's** van **Kosten** maak je scenario's: een
 contract zonder datums, met andere tarieven, bijvoorbeeld een vast tarief of
 een aanbieding. Begin desgewenst met je eigen contract als startpunt. Per maand
 zie je je werkelijke kosten naast die van elk scenario, met het verschil over
@@ -555,8 +558,8 @@ de periode (afgelopen 12 maanden, dit jaar of vorig jaar).
   contract verschuif je vaak verbruik naar goedkope uren, dus een berekende
   besparing is eerder een ondergrens.
 
-**Water.** Heb je een watermeter, dan schakel je bovenaan **Verbruik en Kosten** tussen
-*Energie* en *Water*. Water heeft eigen contracten met dezelfde opbouw:
+**Water.** Heb je een watermeter, dan staat in het menu van **Verbruik en Kosten**
+ook *Water*. Water heeft eigen contracten met dezelfde opbouw:
 begindatum, optioneel een einddatum, *Nieuwe periode* als vervolg bij een
 tariefwijziging (meestal per 1 januari), vaste kosten per maand (vastrecht),
 een voorschot en een verwacht jaarverbruik in m³. Per m³ vul je het tarief
@@ -799,11 +802,12 @@ wachtwoord, **versleuteld** in de database (zie Beveiliging).
    Weigert ista het wachtwoord, dan stopt de gateway tot je het aanpast, zodat
    je account niet geblokkeerd raakt.
 
-Bij **Verbruik en Kosten → Verwarming**, met dezelfde keuzes als bij energie
-en water: de kamer (of alle kamers) op de plek van het apparaat, de periode
+Bij **Verbruik en Kosten**, *Verwarming* onder *Verbruik* of *Kosten*, met
+dezelfde keuzes als bij energie en water: de kamer (of alle kamers) op de plek
+van het apparaat, de periode
 (gisteren, 7 dagen, maand, jaar, *Contractperiode* = een afrekenperiode van
 ista van 1 juli t/m 30 juni, alles of *Vergelijk*; vandaag niet, ista heeft
-alleen dagstanden die achterlopen) en de weergave:
+alleen dagstanden die achterlopen), met:
 
 - **Verbruik**: in *eenheden* (waarop je afrekent: tikken × factor van de
   radiator, min de korting voor de ligging) of in *tikken* (wat de meter
