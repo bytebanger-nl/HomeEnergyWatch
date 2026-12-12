@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
 	"github.com/bytebanger-nl/homeenergywatch/internal/backup"
 	"github.com/bytebanger-nl/homeenergywatch/internal/boiler"
@@ -120,6 +121,9 @@ type Server struct {
 	Reports *report.Scheduler
 	// Backups makes the daily backup (optional).
 	Backups *backup.Service
+	// Appliances owns the appliances of the energy advice and their learned
+	// profiles (optional: without it there are no appliances).
+	Appliances *appliance.Service
 
 	clientErrorBudget clientErrorBudget
 }
@@ -153,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	s.routeCosts(mux, "/api", s.energy)
 	s.routeCosts(mux, "/api/water", s.water)
 	s.routeAdvice(mux)
+	s.routeAppliances(mux)
 	mux.HandleFunc("GET /api/scenarios", s.listScenarios)
 	mux.HandleFunc("POST /api/scenarios", s.saveScenario)
 	mux.HandleFunc("PUT /api/scenarios/{id}", s.saveScenario)

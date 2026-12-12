@@ -6,7 +6,7 @@ import { columnChart } from "./charts.js";
 import { state } from "./app.js";
 import { h, api, energy, gas, liters, dates, legendItem, eur } from "./util.js";
 import { electricity, gasCost, credit, waterCost, fixedCost, partTotal, partMissing, partComplete, shortMissingText } from "./costview.js";
-import { track } from "./unsaved.js";
+import { formLifecycle } from "./unsaved.js";
 
 export { eur };
 const axisFmt = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 2 });
@@ -1095,49 +1095,6 @@ export function advanceEditor(c, start, key = "advance") {
   sync();
   const read = () => (toggle.checked ? { amounts: [...rows.children].map((r) => r.read()).filter((a) => a.from || a.eur) } : null);
   return { toggle, node, read, filled: () => !!read()?.amounts.length };
-}
-
-/**
- * The lifecycle of a contract or scenario form (energy, water and ista).
- * Unsaved edits are what a save would send (payload()), so adding or
- * removing a row counts as much as typing; leaving the screen with them asks
- * first (unsaved.js), and data-dirty on the form marks its tab. submit(send)
- * locks the whole form while the save runs, so nothing typed meanwhile is
- * dropped when it closes; send(data) gets exactly the payload the guard keeps
- * as sent. A failed save shows its error and keeps the edits.
- */
-export function formLifecycle(form, payload, { error, save, onCancel }) {
-  const guard = track(form, () => JSON.stringify(payload()));
-  const mark = () => { form.dataset.dirty = String(guard.dirty()); };
-  for (const type of ["input", "change"]) form.addEventListener(type, mark);
-  // a button that adds or removes a row changes what a save sends
-  form.addEventListener("click", () => { guard.changed(); mark(); });
-  guard.loaded();
-  mark();
-  return {
-    cancel() { guard.drop(); onCancel(); },
-    async submit(send) {
-      error.hidden = true;
-      const sent = guard.begin();
-      form.inert = true;
-      save.disabled = true;
-      form.setAttribute("aria-busy", "true");
-      try {
-        const res = await send(JSON.parse(sent));
-        guard.saved(sent);
-        guard.drop();
-        return { ok: true, res };
-      } catch (err) {
-        error.textContent = err.message;
-        error.hidden = false;
-        return { ok: false };
-      } finally {
-        form.inert = false;
-        save.disabled = false;
-        form.removeAttribute("aria-busy");
-      }
-    },
-  };
 }
 
 /** The link above a form back to its list; it does what Annuleren does. */

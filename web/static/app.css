@@ -24,6 +24,7 @@
   --warning: #fab219;
   --critical: #d03b3b;
   --success-text: #006300;
+  --ok: var(--success-text); /* a firm result (an advised saving, a trusted profile); follows dark mode */
   --radius: 14px;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -816,16 +817,203 @@ input.port { width: 6.5em; }
 }
 .port-input { max-width: 8em; }
 
-/* Energieadvies (advice.js) */
-.advice-lines { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+/* Energieadvies (advice.js, appliances.js; #174): the tile, the screen like
+   Instellingen (.settings), the advice cards, the appliance list, profile and
+   editor. Colours only from the tokens, so dark mode follows; a chip always
+   says its meaning in words. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .advice-line { font-size: 14px; line-height: 1.4; }
-.advice-line.good strong { color: var(--ok, var(--accent)); }
+.advice-line.good strong { color: var(--ok); }
 .advice-line.muted { color: var(--text-2); }
-.advice-profiles-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
-.advice-profiles-list li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.advice-line.provisional, .advice-line.conditional { padding-left: 8px; border-left: 3px solid var(--warning); }
+.advice-line.stale { color: var(--critical); }
 .advice-form { display: grid; gap: 10px; }
-.advice-form h3, .advice-profile h3, .advice-heating h3 { margin: 0; }
+.advice-form h3, .advice-heating h3 { margin: 0; }
 .advice-form .field input { min-height: 36px; }
+.advice-screen .card > a.btn { display: inline-flex; margin-top: 10px; }
+.advice-screen .sub, .advice-tile .sub { font-size: 13px; color: var(--text-2); margin: 2px 0 0; }
+.advice-screen .hint, .advice-tile .hint { font-size: 12px; color: var(--muted); }
+.advice-screen .vk-head { margin-bottom: 4px; }
+.appl-spacer { flex: 1 1 auto; }
+.pill { display: inline-block; font-size: 12px; line-height: 1.5; border-radius: 999px; padding: 1px 8px; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); white-space: nowrap; vertical-align: 1px; }
+.pill.ok { color: var(--ok); }
+.pill.learn { color: var(--accent); }
+.pill.warn { color: var(--text); background: color-mix(in srgb, var(--warning) 18%, transparent); border-color: color-mix(in srgb, var(--warning) 55%, transparent); }
+.pill.muted { color: var(--muted); }
+.appl-icon { display: inline-flex; flex: none; width: 28px; height: 28px; color: var(--text-2); }
+.appl-icon svg { width: 100%; height: 100%; stroke-width: 1.6; }
+.advice-note, .appl-note { font-size: 13px; color: var(--text-2); border-left: 3px solid var(--warning); padding: 4px 10px; margin: 8px 0; }
+.appl-status { font-size: 13px; color: var(--text-2); margin: 6px 0; }
+.advice-plain { margin: 6px 0 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+
+/* the tile (A1–A5) */
+.advice-tile { display: flex; flex-direction: column; }
+.advice-tile .label { justify-content: space-between; }
+.advice-tile p { margin: 8px 0 0; }
+.advice-tile-lines { list-style: none; margin: 8px 0 0; padding: 0; }
+.advice-tile-lines li { padding: 6px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.advice-tile-lines li:first-child { border-top: 0; padding-top: 2px; }
+.advice-tile-acts { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.advice-tile-acts .btn-link { font-size: 14px; }
+
+/* Adviezen */
+.advice-cards { display: grid; gap: 12px; margin: 12px 0; }
+.advice-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: start; }
+.advice-card > .appl-icon { grid-row: span 2; }
+.advice-card-name { align-self: center; overflow-wrap: anywhere; }
+.advice-save { font-size: 20px; font-weight: 600; color: var(--ok); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.advice-card-body { grid-column: 2 / -1; min-width: 0; }
+.advice-card .kv dd { font-weight: 400; overflow-wrap: anywhere; }
+.advice-acts { margin-top: 8px; align-items: center; }
+.advice-screen a.btn, .advice-tile a.btn { text-decoration: none; }
+.advice-feedback { gap: 6px; }
+.advice-feedback .btn { padding: 4px 10px; font-size: 13px; }
+.advice-feedback .btn[aria-pressed="true"] { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.advice-feedback .btn[aria-pressed="true"]::before { content: "✓ "; }
+.advice-settings { display: grid; gap: 12px; margin-top: 12px; }
+.advice-settings h3 { margin: 0 0 4px; font-size: 15px; }
+.advice-settings h4 { margin: 6px 0 0; font-size: 14px; }
+.advice-switch { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.advice-switch > span { display: grid; gap: 2px; }
+.advice-saving { display: grid; gap: 4px; }
+.advice-saving .hint { margin: 0; }
+.advice-inline { align-items: center; gap: 8px; flex-wrap: nowrap; }
+.advice-inline input { flex: 0 1 200px; min-width: 0; }
+@media (max-width: 640px) {
+  .advice-card { grid-template-columns: auto minmax(0, 1fr); }
+  .advice-save { grid-column: 2; text-align: left; }
+  .advice-card-body { grid-column: 1 / -1; }
+}
+
+/* Apparaten en profielen: the list */
+.appl-back { display: inline-block; margin-bottom: 8px; font-size: 14px; text-decoration: none; }
+.appl-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 12px; }
+.appl-table th, .appl-table td { text-align: left; padding: 8px; border-top: 1px solid var(--border); vertical-align: top; }
+.appl-table th { font-weight: 600; color: var(--text-2); font-size: 13px; border-top: 0; }
+.appl-table .appl-name { font-weight: 600; color: var(--text); text-decoration: none; }
+.appl-table .appl-name:hover { text-decoration: underline; }
+.appl-table .hint { display: block; margin-top: 2px; }
+.appl-table .appl-open { text-align: right; white-space: nowrap; }
+.appl-table .appl-open a, .appl-fields td a { text-decoration: none; }
+.appl-progress { display: block; max-width: 140px; height: 6px; margin-top: 6px; }
+@media (max-width: 760px) {
+  /* one card per appliance: icon and name, then the facts with their label */
+  .appl-table, .appl-table tbody, .appl-table tr, .appl-table td { display: block; }
+  .appl-table thead { display: none; }
+  .appl-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+  .appl-table td { border: 0; padding: 0; grid-column: 2; }
+  .appl-table td.appl-icon-cell { grid-column: 1; grid-row: span 6; }
+  .appl-table td[data-label]::before { content: attr(data-label) ": "; color: var(--text-2); font-size: 13px; }
+  .appl-table .appl-open { text-align: left; margin-top: 4px; }
+}
+
+/* the profile */
+.appl-head h2 { margin: 0; }
+.appl-head .auto-menu-list { min-width: 220px; }
+.appl-subline { margin: 0 0 8px; }
+.appl-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.appl-kpis .kpi { padding: 12px 14px; min-width: 0; }
+.appl-kpis .lbl { font-size: 13px; color: var(--text-2); }
+.appl-kpis .val { font-size: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.appl-kpis .val.muted { color: var(--muted); font-weight: 500; }
+@media (max-width: 760px) { .appl-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.appl-card { margin-top: 12px; min-width: 0; }
+.appl-card > h3 { margin: 0 0 6px; font-size: 15px; }
+.appl-card-head { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.appl-card-head .segmented { margin-left: auto; }
+.appl-how { margin-top: 8px; }
+.appl-how summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+.appl-how ul { padding-left: 18px; margin: 6px 0 0; display: grid; gap: 4px; }
+/* the weekday × hour grid (charts.heatGrid) */
+.heatgrid { width: 100%; border-collapse: separate; border-spacing: 2px; table-layout: fixed; margin-top: 8px; font-size: 11px; color: var(--text-2); }
+.heatgrid th { font-weight: 400; padding: 0; text-align: left; overflow: visible; white-space: nowrap; }
+.heatgrid thead th:first-child, .heatgrid tbody th { width: 26px; }
+.heatgrid td { padding: 0; }
+.heatgrid tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hm { display: block; aspect-ratio: 1.4; border-radius: 3px; background: color-mix(in srgb, var(--import) calc(var(--v, 0) * 100%), var(--surface-2)); }
+.hm.none, .hm-key.none { background: repeating-linear-gradient(45deg, var(--surface-2) 0 3px, transparent 3px 6px); outline: 1px dashed var(--muted); outline-offset: -1px; }
+.heatgrid.compact .hm { aspect-ratio: 1.6; }
+.heatgrid-legend { margin-top: 8px; font-size: 12px; }
+.hm-key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+.hm-key.zero { background: var(--surface-2); outline: 1px solid var(--border); outline-offset: -1px; }
+.hm-key.low { background: color-mix(in srgb, var(--import) 40%, var(--surface-2)); }
+.hm-key.high { background: var(--import); }
+/* a registered start: a ring in the cell, also on a hatched (not measured) cell */
+.hm { position: relative; }
+.hm-dot, .hm-key.mark { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; border: 2px solid var(--text); background: var(--surface); box-sizing: border-box; }
+.hm-key.mark { position: relative; display: inline-block; left: auto; top: auto; margin: 0 4px 0 0; width: 10px; height: 10px; vertical-align: -1px; }
+/* the months */
+.appl-mbars { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 6px; align-items: stretch; }
+.appl-mbars li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.appl-mbars .slot { height: 120px; display: flex; align-items: flex-end; }
+.appl-mbars .bar { display: block; width: 100%; background: var(--import); border-radius: 3px 3px 0 0; opacity: .85; }
+.appl-mbars .bar.part { background: repeating-linear-gradient(45deg, var(--import) 0 4px, transparent 4px 8px); outline: 1px solid var(--import); outline-offset: -1px; }
+/* a month known only from registrations: an outline, no fill, and the words "geen meting" below it */
+.appl-mbars .bar.reg { background: transparent; outline: 2px dotted var(--text-2); outline-offset: -2px; opacity: 1; }
+.appl-mbars small { font-size: 10px; color: var(--muted); text-align: center; line-height: 1.1; }
+.appl-mbars em { font-style: normal; font-size: 11px; color: var(--text-2); text-align: center; border-top: 1px solid var(--border); padding-top: 2px; }
+@media (max-width: 480px) { .appl-mbars { gap: 3px; } .appl-mbars em { font-size: 10px; } }
+/* the temperature panel */
+.appl-temp { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.appl-temp li { display: grid; grid-template-columns: 7.5em minmax(60px, 1fr) auto; gap: 10px; align-items: center; }
+@media (max-width: 480px) { .appl-temp li { grid-template-columns: 1fr; gap: 2px; } }
+/* the values with origin and confidence */
+.appl-fields { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 4px; }
+.appl-fields th, .appl-fields td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+.appl-fields th { font-weight: 600; color: var(--text-2); font-size: 13px; border-top: 0; }
+.appl-fields .cand { font-size: 12px; color: var(--text-2); }
+@media (max-width: 640px) {
+  .appl-fields, .appl-fields tbody, .appl-fields tr, .appl-fields td { display: block; }
+  .appl-fields thead { display: none; }
+  .appl-fields tr { border-top: 1px solid var(--border); padding: 6px 0; }
+  .appl-fields td { border: 0; padding: 1px 0; }
+  .appl-fields td:first-child { font-weight: 600; }
+  .appl-fields td[data-label="Herkomst"]::before, .appl-fields td[data-label="Betrouwbaarheid"]::before { content: attr(data-label) ": "; color: var(--text-2); font-size: 13px; }
+}
+/* the moments of use */
+.appl-ev + .appl-ev { border-top: 1px solid var(--border); }
+.appl-events .ev { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; font-size: 14px; }
+.appl-events .ev.rejected .ev-when { text-decoration: line-through; color: var(--muted); }
+.appl-events .ev-acts { margin-left: auto; display: flex; gap: 4px 12px; align-items: center; }
+.appl-events .ev .auto-menu > summary { padding: 2px 10px; }
+@media (max-width: 640px) { .appl-events .ev-acts { flex-basis: 100%; } }
+.appl-events .btn-link { font-size: 14px; }
+.appl-ev-forms:empty { display: none; }
+.appl-inline { margin: 6px 0 12px; display: grid; gap: 10px; }
+.appl-inline h3 { margin: 0; font-size: 15px; }
+.appl-card .btn { margin-top: 8px; }
+
+/* the editor */
+.appl-form { max-width: 760px; margin-top: 12px; }
+.appl-form fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 14px; margin: 0 0 12px; min-width: 0; display: grid; gap: 10px; }
+.appl-form legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+.appl-form .field > span:first-child { color: var(--text-2); }
+.appl-form .check { align-self: start; padding-bottom: 0; }
+.appl-form .appl-pin { font-size: 12px; color: var(--text-2); }
+.appl-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.appl-typeset { border: 0 !important; padding: 0 !important; margin: 0 !important; }
+.appl-typeset legend { font-weight: 400; font-size: 13px; color: var(--text-2); padding: 0; margin-bottom: 4px; }
+.appl-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 8px; }
+.appl-type { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.appl-type input { margin: 0; accent-color: var(--accent); }
+.appl-type .appl-icon { width: 22px; height: 22px; }
+.appl-type:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.appl-type:has(input:focus-visible), .appl-seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.appl-option { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.appl-option input { margin: 3px 0 0; accent-color: var(--accent); }
+.appl-option > span { display: flex; flex-direction: column; gap: 2px; }
+.appl-sub { margin-left: 26px; display: grid; gap: 8px; max-width: 460px; }
+.appl-seg { justify-self: start; }
+.appl-seg label { padding: 5px 11px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--text-2); }
+.appl-seg label:has(input:checked) { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.appl-days { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.appl-months summary { cursor: pointer; font-size: 14px; color: var(--text-2); margin-bottom: 6px; }
+.appl-windows { display: grid; gap: 6px; }
+.appl-window { flex-wrap: nowrap; }
+.appl-window input[type="time"] { flex: 1 1 0; min-width: 0; max-width: 140px; }
+.appl-band { margin: 0; }
+.appl-form .form-actions { align-items: center; }
+.appl-remove { margin-left: auto; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0; font-size: 14px; }
 .kv dt { color: var(--text-2); }
 .kv dd { margin: 0; font-weight: 600; }

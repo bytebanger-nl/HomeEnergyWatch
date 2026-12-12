@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"slices"
 	"time"
 )
@@ -118,6 +119,59 @@ func (s *Store) PluginSeries(ctx context.Context, deviceID, metric string, from,
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// PluginSampleAt is one stored value of a plugin metric at its time.
+type PluginSampleAt struct {
+	T     time.Time
+	Value float64
+}
+
+// PluginSamples returns the stored values of one metric of a plugin device
+// in [from, to), oldest first.
+func (s *Store) PluginSamples(ctx context.Context, deviceID, metric string, from, to time.Time) ([]PluginSampleAt, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT ts, value FROM plugin_samples
+		WHERE device_id = ? AND metric = ? AND ts >= ? AND ts < ? ORDER BY ts`,
+		deviceID, metric, from.UnixMilli(), to.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PluginSampleAt
+	for rows.Next() {
+		var ts int64
+		var smp PluginSampleAt
+		if err := rows.Scan(&ts, &smp.Value); err != nil {
+			return nil, err
+		}
+		smp.T = time.UnixMilli(ts).UTC()
+		out = append(out, smp)
+	}
+	return out, rows.Err()
+}
+
+// FirstPluginSample returns the time of the oldest stored value of one
+// metric of a plugin device; ok is false without any (older values may
+// have been pruned).
+func (s *Store) FirstPluginSample(ctx context.Context, deviceID, metric string) (time.Time, bool, error) {
+	return s.pluginSampleBound(ctx, "min", deviceID, metric)
+}
+
+// LatestPluginSample returns the time of the newest stored value of one
+// metric of a plugin device; ok is false without any.
+func (s *Store) LatestPluginSample(ctx context.Context, deviceID, metric string) (time.Time, bool, error) {
+	return s.pluginSampleBound(ctx, "max", deviceID, metric)
+}
+
+// pluginSampleBound is the min or max (agg) time of a plugin metric's values.
+func (s *Store) pluginSampleBound(ctx context.Context, agg, deviceID, metric string) (time.Time, bool, error) {
+	var ts sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT `+agg+`(ts) FROM plugin_samples WHERE device_id = ? AND metric = ?`,
+		deviceID, metric).Scan(&ts)
+	if err != nil || !ts.Valid {
+		return time.Time{}, false, err
+	}
+	return time.UnixMilli(ts.Int64).UTC(), true, nil
 }
 
 // PrunePluginSamples deletes plugin samples older than before.

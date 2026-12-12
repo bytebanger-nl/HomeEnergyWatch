@@ -11,6 +11,7 @@ import { renderKlimaat } from "./klimaat.js";
 import { renderAdvice } from "./advice.js";
 import { renderBerichten, inboxIcon } from "./berichten.js";
 import { api, orderKeys } from "./util.js";
+import { sharedAdviceFeed } from "./advicefeed.js";
 import { confirmLeave } from "./unsaved.js";
 import { authStatus, showLogin } from "./security.js";
 
@@ -28,6 +29,14 @@ export const state = {
   controls: new Map(), // "device\u0000key" -> the latest command's status (see controlStatus)
   listeners: new Set(),
 };
+
+/** Resolves once the first snapshot of the devices has arrived (at once when it has). */
+export function devicesReady() {
+  if (state.loaded) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = subscribe(() => { if (state.loaded) { off(); resolve(); } });
+  });
+}
 
 /** Subscribe to state changes; returns an unsubscribe function. */
 export function subscribe(fn) {
@@ -207,6 +216,11 @@ function connect() {
       emit({ type: event.type }); // an outage started or ended, a notice came or was read
     } else if (event.type === "ista") {
       emit({ type: "ista" }); // new heating data from mijn.ista.nl
+    } else if (event.type === "appliances") {
+      // an appliance was changed or its profile newly learned: the advice and the
+      // appliance list are fetched again (once for a burst), the open profile follows
+      sharedAdviceFeed(api).changed();
+      emit({ type: "appliances", id: event.data?.id ?? null, revision: event.data?.revision ?? null });
     }
   };
   source.onerror = () => {
@@ -288,16 +302,18 @@ const routes = {
   historie: (v) => renderUsage(v, routeChoice("historie", "")),
   kosten: (v, sub) => renderUsage(v, routeChoice("kosten", sub)),
   meldingen: renderAlerts, automatisering: renderAutomations, apparaten: renderDevices, instellingen: renderSettings,
-  advies: renderAdvice, // opened from the Energieadvies tile, not a tab
+  // opened from the Energieadvies tile, not a tab: #/advies[/apparaten[/<id>[/bewerken]]|/instellingen]
+  advies: (v, sub, rest) => renderAdvice(v, sub, rest, { devices: () => state.devices, devicesLoaded: devicesReady() }),
   berichten: renderBerichten, // opened from the icon in the header, not a tab
 };
 let cleanup = null;
 
 function currentRoute() {
-  // #/name or #/name/sub (e.g. #/kosten/water)
-  const [name = "dashboard", sub = ""] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map((s) => s || undefined);
+  // #/name, #/name/sub (e.g. #/kosten/water) or deeper (#/advies/apparaten/<id>/bewerken: rest is "<id>/bewerken")
+  const [name = "dashboard", sub = "", ...more] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map((s) => s || undefined);
+  const rest = more.filter(Boolean).join("/");
   // #/live was the dashboard's old name (bookmarks, installed apps)
-  return { name: name === "live" ? "dashboard" : name, sub };
+  return { name: name === "live" ? "dashboard" : name, sub, rest };
 }
 
 function markCurrentTab() {
@@ -333,13 +349,13 @@ function route() {
   shownHash = location.hash;
   shownIdx = idx ?? shownIdx + 1;
   history.replaceState({ idx: shownIdx }, "");
-  const { name, sub } = currentRoute();
+  const { name, sub, rest } = currentRoute();
   const render = routes[name] || renderLive;
   markCurrentTab();
   if (cleanup) cleanup();
   const view = document.getElementById("view");
   view.replaceChildren();
-  cleanup = render(view, sub) || null;
+  cleanup = render(view, sub, rest) || null;
 }
 
 /** Stops the app and shows the login screen. */

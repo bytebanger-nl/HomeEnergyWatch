@@ -51,6 +51,14 @@ export default [
   { name: 'bat-stand', hash: '#/klimaat', wait: 6000, steps: "const s = has('.plugin-tile', 'Thuisbatterij').querySelector('select'); s.value = 'discharge_only'; s.dispatchEvent(new Event('change', { bubbles: true })); await wait(8000)", sel: "has('.plugin-tile', 'Thuisbatterij')" },
   { name: 'bat-plugin', hash: '#/instellingen', wait: 6000, steps: "qa('details').forEach(d => d.open = true)", sel: "has('.plugins .plugin-card', 'Thuisbatterij')" },
   { name: 'bat-automatisering', hash: '#/automatisering/nieuw', wait: 4000, steps: "has('.auto-template', 'Thuisbatterij').querySelector('button').click(); await wait(500); qa('.auto-step-toggle[aria-expanded]').forEach((b) => b.click()); qa('.auto-form-actions').forEach((e) => e.style.position = 'static')", sel: "q('.auto-form')", maxH: 2400 },
+  // ---- energieadvies: needs a few appliances (Apparaten en profielen), the first one with a meter that has some days of
+  // cycles, and the tile Energieadvies on the dashboard (Aanpassen)
+  { name: 'advies-adviezen', hash: '#/advies/adviezen', wait: 4000, sel: "q('.settings-content')", maxH: 1600 },
+  { name: 'advies-apparaten', hash: '#/advies/apparaten', wait: 3000, sel: "q('.settings-content')" },
+  { name: 'advies-profiel', hash: '#/advies/apparaten', wait: 3000, steps: "qa('.appl-name').find((a) => a.textContent === 'Wasmachine').click(); await wait(2500)", sel: "q('.settings-content')", maxH: 2200 },
+  { name: 'advies-bewerken', hash: '#/advies/apparaten', wait: 3000, steps: "qa('.appl-name').find((a) => a.textContent === 'Wasmachine').click(); await wait(2500); click('Aanpassen'); await wait(1500); qa('.form-actions').forEach((e) => e.style.position = 'static')", sel: "q('.appl-form')", maxH: 2400 },
+  { name: 'advies-tegel', hash: '#/dashboard', wait: 6000, sel: "q('.advice-tile')" },
+  { name: 'advies-instellingen', hash: '#/advies/instellingen', wait: 3000, sel: "q('.advice-settings')" },
   // ---- instellingen
   { name: 'inst-plugins', hash: '#/instellingen', wait: 6000, steps: "qa('details').forEach(d => d.open = true)", sel: "[q('.plugins .plugin-card')]" },
   { name: 'inst-toevoegen', hash: '#/instellingen', wait: 6000, steps: "const s = has('.card', 'Plugin toevoegen').querySelector('select'); s.value = [...s.options].find(o => o.textContent.includes('tado')).value; s.dispatchEvent(new Event('change', { bubbles: true }))", sel: "has('.card', 'Plugin toevoegen')" },

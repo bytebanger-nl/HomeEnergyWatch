@@ -92,6 +92,7 @@ type room struct {
 	in      roomInputs
 	cvHeats bool
 	acHeats bool
+	start   time.Time     // clock time of the start
 	last    time.Time     // clock time of the last advance
 	elapsed time.Duration // room time since the start
 	now     func() time.Time
@@ -102,7 +103,8 @@ func newRoom(p roomParams) *room {
 		p.speed = 1
 	}
 	r := &room{p: p, temp: p.start, now: time.Now}
-	r.last = r.now()
+	r.start = r.now()
+	r.last = r.start
 	return r
 }
 
@@ -125,6 +127,15 @@ func (r *room) Temp() float64 {
 	defer r.mu.Unlock()
 	r.advanceLocked()
 	return r.temp
+}
+
+// Clock is the room's time: the start plus the room time since then, so it
+// runs speed times faster than the clock.
+func (r *room) Clock() time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.advanceLocked()
+	return r.start.Add(r.elapsed)
 }
 
 // Outdoor is the outdoor temperature.

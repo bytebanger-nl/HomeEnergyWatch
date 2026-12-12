@@ -269,6 +269,24 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	return Status{Station: station, StationName: StationName(station), Days: n, Last: last, Ready: d != nil}, err
 }
 
+// DailyMeans returns the daily mean temperature of the chosen station per
+// local day (YYYY-MM-DD) for the stored days of [from, to).
+func (s *Service) DailyMeans(ctx context.Context, from, to time.Time) (map[string]float64, error) {
+	out := map[string]float64{}
+	if s == nil {
+		return out, nil
+	}
+	loc := s.loc()
+	days, err := s.Store.WeatherDays(ctx, s.station(ctx), from.In(loc).Format(time.DateOnly), to.In(loc).Add(-time.Nanosecond).Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range days {
+		out[d.Day] = d.TempC
+	}
+	return out, nil
+}
+
 // MeanTemp returns the mean of the daily mean temperatures of the chosen
 // station over the days of [from, to) that are stored, with the station's
 // name; nil when none are stored.

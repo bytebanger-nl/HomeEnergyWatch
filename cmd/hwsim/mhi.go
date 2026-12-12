@@ -24,7 +24,8 @@ import (
 // sender, checks the command half's CRC, and then takes over the frame's
 // receive half as the new state. The indoor temperature is that of the
 // simulated room (room.go), which the unit heats while it is on in heating
-// mode; it starts switched off. Add it in the PWA as an MHI device with
+// mode; it starts switched off, and with -mhi-schedule it follows a daily
+// schedule (mhischedule.go). Add it in the PWA as an MHI device with
 // address 127.0.0.1:<port>.
 
 // mhiSample is a getAirconStat blob captured from a real unit (heating,

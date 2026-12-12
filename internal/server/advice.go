@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/advice"
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/homewizard"
-	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
 // routeAdvice registers the price advice and its settings. Nothing here
@@ -17,6 +17,7 @@ func (s *Server) routeAdvice(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/advice", s.getAdvice)
 	mux.HandleFunc("GET /api/advice/settings", s.getAdviceSettings)
 	mux.HandleFunc("PUT /api/advice/settings", s.putAdviceSettings)
+	mux.HandleFunc("POST /api/advice/feedback", s.postAdviceFeedback)
 }
 
 // adviceEnv builds the sources of the advice for the settings: the energy meter
@@ -24,11 +25,10 @@ func (s *Server) routeAdvice(mux *http.ServeMux) {
 // meters without a choice are refused, never picked at random.
 func (s *Server) adviceEnv(set advice.Settings) (advice.Env, int, string) {
 	env := advice.Env{
-		Calc: s.Costs,
-		Quarters: func(ctx context.Context, id string, from, to time.Time) ([]store.Quarter, error) {
-			return s.Costs.Store.Quarters(ctx, id, from, to)
-		},
-		Device: s.deviceLookup(),
+		Calc:       s.Costs,
+		Appliances: s.applianceList,
+		Device:     s.deviceLookup(),
+		Feedback:   advice.FeedbackSince(s.Costs.Store),
 	}
 	if set.Meter != "" {
 		if d, ok := env.Device(set.Meter); ok && d.Kind == string(homewizard.KindP1) {
@@ -63,6 +63,14 @@ func (s *Server) deviceLookup() advice.Devices {
 		}
 		return advice.DeviceInfo{Kind: string(v.Kind), Name: v.Name}, true
 	}
+}
+
+// applianceList is the appliances for the advice; none without the service.
+func (s *Server) applianceList(ctx context.Context) ([]appliance.Effective, error) {
+	if s.Appliances == nil {
+		return nil, nil
+	}
+	return s.Appliances.List(ctx)
 }
 
 func (s *Server) getAdvice(w http.ResponseWriter, r *http.Request) {
@@ -105,22 +113,39 @@ func (s *Server) getAdviceSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "instellingen niet beschikbaar")
 		return
 	}
-	writeJSON(w, http.StatusOK, adviceSettingsBody(st))
+	body, err := s.adviceSettingsBody(r.Context(), st)
+	if err != nil {
+		s.Log.Error("advice settings", "err", err)
+		writeError(w, http.StatusInternalServerError, "instellingen niet beschikbaar")
+		return
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
-// adviceSettingsBody is the settings with the revision they were read at, and
-// the limits the form shows.
-func adviceSettingsBody(st advice.Stored) map[string]any {
+// profilesMoved refuses a change of the deprecated profiles (report §4.6a).
+const profilesMoved = "Profielen worden nu beheerd onder Apparaten en profielen; herlaad de app."
+
+// adviceSettingsBody is the settings with the revision they were read at, the
+// limits the form shows, and for one release the profiles derived from the
+// appliances (read only, deprecated).
+func (s *Server) adviceSettingsBody(ctx context.Context, st advice.Stored) (map[string]any, error) {
+	apps, err := s.applianceList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	set := st.Settings.WithDefaults()
+	set.Profiles = advice.DerivedProfiles(apps)
 	return map[string]any{
-		"settings": st.Settings,
-		"revision": st.Revision,
+		"settings":            set,
+		"revision":            st.Revision,
+		"profiles_deprecated": true,
 		"limits": map[string]any{
-			"max_profiles":           advice.MaxProfiles,
+			"max_profiles":           appliance.MaxAppliances,
 			"default_min_saving_eur": advice.DefaultMinSaving,
-			"measure_days":           advice.MeasureDays,
+			"measure_days":           int(appliance.BaseWindow / (24 * time.Hour)),
 			"notice_lead_minutes":    int(advice.NoticeLead / time.Minute),
 		},
-	}
+	}, nil
 }
 
 // putAdviceSettings stores {"revision": "...", "settings": {...}}. The revision
@@ -143,6 +168,20 @@ func (s *Server) putAdviceSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "revisie ontbreekt; laad de instellingen opnieuw")
 		return
 	}
+	if body.Settings.Profiles != nil {
+		// an old app sends the profiles it read: unchanged they are ignored,
+		// a change is refused rather than silently dropped
+		apps, err := s.applianceList(r.Context())
+		if err != nil {
+			s.Log.Error("advice settings", "err", err)
+			writeError(w, http.StatusInternalServerError, "instellingen niet opgeslagen")
+			return
+		}
+		if !advice.SameProfiles(body.Settings.Profiles, advice.DerivedProfiles(apps)) {
+			writeError(w, http.StatusConflict, profilesMoved)
+			return
+		}
+	}
 	st, err := advice.SaveStored(r.Context(), s.Costs.Store, body.Revision, body.Settings, s.deviceLookup())
 	var invalid advice.InvalidError
 	switch {
@@ -157,5 +196,45 @@ func (s *Server) putAdviceSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "instellingen niet opgeslagen")
 		return
 	}
-	writeJSON(w, http.StatusOK, adviceSettingsBody(st))
+	out, err := s.adviceSettingsBody(r.Context(), st)
+	if err != nil {
+		s.Log.Error("advice settings", "err", err)
+		writeError(w, http.StatusInternalServerError, "instellingen niet beschikbaar")
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// postAdviceFeedback stores the user's verdict on an advice:
+// {"appliance_id", "day", "verdict"}.
+func (s *Server) postAdviceFeedback(w http.ResponseWriter, r *http.Request) {
+	if s.Costs == nil {
+		writeError(w, http.StatusServiceUnavailable, "Kosten zijn niet beschikbaar.")
+		return
+	}
+	var body struct {
+		ApplianceID string `json:"appliance_id"`
+		Day         string `json:"day"`
+		Verdict     string `json:"verdict"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	loc := s.Costs.Loc
+	if loc == nil {
+		loc = time.Local
+	}
+	err := advice.SaveFeedback(r.Context(), s.Costs.Store, body.ApplianceID, body.Day, body.Verdict, time.Now(), loc)
+	var invalid advice.InvalidError
+	switch {
+	case errors.As(err, &invalid):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, appliance.ErrNotFound):
+		writeError(w, http.StatusNotFound, msgApplianceNotFnd)
+	case err != nil:
+		s.Log.Error("advice feedback", "err", err)
+		writeError(w, http.StatusInternalServerError, "Het oordeel is niet opgeslagen.")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

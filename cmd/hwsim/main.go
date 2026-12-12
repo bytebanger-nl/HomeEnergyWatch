@@ -88,6 +88,7 @@ func main() {
 	acOffset := flag.Float64("ac-offset", 1.3, "room simulation: the air conditioner heats the room to its setpoint minus this (°C)")
 	tadoSchedule := flag.Float64("tado-schedule", 18, "fake tado: temperature of the schedule (°C)")
 	istaStale := flag.Int("ista-stale", 0, "fake ista: days before the last reading that ista has not measured (estimates, like when the radiators' readings are late)")
+	mhiSched := flag.Bool("mhi-schedule", false, "MHI air conditioner: switch it by a fixed daily schedule on the room's clock (Europe/Amsterdam; weekdays heat 06:30-08:45 and 17:00-22:30, weekends heat 08:00-08:40 and cool 13:00-16:00); a write by the gateway stands until the next schedule boundary")
 	mailDir := flag.String("mail-dir", "data/hwsim-mail", "fake SMTP server: where received mail is written (.eml)")
 	flag.Parse()
 	listenHost = *host
@@ -146,7 +147,12 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("SMTP     fake mail server  127.0.0.1:%d, security none, any login (mail is written to %s)", *base+25, *mailDir)
-	go serve(*base+551, &tls.Config{Certificates: []tls.Certificate{selfSignedCert()}}, newMHIUnit(rm).handler())
+	mhiSim := newMHIUnit(rm)
+	if *mhiSched {
+		go mhiSim.runSchedule(rm.Clock)
+		log.Printf("MHI      daily schedule on (-mhi-schedule)")
+	}
+	go serve(*base+551, &tls.Config{Certificates: []tls.Certificate{selfSignedCert()}}, mhiSim.handler())
 	log.Printf("MHI      airco (WF-RAC)  https://127.0.0.1:%d (add in the PWA as an MHI device with address 127.0.0.1:%d)", *base+551, *base+551)
 	log.Printf("tado     fake cloud      %s/tado (start the gateway with HWLOCAL_TADO_URL=%s/tado)", priceURL, priceURL)
 	log.Printf("ROOM     %.1f °C, outdoor %.1f °C, speed %gx, schedule %.1f °C", *roomStart, *outdoor, *speed, *tadoSchedule)

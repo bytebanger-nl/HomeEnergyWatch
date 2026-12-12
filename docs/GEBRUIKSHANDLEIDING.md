@@ -431,30 +431,150 @@ kosten of voorschot.
 
 ### Energieadvies
 
-Wanneer draait een apparaat het goedkoopst? Maak in **Energieadvies** een
-profiel per apparaat: een wasmachine, droger of vaatwasser. Kies een
-stopcontact of kWh-meter als het apparaat er al op zit; dan schat de app het
-verbruik per run uit je eigen meting van de laatste 14 dagen. Anders vul je het
-verbruik zelf in. Geef de looptijd op, en eventueel wanneer het mag draaien.
+Wanneer draait een apparaat het goedkoopst? Open **Energieadvies** (de tegel op
+het dashboard of `#/advies`). Links staan drie onderdelen: **Adviezen**,
+**Apparaten en profielen** en **Instellingen**. Op de telefoon kies je eerst het
+onderdeel; *‹ Energieadvies* brengt je terug.
 
-Het advies laat zien wat een run kost op de startmomenten van vandaag en
-morgen, de goedkoopste start en wat dat bespaart. Het stuurt niets aan: je
-zet het apparaat zelf aan.
+![Energieadvies: het advies per apparaat voor vandaag of morgen](img/handleiding/advies-adviezen.png)
 
-Let op:
+#### Apparaten en profielen
+
+Voeg per apparaat een profiel toe met **+ Apparaat toevoegen**: kies het soort
+apparaat (wasmachine, droger, vaatwasser, airco, boiler of overig) en waar het
+op zit.
+
+- **Een eigen meter** (een stekker of kWh-meter waar alleen dit apparaat op
+  zit): de app leert dan zelf hoeveel energie een keer draaien kost, hoe lang
+  het duurt, hoe vaak en op welke dagen en uren je het meestal gebruikt. Vink
+  *Gedeelde meter* aan als er meer apparaten op dezelfde meter zitten; de app
+  gebruikt die meting dan niet en leert het patroon alleen uit je registraties.
+- **Geen meter**: vul zelf de energie per keer in (of het vermogen en de duur,
+  niet allebei) en eventueel hoe vaak en wanneer. Weet je de energie niet, dan
+  laat *Typische waarde tonen* de gangbare bandbreedte voor dat soort apparaat
+  zien. Pas als je op *Gebruik als schatting* klikt, rekent de app daarmee; het
+  profiel toont die waarde dan als *standaard geschat*, niet als meting.
+
+Bij een airco of andere verwarming of koeling leert de app het verbruik per dag
+en hoe dat met de buitentemperatuur meegaat. Daarvoor geeft het geen
+verschuifadvies. Heb je de airco ook als plugin gekoppeld, kies dan bij
+*Activiteit uit airco-plugin* welk apparaat het is: de app neemt dan de
+aan/uit-tijden en of hij verwarmde of koelde uit de airco. Dat zijn tijden,
+geen energiemeting. Is er in de plugin een stekker of meter aan de airco
+gekoppeld, dan stelt het formulier voor die als energiemeter te gebruiken.
+Zonder meter vul je het gemiddelde vermogen in; de app rekent dat maal de
+aan-uren uit de airco. Dat blijft een aanname (*opgegeven vermogen*).
+
+![De lijst met apparaten: status, betrouwbaarheid en de voortgang van het leren](img/handleiding/advies-apparaten.png)
+
+Een apparaat dat nog leert, toont hoeveel bruikbare cycli (of gemeten dagen) er
+al zijn en hoeveel er minstens nodig zijn. De status zegt waar de waarden
+vandaan komen: *Automatisch* (geleerd), *In opbouw*, *Handmatig* of *Gemengd*;
+eronder staat hoe zeker ze zijn: *Betrouwbaar*, *Redelijk* of *Aanname* (zonder
+meter). *Wordt opnieuw geanalyseerd* betekent dat de app opnieuw begint,
+bijvoorbeeld na een andere meter of een ander type, gewijzigde
+gebruiksmomenten of *Opnieuw analyseren*; tot de analyse klaar is, toont het
+profiel geen oude geleerde waarden.
+
+Kwam een apparaat uit je oude energieadvies, dan staat er soms *Uit oud
+profiel overgenomen — controleer* bij. Op het profiel staat dan welke oude
+waarden geen vaste plek kregen en waarom. Vul ze onder **Aanpassen** in en sla
+op, of kies *Gezien, melding sluiten*.
+
+Het **profiel** van een apparaat laat zien:
+
+- de belangrijkste waarden en een weekpatroon (dag × uur): donkerder is vaker,
+  gearceerd betekent *onbekend (niet gemeten)*, iets anders dan *gemeten, geen
+  gebruik*. Een rondje is een start die je zelf registreerde zonder meting;
+- het verbruik per maand, met een gestreepte staaf voor een maand die niet
+  helemaal gemeten is en een stippellijn voor een maand met alleen
+  registraties (*geen meting*);
+- waarden die alleen uit je registraties komen, zijn een ondergrens: *minstens
+  2× per week (alleen uit registraties)*, met *Aanname · laag* als
+  betrouwbaarheid. Een registratie bewijst dat je het apparaat gebruikte, niet
+  dat je het op andere momenten niet gebruikte;
+- bij verwarming en koeling het verbruik per dag naast de buitentemperatuur;
+  met een airco-plugin ook per moment of hij verwarmde of koelde, hoeveel uur
+  hij per dag en per week aan stond, en de temperatuurrelatie apart voor
+  verwarmen en koelen;
+- per waarde de herkomst (gemeten, handmatig, standaard) en de betrouwbaarheid.
+  Leert de app iets anders dan een vastgezette eigen waarde, dan staat dat
+  eronder (*automatisch: …*). **Vastzetten** houdt een waarde vast; **Terug
+  naar automatisch** laat de app hem weer leren;
+- *Hoe wordt dit berekend?*: welke periode, hoeveel cycli wegvielen door
+  meetgaten en welke regel een cyclus afbakent;
+- de **gebruiksmomenten**. Bij een gemeten moment kies je *Klopt* of *Klopt
+  niet*, *Corrigeren*, of onder ⋯ *Splitsen* en *Samenvoegen met vorige* (als
+  ze samen binnen een etmaal vallen). Een samengevoegd moment staat er nog met
+  *samengevoegd met …* en telt verder mee in het andere moment. Met
+  **Gebruik registreren** voeg je zelf een keer gebruik toe, bijvoorbeeld als
+  het apparaat geen meter heeft.
+
+![Het profiel van een apparaat met weekpatroon, maanden en waarden](img/handleiding/advies-profiel.png)
+
+Met ⋯ bovenaan het profiel pauzeer je het leren, laat je de app opnieuw
+analyseren of wis je de leerhistorie. Je eigen, vastgezette waarden blijven
+daarbij staan, tenzij je bij het wissen *Handmatige waarden en registraties
+bewaren* uitvinkt. **Aanpassen** opent het
+formulier; daar stel je ook in wanneer het apparaat mag draaien (tot vier
+tijdvensters, stille uren, uiterlijk klaar om) en of je een melding wilt.
+
+![Een apparaat aanpassen: soort, meter, waarden en wanneer het mag draaien](img/handleiding/advies-bewerken.png)
+
+#### Adviezen
+
+Per apparaat zie je voor **Vandaag** of **Morgen** (zodra de prijzen bekend
+zijn, meestal na 13:00) wanneer je het meestal gebruikt, de goedkoopste start,
+wat dat kost en wat het bespaart. Het venster omvat de hele run, naar boven
+afgerond op kwartieren; is het langer dan de duur zelf, dan staat er *duurt tot
+ca. … (ruim genomen)*. De besparing is een schatting met een
+bandbreedte; *Onzekerheid* zegt waar die vandaan komt, bijvoorbeeld een
+handmatige aanname. Vergelijkt het advies met je gebruikelijke start, dan staat
+dat erbij; anders met direct starten.
 
 - Een advies met **voorlopig** of **scenario** erbij is nog niet zeker.
   Voorlopig betekent dat niet alle prijzen voor een andere start bekend zijn.
   Een scenario betekent dat de kosten afhangen van teruglevering die nog niet
-  bekend is; vink *Alleen stroom van het net* aan als dat voor je meter geldt,
-  dan worden de bedragen definitief. Op een scenario verschuif je niet.
+  bekend is; vink onder **Instellingen** *Alleen stroom van het net* aan als
+  dat voor je meter geldt, dan worden de bedragen definitief. Op een scenario
+  verschuif je niet.
 - Een venster dat al begonnen is of na *geldig tot* ligt, wordt niet als
   actueel getoond.
-- Een melding (optioneel per profiel) krijg je alleen voor een zeker advies,
-  hooguit twee uur voor de goedkoopste start.
-- Onder **Verwarming** vergelijk je gas met een warmtepomp. Dat is een
-  scenario bij een gelijkmatige warmtevraag, geen advies voor vandaag. Je vult
-  daarvoor je eigen aannames in.
+- Met de knoppen onder een advies laat je weten wat je ermee deed
+  (*Relevant*, *Niet relevant*, *Gepland*, *Uitgevoerd*).
+- Zit het apparaat op een schakelbare stekker, dan maakt
+  **Conceptautomatisering** een automatisering die de stekker op het
+  adviesmoment aanzet. Die is nog niet opgeslagen: controleer hem eerst. Een
+  apparaat start daar alleen van als het klaarstaat en na stroomuitval doorgaat.
+
+Het advies stuurt zelf niets aan: je zet het apparaat zelf aan.
+
+Op het dashboard laat de tegel *Energieadvies* het eerstvolgende zekere advies
+zien, of waarom er nu geen is (de app leert nog, geen verschuiving nodig, of
+nog geen prijzen voor morgen).
+
+![De tegel Energieadvies op het dashboard](img/handleiding/advies-tegel.png)
+
+#### Instellingen
+
+- **Leren**: met *Automatisch leren voor nieuwe apparaten met een meter* leert
+  een nieuw apparaat met een stekker of kWh-meter vanzelf. Zet je dit uit, dan
+  begint een nieuw apparaat met het leren op pauze. Per apparaat pauzeer of
+  hervat je het leren via ⋯ op zijn profiel; je eigen, handmatige waarden
+  blijven altijd staan.
+- **Meldingen**: *Melding bij een advies* is de standaard voor een nieuw
+  apparaat (uit, tenzij je hem aanzet), net als de **Minimale besparing**: een
+  verschuiving die minder oplevert, wordt niet geadviseerd. Per apparaat pas je
+  beide aan onder **Aanpassen**; de lijst *Per apparaat* laat zien wat elk
+  apparaat nu heeft. Je krijgt hooguit één melding per apparaat per dag,
+  alleen voor een zeker advies, ongeveer twee uur voor de goedkoopste start.
+- **Meter en contract**: de P1-meter voor de prijsberekening (alleen nodig bij
+  meer dan één) en *Alleen stroom van het net*.
+- **Verwarming**: vergelijk gas met een warmtepomp. Dat is een scenario bij een
+  gelijkmatige warmtevraag, geen advies voor vandaag. Je vult daarvoor je eigen
+  aannames in.
+
+![Instellingen van Energieadvies: leren en meldingen](img/handleiding/advies-instellingen.png)
 
 De uitgebreide uitleg staat in de referentie, [HANDLEIDING.md](HANDLEIDING.md)
 (sectie *Energieadvies*).

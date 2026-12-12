@@ -178,6 +178,7 @@ export async function api(method, path, body) {
   if (!res.ok) {
     const err = new Error((data && data.error) || `Fout ${res.status}`);
     err.status = res.status; // callers can tell a conflict (409) from other failures
+    err.data = data; // the whole answer, e.g. the existing event of a refused overlap
     throw err;
   }
   return data;
@@ -188,6 +189,75 @@ export function legendItem(color, text) {
   const key = h("span", { class: "key" });
   key.style.background = color;
   return h("span", {}, key, text);
+}
+
+// ---------- times in the gateway's time zone ----------
+// The gateway buckets days and hours in its own zone (HWLOCAL_TZ); the screens
+// show and read times in that zone, not in the browser's.
+
+/** The UTC offset of zone tz at instant t, as "GMT+01:00" ("GMT" at UTC). */
+export function offsetAt(t, tz) {
+  return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" })
+    .formatToParts(t).find((p) => p.type === "timeZoneName").value;
+}
+
+const MS_PER_MINUTE = 60000;
+/** The offset of zone tz at instant t in minutes east of UTC. */
+function offsetMinutes(t, tz) {
+  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(offsetAt(t, tz));
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+}
+
+/** The calendar day (YYYY-MM-DD) of an instant in zone tz. */
+export function dayKey(iso, tz) {
+  return new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: tz }).format(new Date(iso));
+}
+
+/** The clock time (HH:MM) of an instant in zone tz. */
+export function clockOf(iso, tz) {
+  return new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(iso));
+}
+
+/**
+ * The instant (ISO) of a wall-clock date ("2026-12-11") and time ("14:00") in
+ * zone tz. In the hour that occurs twice when DST ends the first one is meant;
+ * a time skipped when DST starts is moved forward by the gap.
+ */
+export function zonedISO(date, time, tz) {
+  const [y, mo, d] = date.split("-").map(Number);
+  const [hh, mm] = time.split(":").map(Number);
+  const wall = Date.UTC(y, mo - 1, d, hh, mm);
+  // the offsets half a day before and after cover both sides of a DST change
+  const halfDay = 12 * 60 * MS_PER_MINUTE;
+  const offsets = [offsetMinutes(wall - halfDay, tz), offsetMinutes(wall + halfDay, tz)];
+  const fits = offsets.map((o) => wall - o * MS_PER_MINUTE).filter((t) => offsetMinutes(t, tz) === (wall - t) / MS_PER_MINUTE);
+  return new Date(fits.length ? Math.min(...fits) : wall - offsets[0] * MS_PER_MINUTE).toISOString();
+}
+
+/**
+ * A time in zone tz. The date is added when it is not today ("za 12 dec 00:15").
+ * The UTC offset is added when the zone's offset changes within an hour of the
+ * time, because the same clock time then occurs twice (a DST change).
+ */
+export function clockText(iso, tz, today) {
+  const d = new Date(iso);
+  const time = clockOf(d, tz);
+  const text = dayKey(d, tz) === today
+    ? time
+    : `${new Intl.DateTimeFormat("nl-NL", { weekday: "short", day: "numeric", month: "short", timeZone: tz }).format(d)} ${time}`;
+  const hour = 60 * MS_PER_MINUTE;
+  const ambiguous = offsetAt(new Date(d.getTime() - hour), tz) !== offsetAt(new Date(d.getTime() + hour), tz);
+  return ambiguous ? `${text} (${offsetAt(d, tz)})` : text;
+}
+
+/**
+ * Joins sentences into one text: each part ends with a full stop unless it
+ * already ends with punctuation, so a message from the gateway and the advice
+ * after it never run together. Empty parts are left out.
+ */
+export function sentences(...parts) {
+  return parts.map((p) => String(p ?? "").trim()).filter(Boolean)
+    .map((t) => (/[.!?…:]$/.test(t) ? t : `${t}.`)).join(" ");
 }
 
 export const val = (device, key) => device?.reading?.values?.[key];

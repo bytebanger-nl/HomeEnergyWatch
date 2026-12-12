@@ -10,32 +10,19 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 )
 
-// Limits, defaults and rule parameters live here, not in the calculations.
+// Rule parameters live here, not in the calculations.
 const (
-	MaxProfiles      = 20
-	MaxDurationMin   = 24 * 60
-	MaxPowerKW       = 50.0
-	MaxEnergyKWh     = 200.0
 	DefaultMinSaving = 0.05 // EUR; below this a shift is not advised
-
-	// A linked device's run is the median of its measured runs in the last
-	// MeasureDays days. A quarter hour counts as running when it used at least
-	// ActiveQuarterKWh. The estimate needs MinCoverage of the quarter hours
-	// measured completely, MinRuns runs, and a run length within RunTolerance
-	// quarter hours of the profile's; otherwise nothing is guessed.
-	MeasureDays      = 14
-	ActiveQuarterKWh = 0.02
-	MinCoverage      = 0.9
-	MinRuns          = 3
-	RunTolerance     = 2 // quarter hours
 
 	// ClockStep is the grid of the advice: quarter hours.
 	ClockStep = 15 * time.Minute
 
 	// NoticeLead: a notification is sent when the advised start is at most
-	// this far ahead; at most one per profile per day.
+	// this far ahead; at most one per appliance per day.
 	NoticeLead = 2 * time.Hour
 
 	// physical limits of the heating assumptions
@@ -44,9 +31,10 @@ const (
 	minCOP, maxCOP       = 1.0, 8.0
 )
 
-// Profile is one device run the user wants advice for. Either PowerKW or
-// EnergyKWh is set (the other follows from the duration), or DeviceID is set
-// and the energy is estimated from that device's measurements.
+// Profile is the #143 form of an appliance's run, kept in the API for one
+// release (report §4.6a): GET /api/advice and /api/advice/settings derive it
+// from the appliance. Either PowerKW or EnergyKWh is set (the other follows
+// from the duration), or DeviceID is set and the energy is learned.
 type Profile struct {
 	// ID identifies the profile across renames and deletes (assigned by the
 	// gateway on save; a client keeps what it read).
@@ -82,14 +70,6 @@ func (p Profile) Energy() float64 {
 	return p.EnergyKWh
 }
 
-// minSaving returns the threshold for a shift.
-func (p Profile) minSaving() float64 {
-	if p.MinSavingEUR > 0 {
-		return p.MinSavingEUR
-	}
-	return DefaultMinSaving
-}
-
 // HeatingAssumptions are the user's own figures for the gas-versus-heat-pump
 // comparison. Nothing is assumed: a comparison without them is not made.
 type HeatingAssumptions struct {
@@ -102,13 +82,61 @@ type HeatingAssumptions struct {
 type Settings struct {
 	// Meter is the P1 meter whose net-metering position prices the energy.
 	// Empty: the only P1 meter of the gateway (refused when there are several).
-	Meter    string              `json:"meter,omitempty"`
-	Profiles []Profile           `json:"profiles"`
+	Meter string `json:"meter,omitempty"`
+	// Profiles are the #143 profiles: read once to migrate them to
+	// appliances (MigrateProfiles), then derived from the appliances for
+	// the API (deprecated, report §4.6a). Never stored after the migration.
+	Profiles []Profile           `json:"profiles,omitempty"`
 	Heating  *HeatingAssumptions `json:"heating,omitempty"`
 	// ImportOnly states that the meter takes power from the grid only: no own
 	// generation and no storage. Only then is a run's cost final; without it
 	// every cost is a scenario, because the feed-in that follows is not known.
 	ImportOnly bool `json:"import_only,omitempty"`
+	// Defaults for the appliances (mockup B3). nil: not set; GET shows the
+	// default and a PUT without it keeps the stored value.
+	// LearnNew: a new appliance starts with learning on (default true).
+	LearnNew *bool `json:"learn_new,omitempty"`
+	// MinSavingEUR is the threshold of an appliance without its own
+	// (default DefaultMinSaving).
+	MinSavingEUR *float64 `json:"min_saving_eur,omitempty"`
+	// NotifyDefault: a new appliance asks for notices (default false).
+	NotifyDefault *bool `json:"notify_default,omitempty"`
+}
+
+// LearnNewOn reports whether a new appliance starts with learning on.
+func (s Settings) LearnNewOn() bool { return s.LearnNew == nil || *s.LearnNew }
+
+// DefaultSaving is the threshold of an appliance without its own.
+func (s Settings) DefaultSaving() float64 {
+	if s.MinSavingEUR != nil && *s.MinSavingEUR > 0 {
+		return *s.MinSavingEUR
+	}
+	return DefaultMinSaving
+}
+
+// NotifyNew reports whether a new appliance asks for notices.
+func (s Settings) NotifyNew() bool { return s.NotifyDefault != nil && *s.NotifyDefault }
+
+// WithDefaults fills the unset appliance defaults with their values, as
+// the API shows them.
+func (s Settings) WithDefaults() Settings {
+	learn, saving, notify := s.LearnNewOn(), s.DefaultSaving(), s.NotifyNew()
+	s.LearnNew, s.MinSavingEUR, s.NotifyDefault = &learn, &saving, &notify
+	return s
+}
+
+// keepDefaults takes the appliance defaults a change does not set from
+// the stored settings (an older app does not know them).
+func (s *Settings) keepDefaults(cur Settings) {
+	if s.LearnNew == nil {
+		s.LearnNew = cur.LearnNew
+	}
+	if s.MinSavingEUR == nil {
+		s.MinSavingEUR = cur.MinSavingEUR
+	}
+	if s.NotifyDefault == nil {
+		s.NotifyDefault = cur.NotifyDefault
+	}
 }
 
 // DeviceInfo is what the settings need to know of a device: its kind (p1,
@@ -118,54 +146,17 @@ type DeviceInfo struct{ Kind, Name string }
 // Devices looks a device up by id; false when it does not exist.
 type Devices func(id string) (DeviceInfo, bool)
 
-// linkable are the kinds a profile can be linked to: their measurements are
-// the energy of the device's runs.
-var linkable = map[string]bool{"socket": true, "kwh": true}
-
-// Validate checks the settings as a change of base (the stored settings).
-// Devices are checked when a link is new or changed: a link that was saved
-// and whose device is gone stays in the settings (its advice says so), so an
-// unrelated change is never refused because of it. dev nil skips the device
-// checks. Derived limits are checked on what a run uses: the energy, and the
-// power that energy implies over the duration.
+// Validate checks the settings as a change of base (the stored settings):
+// the meter when it is new or changed (dev nil skips the check) and the
+// heating assumptions. Profiles are not part of the stored settings any more.
 func (s *Settings) Validate(base Settings, dev Devices) error {
-	if len(s.Profiles) > MaxProfiles {
-		return fmt.Errorf("maximaal %d profielen", MaxProfiles)
-	}
 	if dev != nil && s.Meter != "" && s.Meter != base.Meter {
 		if d, ok := dev(s.Meter); !ok || d.Kind != "p1" {
 			return errors.New("de gekozen P1-meter bestaat niet")
 		}
 	}
-	old := map[string]Profile{}
-	for _, p := range base.Profiles {
-		old[p.ID] = p
-	}
-	ids := map[string]bool{}
-	names := map[string]bool{}
-	for i := range s.Profiles {
-		p := &s.Profiles[i]
-		if p.ID == "" || ids[p.ID] {
-			return fmt.Errorf("profiel %q heeft geen unieke id", p.Name)
-		}
-		ids[p.ID] = true
-		if err := p.validate(); err != nil {
-			return fmt.Errorf("profiel %q: %w", p.Name, err)
-		}
-		if p.DeviceID != "" && dev != nil && old[p.ID].DeviceID != p.DeviceID {
-			d, ok := dev(p.DeviceID)
-			switch {
-			case !ok:
-				return fmt.Errorf("profiel %q: apparaat niet gevonden", p.Name)
-			case !linkable[d.Kind]:
-				return fmt.Errorf("profiel %q: alleen een stopcontact of kWh-meter kan gekoppeld worden", p.Name)
-			}
-		}
-		key := strings.ToLower(p.Name)
-		if names[key] {
-			return fmt.Errorf("profiel %q komt twee keer voor", p.Name)
-		}
-		names[key] = true
+	if v := s.MinSavingEUR; v != nil && (*v < 0 || *v > appliance.MaxMinSavingEUR) {
+		return fmt.Errorf("minimale besparing moet tussen 0 en %g euro liggen", appliance.MaxMinSavingEUR)
 	}
 	if h := s.Heating; h != nil {
 		if h.GasKWhPerM3 < minGasKWh || h.GasKWhPerM3 > maxGasKWh {
@@ -181,65 +172,54 @@ func (s *Settings) Validate(base Settings, dev Devices) error {
 	return nil
 }
 
-func (p *Profile) validate() error {
-	name := strings.TrimSpace(p.Name)
-	if name == "" || len([]rune(name)) > 60 {
-		return errors.New("naam is verplicht (maximaal 60 tekens)")
+// DerivedProfiles is the #143 view of the appliances (deprecated, read
+// only): from the configuration alone, so it does not change while the
+// profile is learned.
+func DerivedProfiles(apps []appliance.Effective) []Profile {
+	out := make([]Profile, 0, len(apps))
+	for _, e := range apps {
+		out = append(out, derivedProfile(e.Config))
 	}
-	p.Name = name
-	if p.DurationMin <= 0 || p.DurationMin > MaxDurationMin || p.DurationMin%int(ClockStep/time.Minute) != 0 {
-		return errors.New("looptijd moet een veelvoud van 15 minuten zijn (maximaal 24 uur)")
-	}
-	if p.DeviceID != "" {
-		if p.PowerKW != 0 || p.EnergyKWh != 0 {
-			return errors.New("bij een gekoppeld apparaat komt de energie uit de meting; vul geen vermogen of energie in")
-		}
-	} else {
-		switch {
-		case p.PowerKW < 0 || p.EnergyKWh < 0:
-			return errors.New("vermogen en energie kunnen niet negatief zijn")
-		case p.PowerKW > 0 && p.EnergyKWh > 0, p.PowerKW == 0 && p.EnergyKWh == 0:
-			return errors.New("vul precies één van vermogen of energie in, of koppel een apparaat")
-		}
-		// the limits hold for what the run uses: the energy, and the power it
-		// implies (200 kWh in 15 minutes is 800 kW; 50 kW for 24 h is 1200 kWh)
-		if p.PowerKW > MaxPowerKW {
-			return errors.New("vermogen is te groot (maximaal 50 kW)")
-		}
-		if p.Energy() > MaxEnergyKWh {
-			return errors.New("energie is te groot (maximaal 200 kWh per run)")
-		}
-		if p.Energy()*60/float64(p.DurationMin) > MaxPowerKW {
-			return errors.New("het vermogen dat deze energie in deze looptijd vraagt is te groot (maximaal 50 kW)")
-		}
-	}
-	for _, c := range []string{p.From, p.Until, p.QuietFrom, p.QuietUntil, p.Deadline} {
-		if _, err := parseClock(c); err != nil && c != "" {
-			return err
-		}
-	}
-	if (p.From == "") != (p.Until == "") {
-		return errors.New("beschikbaarheid heeft een begin en een eind nodig")
-	}
-	if (p.QuietFrom == "") != (p.QuietUntil == "") {
-		return errors.New("stille uren hebben een begin en een eind nodig")
-	}
-	if p.MinSavingEUR < 0 || p.MinSavingEUR > 10 {
-		return errors.New("minimale besparing moet tussen 0 en 10 euro liggen")
-	}
-	return nil
+	return out
 }
 
-// clock is a time of day in minutes since midnight.
-type clock int
-
-// parseClock reads HH:MM on a quarter hour.
-func parseClock(s string) (clock, error) {
-	t, err := time.Parse("15:04", s)
-	if err != nil || t.Minute()%int(ClockStep/time.Minute) != 0 {
-		return 0, fmt.Errorf("tijd %q is geen kwartier HH:MM", s)
+func derivedProfile(c appliance.Config) Profile {
+	p := Profile{ID: c.ID, Name: c.Name, Deadline: c.Flex.Deadline, QuietFrom: c.Flex.QuietFrom, QuietUntil: c.Flex.QuietUntil, Notify: c.Notify}
+	if c.Source != nil {
+		p.DeviceID = c.Source.DeviceID
 	}
-	return clock(t.Hour()*60 + t.Minute()), nil
+	if d := c.Manual.DurationMin; d != nil {
+		p.DurationMin = *d
+	}
+	if v := c.Manual.PowerKW; v != nil {
+		p.PowerKW = *v
+	}
+	if v := c.Manual.EnergyKWh; v != nil {
+		p.EnergyKWh = *v
+	}
+	if len(c.Manual.Windows) > 0 {
+		p.From, p.Until = c.Manual.Windows[0].From, c.Manual.Windows[0].Until
+	}
+	if c.MinSavingEUR != nil {
+		p.MinSavingEUR = *c.MinSavingEUR
+	}
+	return p
+}
+
+// SameProfiles reports whether a client sent the derived profiles back
+// unchanged (an old tab that only changed the heating or the meter).
+func SameProfiles(sent, derived []Profile) bool {
+	if len(sent) != len(derived) {
+		return false
+	}
+	for i := range sent {
+		a := sent[i]
+		a.Name = strings.TrimSpace(a.Name)
+		if a != derived[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // inClock reports whether the local clock time of t lies in [from, until),
@@ -248,11 +228,5 @@ func inClock(t time.Time, from, until string) bool {
 	if from == "" {
 		return true
 	}
-	f, _ := parseClock(from)
-	u, _ := parseClock(until)
-	c := clock(t.Hour()*60 + t.Minute())
-	if f <= u {
-		return c >= f && c < u
-	}
-	return c >= f || c < u
+	return appliance.InClock(t.Hour()*60+t.Minute(), from, until)
 }

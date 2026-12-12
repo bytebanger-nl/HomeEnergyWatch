@@ -5,10 +5,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -91,19 +93,19 @@ func notifierFixture(t *testing.T, notify bool, now time.Time) (*store.Store, *N
 	}
 	values[44], values[45] = 50, 50
 	st, calc := worldStore(t, d, values...)
-	cur, err := LoadStored(ctx, st)
-	if err != nil {
+	// a #143 profile, migrated to an appliance with the same id
+	raw := `{"profiles":[{"id":"p143","name":"Wasmachine","duration_min":30,"energy_kwh":1,"notify":` + strconv.FormatBool(notify) + `}],"import_only":true}`
+	if err := st.SaveSetting(ctx, settingKey, raw); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SaveStored(ctx, st, cur.Revision, Settings{Profiles: []Profile{
-		{Name: "Wasmachine", DurationMin: 30, EnergyKWh: 1, Notify: notify},
-	}, ImportOnly: true}, nil); err != nil {
+	if _, err := MigrateProfiles(ctx, st, quietLog, now); err != nil {
 		t.Fatal(err)
 	}
+	apps := &appliance.Service{Store: st, Loc: ams, Now: func() time.Time { return now }}
 	var sent []Notice
 	n := &Notifier{
 		Env: func(Settings) (Env, error) {
-			return Env{Calc: calc, Meter: "p1", Quarters: func(context.Context, string, time.Time, time.Time) ([]store.Quarter, error) { return nil, nil }}, nil
+			return Env{Calc: calc, Meter: "p1", Appliances: apps.List}, nil
 		},
 		Store: st,
 		Send: func(_ context.Context, nt Notice) error {
@@ -124,8 +126,8 @@ func TestNotifierSendsOnceAndNotAfterARestart(t *testing.T) {
 	if err := n.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(*sent) != 1 {
-		t.Fatalf("first pass sent %d notices", len(*sent))
+	if len(*sent) != 1 || (*sent)[0].Key != "p143|2027-06-10" {
+		t.Fatalf("first pass sent %+v, want one notice of the migrated profile", *sent)
 	}
 	if err := n.Tick(ctx); err != nil || len(*sent) != 1 {
 		t.Fatalf("second pass sent again: %d", len(*sent))
@@ -166,13 +168,14 @@ func TestNotifierSkipsASwitchedOffProfile(t *testing.T) {
 	ctx := context.Background()
 	now := day(2027, 6, 10).Add(9*time.Hour + 30*time.Minute)
 	st, n, sent := notifierFixture(t, true, now)
-	off, err := LoadStored(ctx, st)
+	apps := &appliance.Service{Store: st, Loc: ams, Now: func() time.Time { return now }}
+	a, err := apps.Get(ctx, "p143")
 	if err != nil {
 		t.Fatal(err)
 	}
-	off.Settings.Profiles[0].Notify = false
-	raw := `{"profiles":[{"id":"` + off.Settings.Profiles[0].ID + `","name":"Wasmachine","duration_min":30,"energy_kwh":1}]}`
-	if err := st.SaveSetting(ctx, settingKey, raw); err != nil {
+	c := a.Config
+	c.Notify = false
+	if _, err := apps.Update(ctx, "p143", a.Revision, c); err != nil {
 		t.Fatal(err)
 	}
 	if err := n.Tick(ctx); err != nil {
@@ -189,5 +192,18 @@ func TestPruneKeepsTodayAndTomorrow(t *testing.T) {
 	pruneNotified(sent, now, ams)
 	if sent["a|2027-06-08"] || !sent["a|2027-06-09"] || !sent["a|2027-06-10"] || !sent["a|2027-06-11"] {
 		t.Fatalf("after pruning: %v", sent)
+	}
+}
+
+// N3: the saving is named against what it was computed from.
+func TestNoticeNamesTheReference(t *testing.T) {
+	now := day(2027, 6, 10).Add(9 * time.Hour)
+	res := notifyResult(now, now.Add(time.Hour), false, false, true)
+	if n := Notices(res, now, ams, map[string]bool{}); len(n) != 1 || !strings.Contains(n[0].Body, "minder dan direct starten") {
+		t.Fatalf("earliest: %+v", n)
+	}
+	res.Profiles[0].Days[0].ReferenceKind = RefUsual
+	if n := Notices(res, now, ams, map[string]bool{}); len(n) != 1 || !strings.Contains(n[0].Body, "minder dan je gebruikelijke start") {
+		t.Fatalf("usual: %+v", n)
 	}
 }

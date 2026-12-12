@@ -395,3 +395,80 @@ function drawColumns(container, opts) {
     hit.addEventListener("blur", hide);
   });
 }
+
+// ---------- heat grid ----------
+
+const HEAT_LEGEND = [
+  { kind: "zero", text: "gemeten, geen gebruik" },
+  { kind: "low", text: "soms" },
+  { kind: "high", text: "vaak" },
+  { kind: "none", text: "onbekend (niet gemeten)" },
+];
+// the legend entry of a marked cell: a start the user registered, not measured
+const HEAT_MARK_LEGEND = { kind: "mark", text: "geregistreerde start" };
+
+function html(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) node.setAttribute(k, v);
+  for (const c of children) if (c != null) node.append(c);
+  return node;
+}
+
+/**
+ * heatGrid(cells, opts) draws rows × columns of values as shaded cells, for a
+ * pattern such as weekday × hour. cells[r][c] is a number (0: measured, not
+ * used) or null (nothing measured there: hatched, "geen metingen"). A shade is
+ * its value against the largest value of the grid. It is a table, so a screen
+ * reader reads it cell by cell: every cell has its text (labels.cell), and
+ * every row takes the keyboard focus and says its summary (labels.row).
+ * opts: rows (row labels), cols (column labels, "" for none), caption (what
+ * the grid shows), labels { cell(r, from, to, v, max), row(r, values) } (from
+ * and to are column indexes, to exclusive; max is the largest value shown), legend (true for the default, or
+ * [{kind: "zero"|"low"|"high"|"none", text}]), compact (n: sum each n columns
+ * into one block, for a narrow screen; a block is null only when all its cells are),
+ * marks (optional, the same shape as cells: a count per cell, such as starts
+ * the user registered; a cell with a count gets a dot, the cell text gets the
+ * count as its sixth argument, and the default legend explains the dot).
+ * Returns the node.
+ */
+export function heatGrid(cells, opts = {}) {
+  const block = Math.max(1, Math.floor(opts.compact || 1));
+  const width = cells[0]?.length || 0;
+  const starts = [];
+  for (let c = 0; c < width; c += block) starts.push(c);
+  const grid = cells.map((row) => starts.map((c0) => {
+    const part = row.slice(c0, c0 + block).filter((v) => v != null);
+    return part.length ? part.reduce((a, b) => a + b, 0) : null;
+  }));
+  const max = Math.max(0, ...grid.flat().filter((v) => v != null));
+  const markGrid = (opts.marks || []).map((row) => starts.map((c0) => (row || []).slice(c0, c0 + block).reduce((a, b) => a + (b > 0 ? b : 0), 0)));
+  const anyMark = markGrid.some((row) => row.some((m) => m > 0));
+  const cellText = opts.labels?.cell || ((r, from, to, v) => (v == null ? "geen metingen" : String(v)));
+  const rowText = opts.labels?.row || null;
+
+  const head = html("tr", {}, html("th", { scope: "col" }),
+    ...starts.map((c0) => html("th", { scope: "col" }, opts.cols?.[c0] ?? "")));
+  const body = grid.map((row, r) => {
+    const tr = html("tr", { tabindex: "0" },
+      html("th", { scope: "row" }, opts.rows?.[r] ?? ""),
+      ...row.map((v, i) => {
+        const from = starts[i];
+        const mark = markGrid[r]?.[i] || 0;
+        const text = cellText(r, from, Math.min(from + block, width), v, max, mark);
+        const span = html("span", { class: v == null ? "hm none" : "hm", role: "img", "aria-label": text, title: text },
+          mark > 0 ? html("i", { class: "hm-dot", "aria-hidden": "true" }) : null);
+        if (v != null) span.style.setProperty("--v", max > 0 ? (v / max).toFixed(3) : "0");
+        return html("td", {}, span);
+      }));
+    if (rowText) tr.setAttribute("aria-label", rowText(r, cells[r]));
+    return tr;
+  });
+  const table = html("table", { class: `heatgrid${block > 1 ? " compact" : ""}` },
+    opts.caption ? html("caption", { class: "sr-only" }, opts.caption) : null,
+    html("thead", {}, head), html("tbody", {}, ...body));
+  table.style.setProperty("--cols", String(starts.length));
+  const legend = opts.legend === true ? (anyMark ? [...HEAT_LEGEND, HEAT_MARK_LEGEND] : HEAT_LEGEND) : opts.legend;
+  if (!legend) return table;
+  return html("div", { class: "heatgrid-wrap" }, table,
+    html("div", { class: "legend heatgrid-legend" }, ...legend.map((l) => html("span", {}, html("i", { class: `hm-key ${l.kind}`, "aria-hidden": "true" }), l.text))));
+}

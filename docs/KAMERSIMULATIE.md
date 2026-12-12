@@ -68,6 +68,17 @@ Een paar aandachtspunten:
 | `-heat-tau` | 45m | hoe snel CV en airco opwarmen (tijdconstante, kamertijd) |
 | `-ac-offset` | 1,3 | de kamer wordt zoveel kouder dan de ingestelde temperatuur van de airco (°C) |
 | `-tado-schedule` | 18 | temperatuur van het tado-schema (°C) |
+| `-mhi-schedule` | uit | de airco volgt een vast dagschema op de klok van de kamer (zie hieronder) |
+
+Met `-mhi-schedule` zet de simulator de airco zelf aan en uit, elke week
+hetzelfde (tijden in Nederlandse tijd, op de klok van de kamer, dus
+sneller met `-speed`): op werkdagen verwarmen van 06:30 tot 08:45 en van
+17:00 tot 22:30, in het weekend verwarmen van 08:00 tot 08:40 en koelen van
+13:00 tot 16:00. Zo laat de geschiedenis van de airco iets zien zonder dat
+je hem bedient. Zet de gateway de airco tussendoor anders, dan blijft dat
+staan tot de volgende omschakeltijd van het schema. Zonder de optie blijft
+de airco uit tot de gateway hem bedient. Gebruik de optie niet bij het
+testen van een automatisering die de airco bedient.
 
 Met een tijdconstante van 4 uur is na 4 uur kamertijd ongeveer twee derde
 van het verschil met de buitentemperatuur weg.

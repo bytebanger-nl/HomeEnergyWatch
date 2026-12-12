@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
@@ -49,13 +50,8 @@ func TestBuildHeatingOverAContractChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: ams}
-	env := Env{Calc: calc, Meter: "p1",
-		Quarters: func(context.Context, string, time.Time, time.Time) ([]store.Quarter, error) { return nil, nil },
-	}
-	set := Settings{
-		Profiles: []Profile{{Name: "Wasmachine", DurationMin: 60, EnergyKWh: 1}},
-		Heating:  &HeatingAssumptions{GasKWhPerM3: 9.77, BoilerEfficiency: 0.9, COP: 3},
-	}
+	env := Env{Calc: calc, Meter: "p1", Appliances: manualApps(manualApp("w", "Wasmachine", 60, 1))}
+	set := Settings{Heating: &HeatingAssumptions{GasKWhPerM3: 9.77, BoilerEfficiency: 0.9, COP: 3}}
 	res, err := Build(ctx, env, set, now, ams)
 	if err != nil {
 		t.Fatal(err)
@@ -93,9 +89,7 @@ func TestBuildHeatingNeedsAllPrices(t *testing.T) {
 	if err := st.SavePrices(ctx, prices.GasMarket, []store.MarketPrice{{Start: gasFrom, Duration: 24 * time.Hour, Value: 0.5, Source: "test"}}); err != nil {
 		t.Fatal(err)
 	}
-	env := Env{Calc: &costs.Calculator{Store: st, Contracts: contracts, Loc: ams}, Meter: "p1",
-		Quarters: func(context.Context, string, time.Time, time.Time) ([]store.Quarter, error) { return nil, nil },
-	}
+	env := Env{Calc: &costs.Calculator{Store: st, Contracts: contracts, Loc: ams}, Meter: "p1", Appliances: manualApps()}
 	res, err := Build(ctx, env, Settings{Heating: &HeatingAssumptions{GasKWhPerM3: 9.77, BoilerEfficiency: 0.9, COP: 3}}, now, ams)
 	if err != nil {
 		t.Fatal(err)
@@ -103,4 +97,19 @@ func TestBuildHeatingNeedsAllPrices(t *testing.T) {
 	if res.HeatingStatus != "no_prices" || res.Heating != nil {
 		t.Fatalf("status %s, want no_prices", res.HeatingStatus)
 	}
+}
+
+// manualApp is an appliance with a pinned manual energy and duration.
+func manualApp(id, name string, durationMin int, kwh float64) appliance.Effective {
+	c := appliance.Config{ID: id, Name: name, Type: appliance.TypeOther, Flex: appliance.Flex{Shiftable: true},
+		Manual: appliance.Manual{EnergyKWh: &kwh, DurationMin: &durationMin}, Pinned: []string{appliance.FieldEnergy, appliance.FieldDuration}}
+	if err := c.Normalize(); err != nil {
+		panic(err)
+	}
+	return appliance.Resolve(appliance.Appliance{Config: c, Revision: 1}, nil, 0)
+}
+
+// manualApps is an Env.Appliances of fixed appliances.
+func manualApps(apps ...appliance.Effective) func(context.Context) ([]appliance.Effective, error) {
+	return func(context.Context) ([]appliance.Effective, error) { return apps, nil }
 }

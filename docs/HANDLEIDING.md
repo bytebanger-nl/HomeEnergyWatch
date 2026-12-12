@@ -866,128 +866,378 @@ heeft een nep-mijn.ista.nl op :18081 (`HWLOCAL_ISTA_URL`, account
 
 ## Energieadvies
 
-Het energieadvies laat zien wanneer een apparaat het goedkoopst draait en of
-verwarmen met gas of met een warmtepomp (of airco) lager uitkomt. Het stuurt
-niets aan: er wordt geen apparaat geschakeld en geen regel geactiveerd.
+Het energieadvies laat per huishoudelijk apparaat zien wanneer het het
+goedkoopst draait, en of verwarmen met gas of met een warmtepomp (of airco)
+lager uitkomt. Het stuurt niets aan: er wordt geen apparaat geschakeld en geen
+regel geactiveerd. Het scherm (`#/advies`) heeft drie onderdelen: *Adviezen*,
+*Apparaten en profielen* en *Instellingen*.
 
-**Profielen.** Voeg per apparaat een profiel toe en wijzig het later met
-*Wijzigen*. Je kiest één van twee bronnen:
+### Apparaten en profielen
 
-- **Gekoppeld apparaat**: kies een stopcontact of kWh-meter. Het energieverbruik
-  per run wordt dan geschat uit de gemeten kwartieren van dat apparaat in de
-  laatste 14 dagen (alleen kwartieren waarin het apparaat draait; stand-by telt
-  niet mee). Een run telt alleen mee als hij wordt afgesloten door een volledig
-  gemeten stilstaand kwartier: een gat in de meting of een run die nog loopt aan
-  het eind van de periode, telt niet mee. Zijn er te weinig gemeten kwartieren (minstens 8), dan krijg je
-  geen advies voor dat profiel, met de reden erbij.
-- **Ingevoerd**: vul vermogen in kW of energie in kWh in (één van de twee).
+Een apparaat heeft een naam (1 tot 60 tekens, uniek), een soort en een manier
+van verbruiken:
 
-Een gekoppeld apparaat moet een stopcontact of kWh-meter zijn; een P1-meter
-kun je niet koppelen. Een profiel houdt zijn eigen identiteit: hernoemen of een
-ander profiel verwijderen verandert niet welk apparaat bij welk profiel hoort.
-Is het gekoppelde apparaat verwijderd, dan staat dat bij het profiel; andere
-profielen blijven gewoon werken.
+| Soort | Verbruik | Typische waarde (schatting) |
+|---|---|---|
+| Wasmachine | per cyclus | 0,5–1,2 kWh, 1u30–3u |
+| Droger | per cyclus | 0,8–4 kWh, 1–3u |
+| Vaatwasser | per cyclus | 0,9–1,3 kWh, 2u–3u30 |
+| Airco | variabel (per dag) | geen |
+| Boiler | continu (per dag) | geen |
+| Overig | per cyclus, continu of variabel (zelf kiezen) | geen |
 
-**Energiemeter.** Heb je één P1-meter, dan wordt die gebruikt. Heb je er meer,
-kies dan in *Energiemeter* welke de prijsberekening volgt. Zonder keuze krijg je
-een melding in plaats van een willekeurige meter.
+Grenzen: hoogstens 20 apparaten (die je zelf toevoegt; de omzetting van oude
+profielen kan er meer brengen), 4 tijdvensters per apparaat, 50 kW, 200 kWh
+per cyclus en een duur van hoogstens 24 uur in hele kwartieren.
 
-Verder: naam, looptijd in minuten (veelvoud van 15), eventueel wanneer het mag
-draaien (*beschikbaar*, mag over middernacht), stille uren, de tijd waarop het
-klaar moet zijn (*klaar om*, geldt voor de dag waarop de run start), de minimale
-besparing (standaard 5 cent) en of je een melding wilt. Grenzen: 200 kWh per run
-en 50 kW (een run van 200 kWh in een kwartier vraagt 800 kW en wordt geweigerd).
+**Meter.** Een apparaat kan een eigen meter hebben: een stopcontact (Energy
+Socket) of een kWh-meter, nooit een P1-meter.
 
-**Hoe het advies rekent.** Voor vandaag en morgen zoekt het advies de runs die
-aaneengesloten, binnen de beschikbaarheid en buiten de stille uren vallen en
-voor de *klaar om*-tijd van hun startdag eindigen. Het advies noemt:
+- **Alleen dit apparaat** op de meter: de app leert energie, duur, frequentie
+  en het tijdpatroon uit de gemeten kwartieren. Bij het koppelen leert hij
+  terug vanaf het eerste gemeten kwartier van die meter (in stukken van 31
+  dagen op de achtergrond, zodat het meten voorgaat).
+- **Gedeelde meter** (*Gedeelde meter* aangevinkt): er zitten meer apparaten
+  op. Een gedeelde meter levert geen eigen meetwaarden voor het apparaat; de
+  app leert dan alleen uit je registraties en handmatige waarden. Een meter
+  kan maar aan één apparaat tegelijk als eigen meter hangen; bij meer apparaten
+  markeer je hem bij allemaal als gedeeld.
+- **Geen meter**: vul de waarden zelf in of registreer het gebruik (zie
+  hieronder). Het totaalverbruik van de P1-meter wordt nooit gebruikt om het
+  verbruik van een apparaat te schatten: dat bleek te onnauwkeurig.
 
-- *Referentie*: de vroegste run van die dag (direct starten).
-- *Goedkoopste*: de goedkoopste run die op die dag begint.
-- Een verschuiving wordt alleen geadviseerd bij een besparing van minstens de
-  minimale besparing.
+**Bron van activiteit** (alleen bij variabel verbruik, zoals een airco). Een
+airco van een plugin waarbij *aan* betekent dat hij draait (MHI) kan de bron
+van activiteit van het apparaat zijn: zijn aan/uit-geschiedenis zegt wanneer
+het apparaat draaide. Alleen een airco met aan/uit-geschiedenis kan gekozen
+worden, en elke airco hoort bij hoogstens één apparaat. Heeft de airco een
+gekoppelde meter (bij de plugin), dan stelt de editor die meter voor.
 
-Een dag zonder advies zegt waarom: geen run past op die dag, of er is nog geen
-zekere prijs. Er wordt dan niets geraden.
+- Een **gebruiksperiode** loopt zolang de airco aan staat. Elke meting staat
+  voor de tijd tot de volgende; ontbreken metingen langer dan 3 keer het
+  meetinterval, dan is die tijd onbekend en eindigt de periode daar. Een
+  periode duurt hoogstens 24 uur (een langere wordt in stukken van 24 uur
+  geknipt). Per periode staat de **modus**: verwarmen, koelen of anders (wat
+  de airco het vaakst deed terwijl hij aan stond; de modus tijdens uit telt
+  niet).
+- De tijd waarin metingen van de airco er zijn telt als **waargenomen**: een
+  waargenomen dag zonder aan telt als nul voor de frequentie, het weekpatroon
+  en de uren aan per dag en per week.
+- Eén meting *aan* tussen metingen *uit* is ruis (een peiling die net een
+  schakelmoment ving) en telt als uit; een periode vraagt minstens twee
+  metingen aan op rij.
+- Zonder eigen meter wordt de activiteit vanzelf geanalyseerd tot het laatste
+  hele kwartier met een meting van de airco: een periode verschijnt zodra het
+  kwartier waarin hij eindigde voorbij is en er een latere meting is (binnen
+  ongeveer een kwartier, zonder *Opnieuw analyseren*). Met een eigen meter
+  wacht de analyse, net als bij andere apparaten, tot de kwartieren van de
+  meter vastliggen (ongeveer een uur).
+- Een frequentie (*per week*) volgt pas na minstens een dag waargenomen tijd
+  met minstens één helemaal waargenomen dag; daarvoor is hij onbekend. Dat
+  geldt voor elke bron.
+- **Energie komt nooit uit de activiteit.** Met een eigen meter is de energie
+  van een periode wat die meter in de periode mat, en het verbruik per dag
+  komt van volledig gemeten dagen. Zonder meter is het verbruik per dag een
+  aanname: het handmatige vermogen (zonder duur) × de geleerde uren aan per
+  dag (*handmatig*, nooit *gemeten*), of de handmatige energie per dag; zonder
+  een van beide is het onbekend.
+- Het verband met de buitentemperatuur wordt per modus geleerd (verwarmen en
+  koelen apart, alleen met een eigen meter).
+
+Kies je een andere meter, dan wordt de oude meetperiode afgesloten en blijft
+wat er geleerd is. Een andere bron van activiteit laat de app opnieuw leren,
+vanaf de oudste meting van de nieuwe bron als het apparaat nog geen meter of
+bron had. Een ander soort of verbruik laat de app opnieuw leren. Een
+verwijderde meter staat bij het apparaat; andere apparaten werken gewoon door.
+
+**Handmatige waarden.** Energie per keer óf vermogen met een duur (niet
+allebei; met een bron van activiteit mag het vermogen zonder duur), de duur, hoe vaak per week, op welke dagen, tijdvensters (wanneer
+het apparaat gebruikt wordt en mag draaien, mag over middernacht) en maanden.
+Het nominaal vermogen (typeplaatje) wordt getoond, maar nooit als gemiddelde
+gebruikt. *Typische waarde tonen* biedt de bandbreedte van de soort aan; neem
+je die over, dan rekent het advies ermee als schatting (*standaard*).
+
+**Flexibiliteit** leert de app nooit en verruimt hij nooit: of verschuiven mag,
+het maximale uitstel, *klaar om*, stille uren en (bij verwarmen en koelen)
+comfortgrenzen.
+
+### Automatisch leren
+
+Het leren gebeurt op de achtergrond, elke 5 minuten en zodra er nieuwe
+kwartieren zijn (ook na een late correctie of een CSV-import). Het resultaat
+wordt per apparaat in één keer opgeslagen. Het scherm en het advies lezen
+alleen dat opgeslagen profiel, nooit de ruwe meetdata.
+
+- **Cycli** (wassen, drogen, vaatwas, overig per cyclus): een kwartier is
+  actief boven een drempel per apparaat, net boven het eigen sluimerverbruik.
+  Een kwartier onder de drempel beëindigt de cyclus. Een korte pauze binnen
+  een programma (wasmachine en vaatwasser, hoogstens 15 minuten) wordt alleen
+  overbrugd als de minuutdata laten zien dat het apparaat niet 10 minuten
+  stilstond. Zonder minuutdata (geïmporteerde perioden, of ouder dan de
+  bewaartermijn) wordt nooit overbrugd. Een gat in de meting breekt de cyclus;
+  die cyclus telt niet mee.
+- **Continu en variabel** (boiler, airco): energie per dag en per actief uur.
+  Bij variabel verbruik leert de app ook het verband met de
+  buitentemperatuur (KNMI-daggemiddelde): minstens 20 gemeten dagen met
+  minstens 8 °C verschil. Hiervoor komt geen verschuifadvies. Met een bron
+  van activiteit (zie hierboven) leert de app ook de uren aan per dag en per
+  week, hoe vaak per week hij aangaat en het verband per modus.
+
+Alleen volledig gemeten kwartieren tellen. De app gebruikt drie perioden:
+28 dagen voor de frequentie (en om een veranderd gebruik te zien), 90 dagen
+voor energie, duur, spreiding en het weekpatroon (recente dagen wegen
+zwaarder), en 365 dagen alleen voor de maanden. Volledig gemeten dagen zonder
+gebruik tellen als nul; dagen zonder meting tellen niet mee.
+
+**Betrouwbaarheid** hangt af van het bewijs, niet van de verstreken tijd:
+
+| Niveau | Energie en duur | Frequentie | Tijdpatroon |
+|---|---|---|---|
+| In opbouw | minder dan 5 cycli | minder dan 14 dagen gemeten | minder dan 10 cycli |
+| Redelijk | 5 cycli | 14 dagen, 80 % gemeten | 10 cycli |
+| Hoog | 15 cycli met weinig spreiding | 28 dagen, 90 % gemeten | 25 cycli |
+
+Een apparaat dat nog leert, toont hoeveel bruikbare cycli (of dagen) er zijn
+en hoeveel er minstens nodig zijn.
+
+**Herkomst per waarde**: *gemeten* (eigen meter), *afgeleid* (uit
+registraties of berekend uit andere waarden), *handmatig*, *standaard* (de
+overgenomen typische waarde) of *onbekend*. Per waarde staat ook de
+betrouwbaarheid, het aantal waarnemingen, de periode en de spreiding (p10–p90).
+De status van een apparaat volgt daaruit: *Automatisch* (geleerd), *In
+opbouw*, *Handmatig* of *Gemengd*.
+
+**Welke waarde geldt**, van hoog naar laag: een vastgezette handmatige waarde,
+een geleerde waarde met minstens redelijke betrouwbaarheid, een niet
+vastgezette handmatige waarde, de overgenomen standaardwaarde, onbekend.
+
+**Vastzetten.** Energie, duur, frequentie en vermogen kun je vastzetten op je
+eigen waarde. De app leert dan op de achtergrond door; wijkt dat af, dan staat
+het eronder (*automatisch: …*). **Terug naar automatisch** heft alleen de
+vastzetting op. Het leren verandert nooit je eigen instellingen.
+
+**Gebruiksmomenten.** Het profiel toont de laatste momenten (50 per pagina).
+Per gemeten moment:
+
+- **Klopt**: bevestigen; de gemeten waarden gelden.
+- **Corrigeren**: begin, eind of energie aanpassen; jouw waarden gelden.
+- **Klopt niet**: het moment telt nergens mee, ook niet als het bij een nieuwe
+  analyse terugkomt.
+- **Splitsen** (op een kwartier) en **Samenvoegen met vorige**.
+
+Een oordeel blijft staan bij een nieuwe analyse: het gaat over naar de nieuwe
+meting die voor minstens de helft overlapt. Vindt een latere analyse de meting
+niet meer (een late correctie heeft hem gesplitst of weggehaald), dan blijft het
+oordeel bewaard en vraagt het profiel om te controleren.
+
+**Gebruik registreren** voegt zelf een moment toe: begin en eind of duur,
+eventueel de energie. Niet in de toekomst, hoogstens 24 uur en hoogstens 48 per
+dag. Overlapt het een andere registratie, dan wordt het geweigerd. Overlapt het
+een meting (of ligt het er minder dan 15 minuten naast), dan telt het als één
+moment met de gemeten tijd en energie; de registratie blijft zichtbaar als
+*gekoppeld aan meting*. Een registratie zonder meting in een gemeten periode
+telt mee voor het patroon en de frequentie, niet voor de energie. Alleen een
+registratie kun je verwijderen; een meting wijs je af.
+
+**Leren pauzeren, opnieuw analyseren, wissen** (⋯ bij het profiel):
+
+- **Pauzeren**: er wordt niets geleerd, maar de app onthoudt wat er nog moet
+  gebeuren. Na **Hervatten** wordt de achterstand verwerkt, ook na een herstart.
+- **Opnieuw analyseren**: alles vanaf het begin van het leren opnieuw. Dezelfde
+  data geven dezelfde cycli, ook nadat de minuutdata zijn opgeruimd.
+- **Leerhistorie wissen** (na bevestiging): de gemeten momenten en het geleerde
+  profiel verdwijnen en het leren begint opnieuw vanaf nu. Handmatige waarden
+  en registraties blijven, tenzij je *Handmatige waarden en registraties
+  bewaren* uitvinkt. Ruwe meetdata blijven altijd staan.
+
+**Verwijderen** van een apparaat verwijdert ook zijn meetperioden,
+gebruiksmomenten, profiel en oordelen. De meetdata van de meter blijven.
+
+Wijzigingen worden alleen opgeslagen als ze op de laatst geladen versie van het
+apparaat zijn gebaseerd. Is het intussen gewijzigd (ook in een ander venster),
+dan krijg je een melding en wordt niets overschreven.
+
+### Adviezen
+
+Voor vandaag en morgen (morgen zodra de prijzen bekend zijn, meestal na 13:00)
+zoekt het advies per apparaat met verbruik per cyclus de goedkoopste start.
+
+**Wat past.** Een start past als een run van de lange duur (p90) binnen een
+tijdvenster valt, buiten de stille uren blijft, hoogstens het maximale uitstel
+na de referentie (hieronder) begint en vóór *klaar om* van zijn startdag klaar
+is. Elk kwartier van de run moet daaraan voldoen, en de run moet eindigen
+vóór het eerste kwartier zonder bekende prijs. De duur telt daarbij in hele
+kwartieren, naar boven afgerond: een run van 50 minuten neemt 4 kwartieren in
+beslag, een van 61 minuten 5. De geleerde duur zie je wel op de minuut. Een
+uitloop breekt zo nooit een harde voorwaarde.
+
+**Referentie.** De gebruikelijke start uit het weekpatroon, als die op die dag
+aannemelijk is (een drukke cel, tijdpatroon minstens redelijk). Anders de
+vroegste run die past (direct starten). Het advies zegt welke van de twee het
+is.
+
+**Scenario's en bandbreedte.** Het advies rekent niet met één waarde, maar met
+hoogstens negen scenario's: energie, duur en verloop elk laag, midden en hoog
+(p10, p50, p90). Het verloop is de geleerde vorm van een cyclus; is die
+onbekend, dan gelijk verdeeld plus een variant met het meeste verbruik aan het
+begin en een aan het eind. Referentie en alternatief worden per scenario
+geprijsd. Een verschuiving wordt alleen geadviseerd als de **kleinste**
+besparing over alle scenario's minstens de minimale besparing is (standaard 5
+cent; onder *Instellingen* stel je de standaard voor alle apparaten in en per
+apparaat kun je hem overschrijven, tot € 10). Je ziet de besparing met de
+bandbreedte, bijvoorbeeld "ca. € 0,21 (€ 0,16–0,27)", en welke onzekerheid
+de doorslag gaf (energie, duur of verloop). Een handmatige waarde zonder
+spreiding is één punt met de herkomst *aanname*.
+
+**Geen advies** zegt waarom: het apparaat leert nog, de energie of duur is
+onbekend, de meter bestaat niet meer, verschuiven staat uit, het verbruik is
+continu of variabel, geen run past op die dag, of er is nog geen zekere prijs.
+Er wordt dan niets geraden.
 
 **Voorlopig advies.** Zolang nog niet alle prijzen bekend zijn voor een andere
 run van dezelfde dag die ook had kunnen passen, is de goedkoopste run
-*voorlopig*. Dat staat er uitdrukkelijk bij en er wordt geen verschuiving
-geadviseerd. Pas als alle kandidaten bekend zijn, is het advies definitief.
+*voorlopig*. Dat staat erbij en er wordt geen verschuiving geadviseerd.
 
-**Aanname: alleen stroom van het net.** Zonder die aanname is elke kostprijs een
-scenario: de teruglevering en eigen opwek die na de run komen, zijn niet bekend.
-Dan staat bij de run *scenario* en het bedrag tegenover direct starten, met het
-verschil, zonder verschuiving. Vink je *Alleen stroom van het net* aan bij
-*Energiemeter en aannames* (geen zonnepanelen, geen batterij), dan is de kostprijs
-definitief, behalve in 2026 met een gat in de gemeten salderingsstand: dan blijft
-het een scenario. Het advies toont welke aanname er geldt.
+**Standaarden voor nieuwe apparaten.** Onder *Instellingen* kies je of een
+nieuw apparaat met een meter meteen begint met leren (standaard aan), of het
+standaard meldingen krijgt (standaard uit) en de standaard minimale besparing.
+Wat je bij het toevoegen zelf invult, gaat voor.
 
-**Voorwaardelijk advies.** Een scenario of een advies met een gat in de
-salderingsstand van 2026 staat bij de run als *voorwaardelijk*. Zo'n advies wordt
-nooit als melding verstuurd.
+**Energiemeter en aanname.** Heb je één P1-meter, dan wordt die gebruikt voor
+de prijsberekening. Heb je er meer, kies er dan één onder *Instellingen*; zonder
+keuze krijg je een melding in plaats van een willekeurige meter. Zonder de
+aanname *Alleen stroom van het net* is elke kostprijs een scenario: de
+teruglevering en eigen opwek die na de run komen, zijn niet bekend. Vink je die
+aan (geen zonnepanelen, geen batterij), dan is de kostprijs definitief, behalve
+in 2026 met een gat in de gemeten salderingsstand. Een scenario of zo'n gat
+maakt het advies *voorwaardelijk*; dan wordt er niet verschoven en geen melding
+gestuurd.
 
-**Kosten en voorbehoud.** Een run wordt geprijsd als geheel, niet als een
-prijs per kWh maal het verbruik. Elk kwartier van de run telt mee met de
-prijs van dat kwartier, de salderingsstand van het jaar en wat er eerder die
-dag of het jaar al is ingevoerd of teruggeleverd. Bij saldering geldt dat
-teruglevering die al is gebruikt, niet nog eens verrekend wordt. Daardoor kan
-een run die over een salderingsgrens loopt duurder uitvallen dan de losse
-kWh-prijs. Het advies rekent met gelijkmatig verbruik over de run en zonder
-vaste kosten, eigen opwek of export die nog moet komen. De bedragen zijn daarom
-een voorbeeldrekening, geen belofte.
+**Kosten en voorbehoud.** Een run wordt via de kostenberekening als geheel
+geprijsd, niet als een prijs per kWh maal het verbruik: elk kwartier telt mee
+met de prijs van dat kwartier, de salderingsstand van het jaar en wat er eerder
+die dag of dat jaar al is ingevoerd of teruggeleverd. Een run die over een
+salderingsgrens loopt, kan daardoor duurder uitvallen dan de losse kWh-prijs.
+Vaste kosten, eigen opwek en export die nog moet komen, tellen niet mee. De
+bedragen zijn een voorbeeldrekening, geen belofte. Bij elk advies staan de
+prijsbron (contracten, markt, hoeveel kwartieren bekend zijn en tot wanneer),
+de herkomst van de energie en de betrouwbaarheid.
 
-Bij elk profiel staan de **prijsbron** (contracten, markt, hoeveel kwartieren
-bekend zijn en tot wanneer), de **datakwaliteit** (bij een gekoppeld apparaat
-het aantal gemeten kwartieren en de periode) en de **geldigheid**: tot wanneer de
-schatting geldig is en tot wanneer de prijzen bekend zijn. Daarna wordt geen
-advies gegeven. Het advies is van het moment waarop het is berekend
-(*Advies van ...*).
+**Oordeel.** Met *Relevant*, *Niet relevant*, *Gepland* en *Uitgevoerd* laat
+je weten wat je met een advies deed. Het laatste oordeel per apparaat en dag
+telt; oordelen worden 400 dagen bewaard. Uit klikken wordt niets afgeleid.
 
-**Meldingen.** Een melding is optioneel per profiel. Ze gaat via dezelfde
-pushmeldingen als de regels, dus alleen naar apps waar meldingen aan staan. Een
-melding:
+**Conceptautomatisering.** Zit het apparaat op een schakelbaar stopcontact,
+dan opent *Conceptautomatisering* de editor met een automatisering die het
+stopcontact op het adviesmoment aanzet. Die is nog niet opgeslagen: controleer
+en bewaar hem zelf.
+
+### Meldingen
+
+Een melding is per apparaat optioneel en staat standaard uit. Ze gaat via
+dezelfde pushmeldingen als de regels, dus alleen naar apps waar meldingen aan
+staan. Een melding:
 
 - wordt alleen gestuurd voor een **definitief** advies met een verschuiving,
-  dus alleen met de aanname *alleen stroom van het net*; niet voor een voorlopig,
-  voorwaardelijk of scenario-advies;
-- komt hooguit twee uur voor de goedkoopste start, en maar één keer per profiel
-  per startdag. Een run die kort na middernacht start, is al op de avond ervoor
-  in het advies te zien, en de melding wordt dan ook op die avond gestuurd;
+  dus alleen met de aanname *alleen stroom van het net*; niet voor een
+  voorlopig of voorwaardelijk advies;
+- gebruikt de minimale besparing van het apparaat, over alle scenario's;
+- komt hooguit twee uur voor de goedkoopste start, en maar één keer per
+  apparaat per startdag. Een run die kort na middernacht start, wordt al op de
+  avond ervoor gemeld;
 - wordt eerst vastgelegd en dan verstuurd. Een herstart of een mislukte
-  verzending leidt daarom niet tot een tweede melding; een melding die niet
-  is afgeleverd, wordt niet opnieuw geprobeerd. Afleveren is niet gegarandeerd.
-- wordt niet verstuurd als het profiel tussen het berekenen en het versturen de
-  melding heeft uitgezet.
+  verzending leidt daarom niet tot een tweede melding; een melding die niet is
+  afgeleverd, wordt niet opnieuw geprobeerd. Afleveren is niet gegarandeerd;
+- wordt niet verstuurd als de melding van het apparaat tussen het berekenen en
+  het versturen is uitgezet.
+
+### Verwarming, batterij en zon
 
 **Verwarming.** Dit is een scenario bij een gelijkmatige warmtevraag over de
 gasdag, geen actueel advies: het hangt af van hoeveel warmte je werkelijk nodig
-hebt en wanneer. Vul je eigen aannames in: de gasenergie-inhoud (staat op de
-gasnota, 8 tot 12 kWh per m³), het ketelrendement (0,5 tot 1,1) en de COP
-van de warmtepomp of airco (1 tot 8). De vergelijking gebruikt de gasdag
-(06:00 tot 06:00) die nu loopt: de gasprijs van die dag en het gemiddelde van
-de stroomprijs over dezelfde periode, uit één prijsberekening. Ook bij een
-contractwissel binnen de gasdag gelden beide prijzen over dezelfde periode; dat
-wordt vermeld. Dat vereist prijzen voor het hele tijdvak. Je ziet de
-omslagprijs en de uitkomst bij een COP en ketelrendement iets lager en hoger.
-Bij een gasprijs van nul of een stroomprijs van nul is er geen omslagpunt-COP.
-Het is een rekenvergelijking, geen comfortgarantie.
+hebt en wanneer. Vul onder *Instellingen* je eigen aannames in: de
+gasenergie-inhoud (staat op de gasnota, 8 tot 12 kWh per m³), het
+ketelrendement (0,5 tot 1,1) en de COP van de warmtepomp of airco (1 tot 8).
+De vergelijking gebruikt de gasdag (06:00 tot 06:00) die nu loopt: de gasprijs
+van die dag en het gemiddelde van de stroomprijs over dezelfde periode, uit één
+prijsberekening. Ook bij een contractwissel binnen de gasdag gelden beide
+prijzen over dezelfde periode; dat wordt vermeld. Dat vereist prijzen voor het
+hele tijdvak. Je ziet de omslagprijs en de uitkomst bij een COP en
+ketelrendement iets lager en hoger. Bij een gasprijs of stroomprijs van nul is
+er geen omslagpunt-COP. Het is een rekenvergelijking, geen comfortgarantie.
+Eerder of later verwarmen of koelen adviseert de app niet: daarvoor ontbreken
+comfortgrenzen en het warmteverlies van de woning. Het temperatuurverband van
+een airco is alleen informatie.
 
 **Batterij en zon.** Hiervoor is geen advies: er ontbreken een laadtoestand,
 rendementen, vermogensgrenzen, slijtagekosten en de salderings- of
-exportregels. Die worden niet verzonnen; het detailscherm zegt wat er ontbreekt.
+exportregels. Die worden niet verzonnen; het scherm zegt wat er ontbreekt.
 
-**Dashboard, verversen en opslaan.** De tegel *Energieadvies* staat standaard
-verborgen; zet hem aan via *Aanpassen*. Een dashboard dat je eerder hebt
-opgeslagen, toont de tegel daarna ook verborgen tot je hem zelf aanzet. Het
-advies wordt ververst op elk kwartier van de klok en bij terugkeren naar het
-scherm. Instellingen worden alleen opgeslagen als ze nog op de laatst geladen
-versie zijn gebaseerd. Is er in de tussentijd iets gewijzigd (ook in een ander
-browservenster), dan krijg je een melding, laadt het scherm de nieuwe
-instellingen en blijven je ingevulde waarden staan om opnieuw te bekijken.
-Er wordt niet automatisch opnieuw opgeslagen. Na een mislukte verversing blijft
-het oude advies staan, met de melding dat het verouderd kan zijn; vensters die
-al zijn begonnen of na *geldig tot* liggen, worden niet als actueel getoond.
+### Dashboard en verversen
+
+De tegel *Energieadvies* staat standaard verborgen; zet hem aan via
+*Aanpassen*. Een dashboard dat je eerder hebt opgeslagen, toont de tegel daarna
+ook verborgen tot je hem zelf aanzet. De tegel toont het eerstvolgende zekere
+advies, of waarom er nu geen is (de app leert nog, met de voortgang, geen
+verschuiving nodig, of nog geen prijzen of metingen).
+
+Het advies wordt ververst op elk kwartier van de klok, bij terugkeren naar het
+scherm en zodra een apparaatprofiel is bijgewerkt. Na een mislukte verversing
+blijft het oude advies staan, met de melding dat het verouderd kan zijn;
+vensters die al zijn begonnen of na *geldig tot* liggen, worden niet als
+actueel getoond. Instellingen (meter, aanname, verwarming) worden alleen
+opgeslagen als ze op de laatst geladen versie zijn gebaseerd; anders laadt het
+scherm de nieuwe instellingen en blijven je ingevulde waarden staan om opnieuw
+te bekijken.
+
+### Overgang van de oude profielen
+
+Profielen uit de vorige versie (onder de adviesinstellingen) worden bij de
+eerste start eenmalig apparaten, zonder verlies:
+
+- elk profiel wordt een apparaat van de soort *Overig* met hetzelfde id en
+  dezelfde naam (een dubbele naam krijgt " (2)"), zodat al verstuurde meldingen
+  niet opnieuw komen. Heeft een ander apparaat dat id al, dan krijgt het
+  omgezette apparaat een nieuw id; een melding die vandaag al onder het oude id
+  ging, komt ook dan niet opnieuw. Het apparaat onthoudt in `migrated_from`
+  uit welk profiel het komt;
+- elk profiel wordt omgezet, ook als er daarmee meer dan 20 apparaten zijn: de
+  grens van 20 geldt alleen voor apparaten die je zelf toevoegt;
+- vermogen, energie en looptijd worden vastgezette handmatige waarden;
+- de beschikbaarheid wordt een tijdvenster; stille uren, *klaar om*, minimale
+  besparing en melding gaan mee;
+- een gekoppeld apparaat wordt de meter vanaf zijn eerste gemeten kwartier, met
+  leren aan. De vastgezette looptijd blijft gelden; wat de app leert, staat
+  ernaast als *automatisch*;
+- stille uren met hetzelfde begin en eind golden in de vorige versie nooit en
+  vervallen dus;
+- een waarde die een apparaat niet kent (bijvoorbeeld een beschikbaarheid met
+  hetzelfde begin en eind, waarmee de vorige versie nooit een advies gaf) gaat
+  niet verloren: het apparaat bewaart haar letterlijk met de reden en staat op
+  *controleren*. Gaat het om looptijd, vermogen, energie, beschikbaarheid,
+  stille uren, *klaar om* of minimale besparing, dan staat *verschuiven* uit
+  tot je het apparaat hebt bekeken, zodat er geen advies komt dat de vorige
+  versie niet gaf. *Controleren* verdwijnt zodra je het apparaat opslaat of de
+  melding wegklikt.
+
+De omzetting is één geheel: pas als elk profiel een apparaat heeft, wordt ze
+als klaar gemarkeerd. Lukt dat niet (bijvoorbeeld omdat de meetgeschiedenis
+van een gekoppeld apparaat niet te lezen is), dan probeert de gateway het bij
+de volgende start opnieuw, zonder apparaten dubbel toe te voegen.
+
+Meter, aanname *alleen stroom van het net* en verwarming blijven in de
+adviesinstellingen. De oude instellingen worden bewaard (sleutel `advice_v1`),
+en vóór de migratie van het databaseschema wordt zoals altijd een back-up
+gemaakt.
+
+**API voor één release.** `GET /api/advice` houdt zijn sleutels en krijgt er
+alleen velden bij. `GET /api/advice/settings` geeft nog één release de uit de
+apparaten afgeleide `profiles` (alleen lezen) met `"profiles_deprecated":
+true`. Een `PUT` met dezelfde `profiles` wordt geaccepteerd en de profielen
+genegeerd, zodat een open oud tabblad de meter of verwarming nog kan opslaan;
+met gewijzigde `profiles` volgt `409` en wordt niets opgeslagen (de app
+herlaadt dan). Een volgende release haalt `profiles` weg; beheer apparaten
+via `/api/appliances` (zie de API-tabel).
 
 Nog niet beschikbaar: een automatische schakeling op basis van het advies. Het
 advies stuurt nooit zelf een apparaat aan.
@@ -1792,12 +2042,20 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 |---|---|
 | `GET /api/info` | versie, interval, TLS-stand |
 | `GET /api/devices` | alle apparaten met laatste meting en vandaag-totalen |
-| `GET /api/stream` | server-sent events: `snapshot` (met `controls`: de lopende en recente opdrachten), daarna onder meer `device` / `removed` / `plugin` / `control` (de voortgang van een opdracht) |
+| `GET /api/stream` | server-sent events: `snapshot` (met `controls`: de lopende en recente opdrachten), daarna onder meer `device` / `removed` / `plugin` / `control` (de voortgang van een opdracht) / `appliances` (`{"id","revision"}`: een apparaat van het energieadvies is gewijzigd of opnieuw geanalyseerd) |
 | `POST /api/devices` `{"host"}` | apparaat toevoegen op IP |
 | `GET /api/outages?device&days=30` | wanneer een apparaat (HomeWizard of plugin; zonder `device` alle apparaten) niet bereikbaar was in de laatste `days` dagen, nieuwste eerst: `count`, `unread`, `total_s`, `to` en `outages` (`device_id`, `start`, `end` (leeg: nog steeds), `cut` (de gateway stopte tijdens de storing), `message`, `read`) |
 | `POST /api/outages/read` `{"device","until"}` | storingen (van één apparaat of alle) die vóór `until` begonnen als gelezen markeren |
-| `GET /api/advice` | energieadvies: per profiel het advies voor vandaag en morgen, de verwarmingsvergelijking en tot wanneer de prijzen bekend zijn (alleen-lezen) |
-| `GET /api/advice/settings`, `PUT /api/advice/settings` `{"revision","settings":{"profiles","heating"}}` | profielen en verwarmingsaannames opslaan (gevalideerd; `400` met de reden; `409` als de instellingen intussen zijn gewijzigd) |
+| `GET /api/advice` | energieadvies: per apparaat (`appliance`: `id`, `type`, `icon`; de naam staat in `profile.name`, de stand in `status`) het advies voor vandaag en morgen met `confidence`, `usual` (het gebruikelijke moment), per dag `saving_range`, `scenarios`, `decisive` (welke onzekerheid beslist), `reference_kind` (`usual` of `earliest`; ontbreekt op een dag zonder referentie) en `feedback`; daarnaast `appliances_learning`, `status_counts`, de verwarmingsvergelijking en tot wanneer de prijzen bekend zijn. Leest alleen gepubliceerde profielen, nooit kwartier- of minuutdata (alleen-lezen) |
+| `GET /api/advice/settings`, `PUT /api/advice/settings` `{"revision","settings":{"meter","import_only","heating","learn_new","notify_default","min_saving_eur"}}` | meter, alleen-afname-verklaring, verwarmingsaannames en de standaarden voor apparaten opslaan: `learn_new` (nieuw apparaat leert meteen; standaard `true`; geldt als `learning` bij `POST /api/appliances` ontbreekt), `notify_default` (standaard `false`; geldt als `notify` ontbreekt) en `min_saving_eur` (drempel voor apparaten zonder eigen drempel, 0–10, standaard 0,05). GET geeft ze altijd met waarde; een PUT zonder deze velden laat ze staan (gevalideerd; `400` met de reden; `409` als de instellingen intussen zijn gewijzigd). **Verouderd:** `profiles`. GET geeft één release lang de uit de apparaten afgeleide `profiles` terug met `"profiles_deprecated": true`; een PUT met ongewijzigde `profiles` wordt geaccepteerd (de profielen worden genegeerd), met gewijzigde `profiles` volgt `409` ("Profielen worden nu beheerd onder Apparaten en profielen; herlaad de app."). Profielen beheer je onder `/api/appliances` |
+| `POST /api/advice/feedback` `{"appliance_id","day","verdict"}` | oordeel over een advies (`relevant`, `not_relevant`, `planned`, `done`; het laatste telt, bewaard 400 dagen); `204`, `400` bij een onbekend oordeel of een dag buiten de periode, `404` bij een onbekend apparaat |
+| `GET /api/appliances` | de apparaten van het energieadvies (`appliances`: `id`, `name`, `type`, `usage`, `revision`, `source`, `activity` (`{"plugin_device_id","name"}`: de bron van activiteit met de naam van het plugin-apparaat, leeg als dat nu niet bekend is; of `null`), `learning`, `status` (`auto`, `learning`, `manual`, `mixed` of `relearning`: opnieuw analyseren na een andere meter, een ander type of gebruik, of een heranalyse; een geregistreerd of beoordeeld gebruiksmoment doet dat niet; tot die analyse klaar is tellen de eerder geleerde waarden niet, handmatige en standaardwaarden wel; de registraties blijven bewaard), `attention` (altijd een lijst; `["migration"]` zolang een omgezet apparaat waarden heeft om te controleren, anders `[]`), `confidence`, `summary` (met `active_hours_day`: uren aan per dag, of `null`; en `per_week_bound`: `"min"` als `per_week` een ondergrens is uit alleen registraties, anders weggelaten; ook met `per_week` `null` als de registraties nog minder dan een dag beslaan), `shift_off_reason` (`"migration"` als de omzetting verschuiven heeft uitgezet; blijft na het wegklikken van de melding en verdwijnt pas als de gebruiker verschuiven aanzet; anders weggelaten), `progress`, `analysed_at`), de `types` met hun typische bandbreedte, de `activity_sources` (airco's die bron van activiteit kunnen zijn: `id`, `name`, `plugin`, `linked_meter_id`: de gekoppelde meter of `null`; altijd een lijst) en de `limits` (`max_appliances` 20, `max_windows` 4, `max_registrations_per_day` 48; `max_appliances` geldt voor toevoegen, de omzetting van oude profielen kan er meer brengen) |
+| `POST /api/appliances` `{"appliance":{…}}` | apparaat toevoegen (`name`, `type`, `usage`, `source` (eigen stekker of kWh-meter, optioneel `shared`), `activity` (`{"plugin_device_id"}`: een van de `activity_sources` met aan/uit-geschiedenis, alleen bij variabel verbruik; `manual.power_kw` mag dan zonder `duration_min`), `manual`, `pinned`, `use_default`, `flex`, `notify`, `min_saving_eur`); `201` met `{"appliance","revision"}`, `400` met de reden (o.a. dubbele naam, meter al in gebruik, P1 als meter, bron van activiteit onbekend, zonder geschiedenis of al in gebruik) |
+| `GET /api/appliances/{id}`, `PUT /api/appliances/{id}` `{"revision","appliance"}`, `DELETE /api/appliances/{id}?revision=N` | één apparaat lezen, wijzigen of verwijderen (met zijn gebruiksmomenten en profiel); `409` als het intussen is gewijzigd, `404` als het niet bestaat. Een andere meter sluit de oude meetperiode af; een ander type of gebruik of een andere bron van activiteit leert opnieuw. Een apparaat waarvan de omzetting verschuiven uitzette heeft in `appliance` en in het profiel `shift_off_reason: "migration"` (alleen de app zet het). Een omgezet apparaat heeft in `appliance` ook `migrated_from` (id van het oude profiel) en, zolang er iets te controleren is, `migration`; beide zet alleen de omzetting (een client kan ze niet zetten) en een `PUT` wist `migration` |
+| `GET /api/appliances/{id}/profile?before=` | het geleerde profiel (`status` als in de lijst; bij `relearning` zijn de geleerde waarden onbekend en zijn `heatmap`, `months`, `temperature` en `usual` leeg tot de nieuwe analyse klaar is): velden met herkomst, zekerheid, steekproef, periode en bandbreedte (`bound`: `"min"` bij een ondergrens, zoals `per_week` uit alleen registraties met hoogstens zekerheid `low`; anders weggelaten), `heatmap` (`starts` en `active` alleen uit gemeten uren, `null`: niet gemeten, dus onbekend, ook als er een registratie in valt; `registered`: het aantal geregistreerde starts buiten de gemeten uren, `null`: geen), `months` (bij alleen registraties het aantal met `coverage` 0 en `complete` `false`), `temperature` (met een bron van activiteit die van de modus met het meeste verbruik, `mode` `"heat"` of `"cool"`), `temperatures` (het verband per modus, altijd een lijst; leeg zonder bron van activiteit), met een bron van activiteit ook de velden `active_hours_day` (uur/dag), `active_hours_week` (uur/week) en `per_week`, en `kwh_per_day` zonder meter met herkomst `manual` en `detail` `{"power_kw","active_hours_day"}`, `why` (`from`/`to` `null` vóór de eerste analyse), `usual`, `progress` en de gebruiksmomenten (50 per pagina, nieuwste eerst; `next_before` is een ondoorzichtige verwijzing naar de volgende pagina; een samengevoegd moment heeft in `merged` het id van het moment waarin het opging, anders `null`, en is nooit `linked`; een periode van activiteit heeft `origin` `"activity"`, `kwh` alleen van een eigen meter (anders `null`) en `mode` `"heat"`, `"cool"` of `"other"` (weggelaten als onbekend)). `migration`: `{"kept":[{"field","value","reason"}]}` met de waarden van het oude profiel die het apparaat niet kent (`field` is de sleutel uit het oude profiel, `value` de oorspronkelijke JSON-waarde), anders `null` |
+| `POST /api/appliances/{id}/events` `{"start","end" of "duration_min","kwh"}` | gebruiksmoment registreren (niet in de toekomst, hoogstens 24 uur, hoogstens 48 per dag); `201`, `409` met `event` bij overlap met een registratie |
+| `PUT /api/appliances/{id}/events/{eid}` `{"action",…}`, `DELETE /api/appliances/{id}/events/{eid}` | oordeel over een moment: `confirm` (een meting of periode van activiteit), `correct` (`start`, `end`, `kwh`), `reject`, `split` (`at`; een meting op een kwartier), `merge` (`with`). Alleen een registratie kan verwijderd worden; een meting wijs je af. Een oordeel blijft staan bij een nieuwe analyse |
+| `POST /api/appliances/{id}/learning` `{"action","keep_manual"}` | leren `pause`, `resume`, `reanalyse` of `reset` (`keep_manual`: handmatige waarden houden), of `dismiss_migration` (de te controleren waarden van de omzetting wegklikken; nieuwe revisie); geeft de samenvatting van het apparaat terug |
 | `GET /api/notices?days=30` | berichten over wat misging (`kind`: `report`, `backup`, `control`, `login`, `plugin`; `title`, `text`, `first`, `last`, `count`, `read`), nieuwste eerst, met `unread` en `to` |
 | `POST /api/notices/read` `{"until"}` | berichten die vóór `until` voor het laatst gebeurden als gelezen markeren |
 | `GET /api/inbox` | wat ongelezen is, voor het belletje: `unread`, `outages`, `notices` en per apparaat `devices` (`unread`, `open`) |
@@ -1933,6 +2191,26 @@ sluit; hooguit vijf minuten per opdracht.
   van certmagic en libdns, maar nog niet getest tegen een echt domein.
 - Import ondersteunt de kwartierexports van de HomeWizard-app; exports van
   netbeheerders of leveranciers nog niet.
+- Energieadvies: alleen een apparaat met een eigen stekker of kWh-meter leert
+  cycli uit metingen. Een gedeelde meter (`shared`) of de P1-meter wordt niet
+  ontleed; zulke apparaten leren alleen van registraties. Een pauze binnen een
+  cyclus (bijvoorbeeld een wasmachine die laat weken) wordt alleen
+  overbrugd als er minuutdata zijn zonder stilstand van 10 minuten; zonder
+  minuutdata blijven het twee cycli. Na het opschonen van minuutdata
+  (`HWLOCAL_RETENTION_DAYS`) blijft een eerder overbrugde cyclus heel.
+- Energieadvies: de temperatuurrelatie van een airco gebruikt de
+  buitentemperatuur van het gekozen KNMI-station; of hij koelt of verwarmt
+  (`mode`) is alleen bekend met een bron van activiteit en een eigen meter,
+  anders blijft het leeg. De aan/uit-geschiedenis van een bron van
+  activiteit wordt opgeschoond met de minuutdata (`HWLOCAL_RETENTION_DAYS`):
+  eerder gevonden perioden en waargenomen dagen blijven, maar een periode die
+  bij de oudste bewaarde meting al aan stond (of bij de eerste meting van
+  een nieuwe airco) telt niet mee. Na het aanmaken analyseert de
+  gateway de historie in stukken van 31 dagen op de achtergrond; een jaar
+  historie duurt zo enkele minuten.
+- Energieadvies: `profiles` in `/api/advice/settings` is verouderd en
+  verdwijnt in een volgende release; de oorspronkelijke profielen van vóór
+  de omzetting staan bewaard in de instelling `advice_v1`.
 - Gas wordt per uitleesmoment vastgelegd, niet op de tijdstempel van de
   gasmeter; kwartierwaarden voor gas kunnen daardoor tot 5 minuten (DSMR 5)
   of een uur (DSMR 4) verschuiven.

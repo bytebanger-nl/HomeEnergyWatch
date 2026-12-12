@@ -477,6 +477,103 @@ var migrations = []string{
 		plugin_device_id TEXT PRIMARY KEY REFERENCES plugin_devices(id) ON DELETE CASCADE,
 		sensor_id        TEXT NOT NULL REFERENCES plugin_devices(id) ON DELETE CASCADE
 	);`,
+
+	// 30: household appliances of the energy advice (see package
+	// appliance): the user's configuration, the meters that measured them
+	// (half-open periods), the observed moments of use (measured cycles and
+	// registrations, with the user's judgement), what each local day was
+	// measured, and the published learned profile with its learning state
+	// (revision, epoch, dirty range and watermark)
+	`CREATE TABLE appliances (
+		id         TEXT PRIMARY KEY,
+		name       TEXT NOT NULL,
+		type       TEXT NOT NULL,
+		config     TEXT NOT NULL DEFAULT '{}',
+		learning   TEXT NOT NULL DEFAULT 'on',
+		learn_from INTEGER NOT NULL,
+		revision   INTEGER NOT NULL DEFAULT 1,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	);
+	CREATE UNIQUE INDEX appliances_name ON appliances (name COLLATE NOCASE);
+	CREATE TABLE appliance_sources (
+		appliance_id TEXT NOT NULL REFERENCES appliances(id) ON DELETE CASCADE,
+		device_id    TEXT NOT NULL,
+		shared       INTEGER NOT NULL DEFAULT 0,
+		from_s       INTEGER NOT NULL,
+		to_s         INTEGER,
+		PRIMARY KEY (appliance_id, from_s)
+	);
+	CREATE INDEX appliance_sources_device ON appliance_sources (device_id);
+	CREATE TABLE appliance_events (
+		id           TEXT PRIMARY KEY,
+		appliance_id TEXT NOT NULL REFERENCES appliances(id) ON DELETE CASCADE,
+		origin       TEXT NOT NULL,
+		start        INTEGER NOT NULL,
+		end_s        INTEGER NOT NULL,
+		kwh          REAL,
+		shape        TEXT,
+		device_id    TEXT,
+		quality      TEXT NOT NULL DEFAULT '',
+		user_state   TEXT NOT NULL DEFAULT 'none',
+		user_start   INTEGER,
+		user_end     INTEGER,
+		user_kwh     REAL,
+		merged_into  TEXT,
+		orphan       INTEGER NOT NULL DEFAULT 0,
+		created_at   INTEGER NOT NULL,
+		UNIQUE (appliance_id, origin, start)
+	);
+	CREATE INDEX appliance_events_start ON appliance_events (appliance_id, start);
+	CREATE TABLE appliance_coverage (
+		appliance_id TEXT NOT NULL REFERENCES appliances(id) ON DELETE CASCADE,
+		day          TEXT NOT NULL,
+		measured     TEXT NOT NULL,
+		active       TEXT NOT NULL,
+		kwh          REAL NOT NULL DEFAULT 0,
+		dropped      INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (appliance_id, day)
+	) WITHOUT ROWID;
+	CREATE TABLE appliance_profiles (
+		appliance_id TEXT PRIMARY KEY REFERENCES appliances(id) ON DELETE CASCADE,
+		revision     INTEGER NOT NULL DEFAULT 0,
+		epoch        INTEGER NOT NULL DEFAULT 0,
+		dirty_from   INTEGER,
+		dirty_seq    INTEGER NOT NULL DEFAULT 0,
+		analysed_to  INTEGER NOT NULL DEFAULT 0,
+		profile      TEXT NOT NULL DEFAULT '',
+		analysed_at  INTEGER
+	);`,
+
+	// 31: the user's explicit feedback on an advice, per appliance and day
+	// (the last verdict counts; pruned after a year and a month)
+	`CREATE TABLE advice_feedback (
+		appliance_id TEXT NOT NULL REFERENCES appliances(id) ON DELETE CASCADE,
+		day          TEXT NOT NULL,
+		verdict      TEXT NOT NULL,
+		at           INTEGER NOT NULL,
+		PRIMARY KEY (appliance_id, day)
+	) WITHOUT ROWID;`,
+
+	// 32: the learning generation of an appliance (SA R4): bumped whenever
+	// learning starts over (meter, type or usage, re-analysis, reset), so a
+	// reader uses a published profile only when it was learned in the
+	// current generation. A profile published before has no learn_epoch
+	// (read as 0): it is current (0) only when it was published on the
+	// profile row's current epoch; otherwise the generation starts at 1 and
+	// the profile waits for the next analysis.
+	`ALTER TABLE appliances ADD COLUMN learn_epoch INTEGER NOT NULL DEFAULT 0;
+	UPDATE appliances SET learn_epoch = coalesce((SELECT CASE WHEN json_valid(p.profile)
+		THEN CASE WHEN json_extract(p.profile, '$.epoch') = p.epoch THEN 0 ELSE 1 END ELSE 0 END
+		FROM appliance_profiles p WHERE p.appliance_id = appliances.id), 0);`,
+
+	// 33: activity of an appliance from a plugin device's on/off history
+	// (SA R5): the mode of an activity moment (heat, cool, other; '' for
+	// any other event), and per day the minutes its own meter measured
+	// completely ('' for the rows before: the same as measured, which then
+	// came from that meter)
+	`ALTER TABLE appliance_events ADD COLUMN mode TEXT NOT NULL DEFAULT '';
+	ALTER TABLE appliance_coverage ADD COLUMN metered TEXT NOT NULL DEFAULT '';`,
 }
 
 // migrate brings the schema up to date. Before changing an existing

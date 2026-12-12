@@ -7,12 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/gateway"
 	"github.com/bytebanger-nl/homeenergywatch/internal/history"
@@ -55,20 +57,31 @@ func adviceServer(t *testing.T) (*Server, *store.Store, http.Handler) {
 	s := &Server{Manager: mgr, Recorder: rec, Hub: gateway.NewHub(), Log: log, Web: fstest.MapFS{},
 		Contracts: contracts, Costs: &costs.Calculator{Store: st, Contracts: contracts, Loc: time.UTC,
 			Now: func() time.Time { return time.Date(2026, 9, 1, 10, 7, 0, 0, time.UTC) }}}
+	s.Appliances = &appliance.Service{Store: st, Loc: time.UTC, Log: log, Device: s.applianceDevice}
+	if err := s.Appliances.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
 	return s, st, s.Handler()
 }
 
-func readRevision(t *testing.T, h http.Handler) (string, map[string]any) {
+func readSettings(t *testing.T, h http.Handler) (string, map[string]any, map[string]any) {
 	t.Helper()
 	w := do(h, "GET", "/api/advice/settings", "127.0.0.1:1", "", nil)
 	var got struct {
 		Revision string         `json:"revision"`
 		Settings map[string]any `json:"settings"`
 	}
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Revision == "" {
+	var all map[string]any
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || json.Unmarshal(w.Body.Bytes(), &all) != nil || got.Revision == "" {
 		t.Fatalf("settings: %d %s", w.Code, w.Body)
 	}
-	return got.Revision, got.Settings
+	return got.Revision, got.Settings, all
+}
+
+func readRevision(t *testing.T, h http.Handler) (string, map[string]any) {
+	t.Helper()
+	rev, set, _ := readSettings(t, h)
+	return rev, set
 }
 
 // The settings and their revision in one answer belong together: the revision
@@ -76,7 +89,7 @@ func readRevision(t *testing.T, h http.Handler) (string, map[string]any) {
 func TestAdviceSettingsRevisionAndConflict(t *testing.T) {
 	_, _, h := adviceServer(t)
 	rev, _ := readRevision(t, h)
-	body := `{"revision":"` + rev + `","settings":{"profiles":[{"name":"Vaatwasser","duration_min":60,"power_kw":1.2,"from":"08:00","until":"22:00"}]}}`
+	body := `{"revision":"` + rev + `","settings":{"meter":"p1","import_only":true}}`
 	w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", body, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("save: %d %s", w.Code, w.Body)
@@ -93,14 +106,14 @@ func TestAdviceSettingsRevisionAndConflict(t *testing.T) {
 	if w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", body, nil); w.Code != http.StatusConflict {
 		t.Fatalf("stale save: %d, want 409", w.Code)
 	}
-	bad := `{"revision":"` + saved.Revision + `","settings":{"profiles":[{"name":"x","duration_min":7,"power_kw":1}]}}`
+	bad := `{"revision":"` + saved.Revision + `","settings":{"meter":"skt"}}`
 	if w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", bad, nil); w.Code != http.StatusBadRequest {
-		t.Fatalf("invalid save: %d, want 400", w.Code)
+		t.Fatalf("socket as meter: %d, want 400", w.Code)
 	}
 }
 
 // Concurrent saves from the same revision: exactly one succeeds, the others get
-// 409, and the stored settings are the winner's.
+// 409.
 func TestAdviceConcurrentSavesOneWinner(t *testing.T) {
 	_, _, h := adviceServer(t)
 	rev, _ := readRevision(t, h)
@@ -110,7 +123,7 @@ func TestAdviceConcurrentSavesOneWinner(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			body := `{"revision":"` + rev + `","settings":{"profiles":[{"name":"P` + itoa(int64(i)) + `","duration_min":60,"power_kw":1}]}}`
+			body := `{"revision":"` + rev + `","settings":{"import_only":` + strconv.FormatBool(i%2 == 0) + `}}`
 			codes <- do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", body, nil).Code
 		}(i)
 	}
@@ -131,77 +144,89 @@ func TestAdviceConcurrentSavesOneWinner(t *testing.T) {
 	}
 }
 
-// A linked device's run is the median of its measured runs over the last 14
-// days; a profile whose run length differs from the measured runs gets no
-// estimate, and a P1 meter cannot be linked. Nothing is refused for a gone
-// device's link: that is shown on the profile.
-func TestAdviceLinkedDeviceAndNoData(t *testing.T) {
-	_, st, h := adviceServer(t)
-	now := time.Now()
-	base := now.Add(-13 * 24 * time.Hour).Truncate(costs.SlotStep)
-	var qs []store.Quarter
-	for q := base; q.Before(now.Truncate(costs.SlotStep)); q = q.Add(costs.SlotStep) {
-		v := 0.0
-		qs = append(qs, store.Quarter{DeviceID: "skt", Start: q, ImportKWh: &v, ExportKWh: &v, Quality: history.QualityComplete, Coverage: 1})
+// createAppliance posts an appliance and returns its id and revision.
+func createAppliance(t *testing.T, h http.Handler, body string) (string, int64) {
+	t.Helper()
+	w := do(h, "POST", "/api/appliances", "127.0.0.1:1", body, nil)
+	var got struct {
+		Appliance struct {
+			ID string `json:"id"`
+		} `json:"appliance"`
+		Revision int64 `json:"revision"`
 	}
-	// three runs of two hours (8 quarter hours of 0.5 kWh), on different days
-	for _, at := range []int{10, 300, 600} {
-		for i := 0; i < 8; i++ {
-			v := 0.5
-			qs[at+i].ImportKWh = &v
-		}
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Appliance.ID == "" {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
-	if err := st.SaveQuarters(context.Background(), qs); err != nil {
-		t.Fatal(err)
+	return got.Appliance.ID, got.Revision
+}
+
+const vaatwasser = `{"appliance":{"name":"Vaatwasser","type":"dishwasher","manual":{"power_kw":1.2,"duration_min":60,"windows":[{"from":"08:00","until":"22:00"}]},"pinned":["energy_kwh","duration_min"],"flex":{"shiftable":true}}}`
+
+// One release of compatibility (report §4.6a): GET gives the profiles
+// derived from the appliances and says they are deprecated; an old app that
+// sends them back unchanged saves, a change is refused with 409, and
+// settings without profiles save as before.
+func TestAdviceSettingsProfilesDeprecated(t *testing.T) {
+	_, _, h := adviceServer(t)
+	createAppliance(t, h, vaatwasser)
+	rev, set, all := readSettings(t, h)
+	if all["profiles_deprecated"] != true {
+		t.Fatalf("profiles_deprecated missing: %v", all)
 	}
-	rev, _ := readRevision(t, h)
-	body := `{"revision":"` + rev + `","settings":{"profiles":[` +
-		`{"name":"Droger","device_id":"skt","duration_min":120},` +
-		`{"name":"Afwas","device_id":"skt","duration_min":60}]}}`
-	if w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", body, nil); w.Code != http.StatusOK {
-		t.Fatalf("save: %d %s", w.Code, w.Body)
+	profiles, _ := set["profiles"].([]any)
+	if len(profiles) != 1 || profiles[0].(map[string]any)["name"] != "Vaatwasser" {
+		t.Fatalf("derived profiles %v", set["profiles"])
 	}
-	rev, _ = readRevision(t, h)
-	lamp := `{"revision":"` + rev + `","settings":{"profiles":[{"name":"Lamp","device_id":"p1","duration_min":60}]}}`
-	if w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", lamp, nil); w.Code != http.StatusBadRequest {
-		t.Fatalf("P1 link: %d %s, want 400", w.Code, w.Body)
-	}
-	w := do(h, "GET", "/api/advice", "127.0.0.1:1", "", nil)
+	set["import_only"] = true
+	same, _ := json.Marshal(map[string]any{"revision": rev, "settings": set})
+	w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", string(same), nil)
 	if w.Code != http.StatusOK {
-		t.Fatalf("advice: %d %s", w.Code, w.Body)
+		t.Fatalf("unchanged profiles: %d %s", w.Code, w.Body)
 	}
+	rev, set, _ = readSettings(t, h)
+	if set["import_only"] != true {
+		t.Fatal("the rest of the settings was not saved")
+	}
+	profiles[0].(map[string]any)["duration_min"] = 90
+	set["profiles"] = profiles
+	changed, _ := json.Marshal(map[string]any{"revision": rev, "settings": set})
+	w = do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", string(changed), nil)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Apparaten en profielen") {
+		t.Fatalf("changed profiles: %d %s, want 409", w.Code, w.Body)
+	}
+	delete(set, "profiles")
+	none, _ := json.Marshal(map[string]any{"revision": rev, "settings": set})
+	if w := do(h, "PUT", "/api/advice/settings", "127.0.0.1:1", string(none), nil); w.Code != http.StatusOK {
+		t.Fatalf("without profiles: %d %s", w.Code, w.Body)
+	}
+}
+
+// The advice is planned per appliance, and only reads the published
+// profiles.
+func TestAdvicePerAppliance(t *testing.T) {
+	_, _, h := adviceServer(t)
+	id, _ := createAppliance(t, h, vaatwasser)
+	w := do(h, "GET", "/api/advice", "127.0.0.1:1", "", nil)
 	var res struct {
 		Profiles []struct {
+			Status    string `json:"status"`
+			Appliance struct {
+				ID string `json:"id"`
+			} `json:"appliance"`
 			Profile struct {
 				ID string `json:"id"`
 			} `json:"profile"`
-			Status string `json:"status"`
-			Reason string `json:"reason"`
-			Energy struct {
-				Kind      string  `json:"kind"`
-				KWhPerRun float64 `json:"kwh_per_run"`
-			} `json:"energy"`
 		} `json:"profiles"`
 		ValidUntil time.Time `json:"valid_until"`
 		Timezone   string    `json:"timezone"`
 	}
-	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
-		t.Fatal(err)
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil {
+		t.Fatalf("advice: %d %s", w.Code, w.Body)
 	}
-	if len(res.Profiles) != 2 {
-		t.Fatalf("profiles %s", w.Body)
+	if len(res.Profiles) != 1 || res.Profiles[0].Appliance.ID != id || res.Profiles[0].Profile.ID != id || res.Profiles[0].Status == "insufficient_data" {
+		t.Fatalf("advice %s", w.Body)
 	}
-	droger, afwas := res.Profiles[0], res.Profiles[1]
-	if droger.Profile.ID == "" || afwas.Profile.ID == "" || droger.Profile.ID == afwas.Profile.ID {
-		t.Fatalf("profile ids not assigned: %+v %+v", droger.Profile, afwas.Profile)
-	}
-	if droger.Status != "ok" || droger.Energy.Kind != "measured" || droger.Energy.KWhPerRun < 3.99 || droger.Energy.KWhPerRun > 4.01 {
-		t.Fatalf("linked device: %+v, want 4 kWh per two hour run", droger)
-	}
-	if afwas.Status != "insufficient_data" || !strings.Contains(afwas.Reason, "looptijd") {
-		t.Fatalf("run length 60 against measured 120 minutes: %+v", afwas)
-	}
-	if !res.ValidUntil.After(now) || res.Timezone != "UTC" {
+	if !res.ValidUntil.After(time.Now()) || res.Timezone != "UTC" {
 		t.Fatalf("valid until %v, timezone %q", res.ValidUntil, res.Timezone)
 	}
 }
@@ -216,7 +241,7 @@ func TestAdviceNeedsTheMeter(t *testing.T) {
 }
 
 // The import-only statement is stored with the settings and is the assumption
-// the advice reports: without it every cost is a scenario.
+// the advice reports.
 func TestAdviceImportOnlyIsStoredAndReported(t *testing.T) {
 	_, _, h := adviceServer(t)
 	rev, _ := readRevision(t, h)
@@ -229,5 +254,24 @@ func TestAdviceImportOnlyIsStoredAndReported(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil || w.Code != http.StatusOK || !res.ImportOnly {
 		t.Fatalf("advice import_only: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAdviceFeedback(t *testing.T) {
+	_, _, h := adviceServer(t)
+	id, _ := createAppliance(t, h, vaatwasser)
+	today := time.Now().UTC().Format(time.DateOnly)
+	for _, c := range []struct {
+		body string
+		code int
+	}{
+		{`{"appliance_id":"` + id + `","day":"` + today + `","verdict":"planned"}`, http.StatusNoContent},
+		{`{"appliance_id":"` + id + `","day":"` + today + `","verdict":"maybe"}`, http.StatusBadRequest},
+		{`{"appliance_id":"` + id + `","day":"2020-01-01","verdict":"done"}`, http.StatusBadRequest},
+		{`{"appliance_id":"missing","day":"` + today + `","verdict":"done"}`, http.StatusNotFound},
+	} {
+		if w := do(h, "POST", "/api/advice/feedback", "127.0.0.1:1", c.body, nil); w.Code != c.code {
+			t.Errorf("%s: %d %s, want %d", c.body, w.Code, w.Body, c.code)
+		}
 	}
 }

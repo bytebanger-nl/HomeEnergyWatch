@@ -2,14 +2,16 @@ package advice
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"sync"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
@@ -18,14 +20,18 @@ import (
 const settingKey = "advice"
 
 // Env is what the advice reads: the cost calculator, the energy meter the
-// caller resolved, the measured quarter hours of linked devices and devices.
+// caller resolved, the appliances with their published profiles (one read,
+// no measurements), devices and the user's feedback.
 type Env struct {
 	Calc  *costs.Calculator
 	Meter string // the P1 meter whose net-metering position prices the energy
-	// Quarters returns the measured quarter hours of a device in [from, to).
-	Quarters func(ctx context.Context, deviceID string, from, to time.Time) ([]store.Quarter, error)
+	// Appliances returns the appliances with their effective profiles.
+	Appliances func(ctx context.Context) ([]appliance.Effective, error)
 	// Device looks a device up (nil: device links are not checked).
 	Device Devices
+	// Feedback returns the user's verdicts by appliance id and day from day
+	// on (nil: none).
+	Feedback func(ctx context.Context, day string) (map[string]string, error)
 }
 
 // saveMu makes the check of the revision and the write one step.
@@ -60,13 +66,10 @@ func LoadStored(ctx context.Context, st *store.Store) (Stored, error) {
 }
 
 func decodeStored(raw string) (Stored, error) {
-	s := Stored{Settings: Settings{Profiles: []Profile{}}, Revision: revisionOf(raw)}
+	s := Stored{Revision: revisionOf(raw)}
 	if raw != "" {
 		if err := json.Unmarshal([]byte(raw), &s.Settings); err != nil {
 			return Stored{}, err
-		}
-		if s.Settings.Profiles == nil {
-			s.Settings.Profiles = []Profile{}
 		}
 	}
 	return s, nil
@@ -74,8 +77,10 @@ func decodeStored(raw string) (Stored, error) {
 
 // SaveStored validates set against the stored settings and stores it. base is
 // the revision the caller read: when the stored settings differ, ErrChanged.
-// Profiles without an id get one. The check, the validation and the write are
-// one step under saveMu. It returns the value written, with its revision, read
+// Profiles are never stored (the appliances own them); until the #143
+// profiles are migrated, the stored ones are kept as they are, so a save
+// before a successful migration loses none. The check, the
+// validation and the write are one step under saveMu. It returns the value written, with its revision, read
 // back from the same bytes.
 func SaveStored(ctx context.Context, st *store.Store, base string, set Settings, dev Devices) (Stored, error) {
 	saveMu.Lock()
@@ -87,18 +92,13 @@ func SaveStored(ctx context.Context, st *store.Store, base string, set Settings,
 	if base != cur.Revision {
 		return Stored{}, ErrChanged
 	}
-	if set.Profiles == nil {
-		set.Profiles = []Profile{}
+	set.Profiles = nil // the appliances own the profiles now
+	if done, err := st.Setting(ctx, migratedKey); err != nil {
+		return Stored{}, err
+	} else if done != migratedFlag {
+		set.Profiles = cur.Settings.Profiles
 	}
-	for i := range set.Profiles {
-		if set.Profiles[i].ID == "" {
-			id, err := newID()
-			if err != nil {
-				return Stored{}, err
-			}
-			set.Profiles[i].ID = id
-		}
-	}
+	set.keepDefaults(cur.Settings)
 	if err := set.Validate(cur.Settings, dev); err != nil {
 		return Stored{}, InvalidError{err}
 	}
@@ -110,15 +110,6 @@ func SaveStored(ctx context.Context, st *store.Store, base string, set Settings,
 		return Stored{}, err
 	}
 	return decodeStored(string(raw))
-}
-
-// newID is a random profile id.
-func newID() (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(b), nil
 }
 
 // InvalidError means the settings were refused by validation (the user's input).
@@ -158,6 +149,10 @@ type Result struct {
 	HeatingFrom   time.Time     `json:"heating_from"`
 	HeatingTo     time.Time     `json:"heating_to"`
 	Battery       BatteryStatus `json:"battery"`
+	// AppliancesLearning counts the appliances whose profile is still being
+	// built; StatusCounts counts the appliances per status.
+	AppliancesLearning int            `json:"appliances_learning"`
+	StatusCounts       map[string]int `json:"status_counts"`
 }
 
 // BatteryStatus says battery and solar advice is not available, and what is missing.
@@ -178,18 +173,54 @@ type PriceSource struct {
 	Basis string `json:"basis"`
 }
 
+// Estimate is the learned run of an appliance with a meter: its energy, the
+// usable cycles it rests on, their duration, the coverage and the period.
+type Estimate struct {
+	KWhPerRun    float64   `json:"kwh_per_run"`
+	Runs         int       `json:"runs"`
+	RunMinutes   int       `json:"run_minutes"`
+	Coverage     float64   `json:"coverage"`
+	MeasuredFrom time.Time `json:"measured_from"`
+	MeasuredTo   time.Time `json:"measured_to"`
+}
+
 // EnergySource says where a profile's energy comes from.
 type EnergySource struct {
-	Kind       string    `json:"kind"`                // manual, measured
+	Kind       string    `json:"kind"`                // manual, measured, derived, default
 	DeviceID   string    `json:"device_id,omitempty"` // linked devices
 	DeviceName string    `json:"device_name,omitempty"`
 	KWhPerRun  float64   `json:"kwh_per_run"`
 	Estimate   *Estimate `json:"estimate,omitempty"`
 }
 
-// ProfileAdvice is the advice for one profile. Status: ok, insufficient_data
-// (a linked device has too few measured runs; Reason says why) or
-// device_missing (the linked device is gone or cannot be linked).
+// Statuses of a profile's advice.
+const (
+	StatusOK               = "ok"
+	StatusInsufficientData = "insufficient_data" // energy or duration not known well enough yet
+	StatusDeviceMissing    = "device_missing"    // the linked meter is gone or cannot be linked
+	StatusNoShift          = "no_shift"          // continuous or variable use: no shift is advised
+	StatusNotShiftable     = "not_shiftable"     // the user does not allow a shift
+)
+
+// ApplianceRef names the appliance of an advice.
+type ApplianceRef struct {
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	Icon string `json:"icon"`
+}
+
+// UsualRef is the usual moment of an appliance: a clock range on a weekday
+// (nil: every day), with how many starts fell in it of how many that day.
+type UsualRef struct {
+	Start   string `json:"start"`
+	End     string `json:"end"`
+	Weekday *int   `json:"weekday"`
+	Count   int    `json:"count"`
+	Of      int    `json:"of"`
+}
+
+// ProfileAdvice is the advice for one appliance. Profile is its #143 form;
+// Status says whether there is an advice and Reason why not.
 type ProfileAdvice struct {
 	Profile      Profile      `json:"profile"`
 	Status       string       `json:"status"`
@@ -198,6 +229,9 @@ type ProfileAdvice struct {
 	DecidedUntil time.Time    `json:"decided_until"`
 	Days         []DayAdvice  `json:"days"`
 	Price        PriceSource  `json:"price"`
+	Appliance    ApplianceRef `json:"appliance"`
+	Confidence   string       `json:"confidence"`
+	Usual        *UsualRef    `json:"usual"`
 }
 
 // Build computes the advice at now from one price set: every profile and the
@@ -231,10 +265,27 @@ func Build(ctx context.Context, env Env, set Settings, now time.Time, loc *time.
 	}
 	res.PricesKnownTo = firstUnknown(upcoming)
 
-	for _, p := range set.Profiles {
-		pa, err := profileAdvice(ctx, env, p, prices, upcoming, days, now, loc)
-		if err != nil {
+	apps, err := env.Appliances(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var feedback map[string]string
+	if env.Feedback != nil {
+		if feedback, err = env.Feedback(ctx, days[0].Format("2006-01-02")); err != nil {
 			return nil, err
+		}
+	}
+	res.StatusCounts = map[string]int{}
+	for _, e := range apps {
+		res.StatusCounts[e.Status]++
+		if e.Progress != nil {
+			res.AppliancesLearning++
+		}
+		pa := profileAdvice(env, e, set.DefaultSaving(), prices, upcoming, days, now, loc)
+		for i := range pa.Days {
+			if v, ok := feedback[e.Config.ID+"|"+pa.Days[i].Day]; ok {
+				pa.Days[i].Feedback = &v
+			}
 		}
 		res.Profiles = append(res.Profiles, pa)
 	}
@@ -245,46 +296,100 @@ func Build(ctx context.Context, env Env, set Settings, now time.Time, loc *time.
 	return res, nil
 }
 
-// profileAdvice decides one profile: its energy (given, or measured for a linked
-// device) and its runs on the days in days.
-func profileAdvice(ctx context.Context, env Env, p Profile, prices costs.PriceSet, upcoming []costs.QuarterPrice, days []time.Time, now time.Time, loc *time.Location) (ProfileAdvice, error) {
-	pa := ProfileAdvice{Profile: p, Status: "ok", Price: priceSource(upcoming)}
-	planned := p
-	if p.DeviceID == "" {
-		pa.Energy = EnergySource{Kind: "manual", KWhPerRun: p.Energy()}
-	} else {
-		pa.Energy = EnergySource{Kind: "measured", DeviceID: p.DeviceID}
+// profileAdvice decides one appliance from its effective profile: its
+// energy, duration and shape with their uncertainty, and its runs on the
+// days in days.
+func profileAdvice(env Env, e appliance.Effective, minSaving float64, prices costs.PriceSet, upcoming []costs.QuarterPrice, days []time.Time, now time.Time, loc *time.Location) ProfileAdvice {
+	c := e.Config
+	p := derivedProfile(c)
+	pa := ProfileAdvice{Profile: p, Status: StatusOK, Price: priceSource(upcoming),
+		Appliance: ApplianceRef{ID: c.ID, Type: string(c.Type), Icon: e.Info.Icon}, Confidence: string(e.Confidence)}
+	if u := e.Usual; u != nil {
+		pa.Usual = &UsualRef{Start: u.From, End: u.Until, Weekday: u.Weekday, Count: u.Count, Of: u.Of}
+	}
+	pa.Energy = EnergySource{Kind: string(e.Energy.Origin), KWhPerRun: e.Energy.P50}
+	if e.Source != nil {
+		pa.Energy.DeviceID = e.Source.DeviceID
+	}
+	refuse := func(status, reason string) ProfileAdvice {
+		pa.Status, pa.Reason, pa.Days = status, reason, noDays(days, loc)
+		return pa
+	}
+	if e.Source != nil && !e.Source.Shared {
 		info, ok := DeviceInfo{}, false
 		if env.Device != nil {
-			info, ok = env.Device(p.DeviceID)
+			info, ok = env.Device(e.Source.DeviceID)
 		}
-		if !ok || !linkable[info.Kind] {
-			pa.Status, pa.Reason = "device_missing", "het gekoppelde apparaat bestaat niet meer of kan niet gekoppeld worden; kies het opnieuw"
-			pa.Days = noDays(days, loc)
-			return pa, nil
+		if !ok || (info.Kind != "socket" && info.Kind != "kwh") {
+			return refuse(StatusDeviceMissing, "de gekoppelde meter bestaat niet meer of kan niet gekoppeld worden; kies hem opnieuw")
 		}
 		pa.Energy.DeviceName = info.Name
-		from := now.AddDate(0, 0, -MeasureDays)
-		qs, err := env.Quarters(ctx, p.DeviceID, from, now)
-		if err != nil {
-			return pa, err
-		}
-		est, reason := EstimateRun(qs, p.DurationMin, from, now)
-		if reason == "" && (est.KWhPerRun > MaxEnergyKWh || est.KWhPerRun*60/float64(p.DurationMin) > MaxPowerKW) {
-			reason = "de gemeten energie per run ligt buiten de grenzen (200 kWh, 50 kW)"
-		}
-		if reason != "" {
-			pa.Status, pa.Reason = "insufficient_data", reason
-			pa.Days = noDays(days, loc)
-			return pa, nil
-		}
-		pa.Energy.KWhPerRun = est.KWhPerRun
-		pa.Energy.Estimate = &est
-		planned.EnergyKWh, planned.PowerKW = est.KWhPerRun, 0
 	}
-	out := Plan(planned, prices, days, now, loc)
+	switch {
+	case c.Usage == appliance.UsageVariable:
+		return refuse(StatusNoShift, "Eerder of later verwarmen of koelen adviseren we niet: daarvoor ontbreken comfortgrenzen en het warmteverlies van de woning.")
+	case c.Usage == appliance.UsageContinuous:
+		return refuse(StatusNoShift, "Voor continu verbruik geven we geen verschuifadvies.")
+	case !c.Flex.Shiftable:
+		return refuse(StatusNotShiftable, "Verschuiven staat uit voor dit apparaat.")
+	case !e.Energy.Known || !e.Duration.Known:
+		return refuse(StatusInsufficientData, insufficientReason(e))
+	case e.Energy.P90 > appliance.MaxEnergyKWh || e.Energy.P90*60/math.Max(e.Duration.P10, float64(ClockStep/time.Minute)) > appliance.MaxPowerKW:
+		return refuse(StatusInsufficientData, "de energie per cyclus ligt buiten de grenzen (200 kWh, 50 kW)")
+	}
+	if e.Energy.Origin == appliance.OriginMeasured && e.Profile != nil {
+		est := Estimate{KWhPerRun: e.Energy.P50, Runs: e.Cycles, RunMinutes: int(e.Duration.P50), Coverage: e.Profile.Why.Coverage}
+		if w := e.Profile.Why; w.From != nil && w.To != nil {
+			est.MeasuredFrom, est.MeasuredTo = *w.From, *w.To
+		}
+		for _, f := range e.Fields {
+			if f.Key == appliance.FieldEnergy && f.Period != nil {
+				est.MeasuredFrom, est.MeasuredTo = f.Period.From, f.Period.To
+			}
+		}
+		pa.Energy.Estimate = &est
+	}
+	if pa.Profile.DurationMin == 0 {
+		pa.Profile.DurationMin = int(e.Duration.P50)
+	}
+	out := Plan(jobOf(e, minSaving), prices, days, now, loc)
 	pa.DecidedUntil, pa.Days = out.DecidedUntil, out.Days
-	return pa, nil
+	return pa
+}
+
+// insufficientReason says what is missing to advise an appliance.
+func insufficientReason(e appliance.Effective) string {
+	if e.Status == appliance.StatusRelearning {
+		return "het profiel wordt opnieuw geanalyseerd na een wijziging"
+	}
+	if pr := e.Progress; pr != nil {
+		return fmt.Sprintf("profiel in opbouw: %d van minstens %d bruikbare %s", pr.Usable, pr.Needed, pr.Unit)
+	}
+	if !e.Energy.Known {
+		return "de energie per cyclus is onbekend; vul een waarde in of koppel een meter"
+	}
+	return "de duur van een cyclus is onbekend; vul een duur in"
+}
+
+// jobOf is the job of an appliance; minSaving is the threshold when the
+// appliance has none of its own. Its run lengths are whole quarter hours,
+// rounded up (appliance.QuartersFor).
+func jobOf(e appliance.Effective, minSaving float64) Job {
+	c := e.Config
+	j := Job{
+		Energy:   [3]float64{e.Energy.P10, e.Energy.P50, e.Energy.P90},
+		Quarters: [3]int{appliance.QuartersFor(e.Duration.P10), appliance.QuartersFor(e.Duration.P50), appliance.QuartersFor(e.Duration.P90)},
+		Shapes:   e.Shapes, Windows: c.Manual.Windows, QuietFrom: c.Flex.QuietFrom, QuietUntil: c.Flex.QuietUntil,
+		Deadline: c.Flex.Deadline, MinSaving: minSaving, UsualStarts: e.UsualStarts,
+	}
+	if c.MinSavingEUR != nil && *c.MinSavingEUR > 0 {
+		j.MinSaving = *c.MinSavingEUR
+	}
+	if d := c.Flex.MaxDelayMin; d != nil {
+		delay := time.Duration(*d) * time.Minute
+		j.MaxDelay = &delay
+	}
+	return j
 }
 
 func noDays(days []time.Time, loc *time.Location) []DayAdvice {

@@ -8,11 +8,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
 // notifiedKey is the settings-table key of the notices already sent: one key
-// per profile and start day.
+// per appliance (the id of its #143 profile after the migration) and start
+// day.
 const notifiedKey = "advice_notified"
 
 // Notice is one notification: the cheapest run of a profile starts soon, and
@@ -63,8 +65,8 @@ func Notices(res *Result, now time.Time, loc *time.Location, sent map[string]boo
 				Profile:   p.Name,
 				Title:     "Energieadvies: " + p.Name,
 				// the notice names the assumption its final cost rests on
-				Body: fmt.Sprintf("Start om %s: %s voor de run, %s minder dan direct starten (aanname: alleen stroom van het net).",
-					start.In(loc).Format("15:04"), euro(d.Best.EUR), euro(d.SavingEUR)),
+				Body: fmt.Sprintf("Start om %s: %s voor de run, %s minder dan %s (aanname: alleen stroom van het net).",
+					start.In(loc).Format("15:04"), euro(d.Best.EUR), euro(d.SavingEUR), compared(d.ReferenceKind)),
 				Tag:   "advice-" + p.ID,
 				Start: start,
 				Key:   key,
@@ -73,6 +75,15 @@ func Notices(res *Result, now time.Time, loc *time.Location, sent map[string]boo
 		}
 	}
 	return out
+}
+
+// compared names what the saving of a notice is measured against: the
+// usual start of the appliance, or starting at once.
+func compared(kind string) string {
+	if kind == RefUsual {
+		return "je gebruikelijke start"
+	}
+	return "direct starten"
 }
 
 // euro formats an amount in Dutch notation: "€ 0,23".
@@ -103,12 +114,16 @@ func (n *Notifier) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !anyNotify(set.Settings) {
-		return nil
-	}
 	env, err := n.Env(set.Settings)
 	if err != nil {
 		return nil // no meter (yet): nothing to decide
+	}
+	apps, err := env.Appliances(ctx)
+	if err != nil {
+		return err
+	}
+	if !anyNotify(apps) {
+		return nil
 	}
 	res, err := Build(ctx, env, set.Settings, now, n.Loc)
 	if err != nil {
@@ -120,7 +135,7 @@ func (n *Notifier) Tick(ctx context.Context) error {
 	}
 	pruneNotified(sent, now, n.Loc)
 	for _, notice := range Notices(res, now, n.Loc, sent) {
-		if !stillNotify(ctx, n.Store, notice.ProfileID) {
+		if !stillNotify(ctx, env, notice.ProfileID) {
 			continue
 		}
 		sent[notice.Key] = true
@@ -136,16 +151,16 @@ func (n *Notifier) Tick(ctx context.Context) error {
 	return nil
 }
 
-// stillNotify reports whether the profile still exists and still asks for a
-// notification in the stored settings.
-func stillNotify(ctx context.Context, st *store.Store, profileID string) bool {
-	cur, err := LoadStored(ctx, st)
+// stillNotify reports whether the appliance still exists and still asks
+// for a notification in its stored configuration.
+func stillNotify(ctx context.Context, env Env, id string) bool {
+	apps, err := env.Appliances(ctx)
 	if err != nil {
 		return false
 	}
-	for _, p := range cur.Settings.Profiles {
-		if p.ID == profileID {
-			return p.Notify
+	for _, e := range apps {
+		if e.Config.ID == id {
+			return e.Config.Notify
 		}
 	}
 	return false
@@ -167,9 +182,9 @@ func (n *Notifier) Run(ctx context.Context, every time.Duration) {
 	}
 }
 
-func anyNotify(set Settings) bool {
-	for _, p := range set.Profiles {
-		if p.Notify {
+func anyNotify(apps []appliance.Effective) bool {
+	for _, e := range apps {
+		if e.Config.Notify {
 			return true
 		}
 	}
@@ -185,6 +200,32 @@ func pruneNotified(sent map[string]bool, now time.Time, loc *time.Location) {
 			delete(sent, k)
 		}
 	}
+}
+
+// aliasNotified copies the keys of the notices sent under an old
+// appliance id to its new id (renamed: old to new) in the stored JSON raw,
+// so a renamed appliance is not notified again for a day it already was.
+// The old keys stay: they may belong to the appliance that has that id now.
+func aliasNotified(raw string, renamed map[string]string) (string, error) {
+	sent := map[string]bool{}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &sent); err != nil {
+			return "", err
+		}
+	}
+	var add []string
+	for k := range sent {
+		if i := strings.LastIndex(k, "|"); i >= 0 {
+			if to, ok := renamed[k[:i]]; ok {
+				add = append(add, to+k[i:])
+			}
+		}
+	}
+	for _, k := range add {
+		sent[k] = true
+	}
+	out, err := json.Marshal(sent)
+	return string(out), err
 }
 
 func loadNotified(ctx context.Context, st *store.Store) (map[string]bool, error) {

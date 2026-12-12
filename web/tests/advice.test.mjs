@@ -1,14 +1,18 @@
 // Tests for the text the user reads on the energy advice: days, windows,
 // provisional and conditional wording, staleness, price source, measured
-// energy with its coverage, and the form payload.
+// energy with its coverage, the uncertainty of #174 (R5), and the dashboard
+// tile in each of its states (A1–A5), drawn on a small fake DOM so the null
+// bug of #174 (a bare null passed to replaceChildren) cannot come back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { install, Element } from "./fakedom.mjs";
 
-// The advice view imports the unsaved-changes guard, which registers a window
-// listener at load; the pure functions do not use the window.
-globalThis.window ??= { addEventListener() {}, removeEventListener() {} };
+// The views import the unsaved-changes guard, which registers a window
+// listener at load; the tile builds elements.
+install();
 const adv = await import("../static/advice.js");
-const { clockText, dayLine, energyText, priceText, heatingText, tileLines, dayKey, span, isCurrent, profilePayload, freshnessText, assumptionText } = adv;
+const { clockText, dayLine, energyText, priceText, heatingText, dayKey, span, isCurrent, freshnessText, assumptionText,
+  tileModel, tileContent, savingText, uncertaintyText, costText, confidenceChip, adviceDays, draftRule, usualLine } = adv;
 
 const tz = "Europe/Amsterdam";
 const today = "2026-06-10";
@@ -150,28 +154,207 @@ test("heating is a scenario for an even demand, and says so", () => {
   assert.match(t.cases[0], /COP lager \(COP 2,5, ketel 90%\): Gas is goedkoper/);
 });
 
-test("the dashboard tile shows one line per profile, the first day with a run", () => {
-  const res = {
-    timezone: tz, now: iso("2026-06-10T10:00:00+02:00"),
-    profiles: [{ profile: { name: "Wasmachine" }, days: [
-      { day: "2026-06-10", reason: "not_decided", best: null },
-      { ...final, day: "2026-06-11" },
-    ] }],
-  };
-  const lines = tileLines(res, tz, dayKey(res.now, tz), ctx);
-  assert.equal(lines[0].name, "Wasmachine");
-  assert.equal(lines[0].tone, "good");
+// ---------- #174: uncertainty, reference, confidence ----------
+
+test("the saving shows its range over the scenarios, and no range when there is none", () => {
+  assert.match(savingText({ saving_eur: 0.21, saving_range: { min: 0.16, max: 0.27 } }), /^ca\. €\s0,21 \(€\s0,16–0,27\)$/);
+  assert.match(savingText({ saving_eur: 0.21, saving_range: null }), /^ca\. €\s0,21$/);
+  assert.equal(savingText({ saving_eur: null }), "");
+  assert.match(savingText({ saving_eur: 0.03, saving_range: { min: 0.031, max: 0.034 } }), /^ca\. €\s0,03$/, "no range when both ends read the same");
+  assert.equal(uncertaintyText({ energy: { kind: "measured" } }, { saving_range: { min: 0.03, max: 0.03 } }), "");
 });
 
-test("the form payload keeps the profile id, trims the name and drops empty optional fields", () => {
-  const p = profilePayload({ id: "ab12", name: "  Wasmachine ", device_id: "", duration_min: "90", power_kw: "1.2", energy_kwh: "",
-    from: "07:00", until: "23:00", quiet_from: "", quiet_until: "", deadline: "18:00", min_saving_eur: "", notify: true });
-  assert.deepEqual(p, { id: "ab12", name: "Wasmachine", device_id: "", duration_min: 90, notify: true, power_kw: 1.2, from: "07:00", until: "23:00", deadline: "18:00" });
+test("a manual profile says its energy is an assumption; a range names the scenarios", () => {
+  const pa = { energy: { kind: "manual", kwh_per_run: 1.1 } };
+  const text = uncertaintyText(pa, { shift_advised: true, best: window1, saving_range: { min: 0.05, max: 0.12 }, scenarios: 9 });
+  assert.match(text, /1,1 kWh is een aanname, niet gemeten/);
+  assert.match(text, /over 9 scenario's/);
 });
 
-test("a linked profile sends no manual energy", () => {
-  const p = profilePayload({ id: "", name: "Droger", device_id: "skt1", duration_min: "120", power_kw: "2", energy_kwh: "1" });
-  assert.equal(p.device_id, "skt1");
-  assert.equal("power_kw" in p, false);
-  assert.equal("energy_kwh" in p, false);
+test("without a firm advice the decisive uncertainty is named (R5)", () => {
+  const d = { ...final, shift_advised: false, decisive: "shape" };
+  assert.match(uncertaintyText({ energy: { kind: "measured" } }, d), /het verloop van het vermogen gaf de doorslag/);
+  assert.match(dayLine(d, tz, today, ctx).text, /onzekerheid in het verloop van het vermogen/);
+});
+
+test("a scenario does not also blame the decisive uncertainty", () => {
+  const d = { ...final, shift_advised: false, conditional: true, decisive: "shape", best: { ...window1, conditional: true } };
+  assert.doesNotMatch(uncertaintyText({ energy: { kind: "measured" } }, d), /doorslag/);
+});
+
+test("the costs name the reference: the usual start or starting directly", () => {
+  assert.match(costText({ ...final, reference_kind: "usual" }), /i\.p\.v\. .* \(referentie: gebruikelijke start\)$/);
+  assert.match(costText({ ...final, reference_kind: "earliest" }), /\(referentie: direct starten\)$/);
+  assert.match(dayLine({ ...final, reference_kind: "usual" }, tz, today, ctx).text, /minder dan je gebruikelijke start/);
+});
+
+test("the confidence chip: an assumption for manual values, else the learned confidence", () => {
+  assert.deepEqual(confidenceChip({ energy: { kind: "manual" } }), ["Aanname", "warn"]);
+  assert.deepEqual(confidenceChip({ energy: { kind: "measured" }, confidence: "high" }), ["Betrouwbaar", "ok"]);
+  assert.deepEqual(confidenceChip({ energy: { kind: "measured" }, confidence: "low" }), ["In opbouw", "learn"]);
+});
+
+test("the usual moment, or the reference when there is no pattern", () => {
+  assert.equal(usualLine({ usual: { start: "09:00", end: "10:45", weekday: 5, count: 14, of: 22 } }, final, tz, today), "za 09:00–10:45 (meestal; 14 van 22 keer)");
+  assert.equal(usualLine({ usual: { start: "19:00", end: "21:00", weekday: null, count: 0, of: 0 } }, final, tz, today), "19:00–21:00 (meestal)", "every day, no counts");
+  assert.match(usualLine({ usual: { start: "09:00", end: "10:45" } }, final, tz, today), /^09:00–10:45 \(meestal\)$/);
+  assert.match(usualLine({ usual: null }, final, tz, today), /^geen patroon bekend — referentie: direct starten om 10:30$/);
+});
+
+test("tomorrow can be chosen only once its prices are known all day (prices_known_to)", () => {
+  const res = (knownTo) => ({ timezone: tz, prices_known_to: knownTo,
+    profiles: [{ days: [{ day: today, best: null, reason: "no_feasible" }, { day: "2026-06-11", best: null, reason: "not_decided" }] }] });
+  assert.deepEqual(adviceDays(res(iso("2026-06-11T00:00:00+02:00")), today), [today], "only today's prices");
+  assert.deepEqual(adviceDays(res(iso("2026-06-11T13:00:00+02:00")), today), [today], "part of tomorrow is not a day");
+  assert.deepEqual(adviceDays(res(iso("2026-06-12T00:00:00+02:00")), today), [today, "2026-06-11"]);
+  assert.deepEqual(adviceDays(res(undefined), today), [today, "2026-06-11"], "none: every price up to the horizon is known");
+  assert.deepEqual(adviceDays({ timezone: tz, profiles: [{ days: [{ day: today }] }] }, today), [today], "the horizon does not reach tomorrow");
+});
+
+test("no advice: the reasons once each, with the appliances they hold for, without variable use", () => {
+  const pa = (id, name, reason) => ({ profile: { id, name }, appliance: { id }, status: "no_advice", reason });
+  const text = adv.noAdviceText([pa("w", "Wasmachine", "Nog geen prijzen."), pa("d", "Droger", "Nog geen prijzen."), pa("v", "Vaatwasser", "Geen venster"), pa("h", "Airco", "Niet verschuifbaar.")],
+    [{ id: "w", usage: "cycle" }, { id: "d", usage: "cycle" }, { id: "v", usage: "cycle" }, { id: "h", usage: "variable" }]);
+  assert.equal(text, "Wasmachine, Droger: Nog geen prijzen. Vaatwasser: Geen venster.");
+  assert.equal(adv.noAdviceText([pa("h", "Airco", "Niet verschuifbaar.")], [{ id: "h", usage: "variable" }]), "");
+});
+
+test("a draft automation switches the socket on at the advised start, on that weekday only", () => {
+  const rule = draftRule("Wasmachine", "skt1", window1, tz);
+  assert.equal(rule.conditions[0].from, "13:00");
+  assert.equal(rule.conditions[0].to, "13:15");
+  assert.deepEqual(rule.conditions[0].days, [3], "10 June 2026 is a Wednesday (ISO 3)");
+  assert.deepEqual(rule.actions, [{ type: "switch", device: "skt1", on: true }]);
+});
+
+test("the price line survives a meter without contracts (the gateway sends null)", () => {
+  const text = priceText({ contracts: null, market: "EPEX", known_quarters: 96, total_quarters: 96, basis: "x" }, tz, today);
+  assert.match(text, /^Prijzen: geen contract; markt EPEX/);
+});
+
+// ---------- the tile (A1–A5) ----------
+
+const appliance = (over = {}) => ({ id: "w1", name: "Wasmachine", type: "washer", usage: "cycle", status: "auto", learning: "on",
+  confidence: "high", source: { device_id: "skt1", device_name: "Wasmachine", shared: false }, summary: {}, progress: null, ...over });
+const answer = (profiles, over = {}) => ({ timezone: tz, now: iso("2026-06-10T10:00:00+02:00"), valid_until: iso("2026-06-10T10:15:00+02:00"), profiles, ...over });
+const okProfile = (days, over = {}) => ({ profile: { id: "w1", name: "Wasmachine", duration_min: 105 }, status: "ok", energy: { kind: "measured", kwh_per_run: 0.55 }, days, ...over });
+
+/** The tile drawn on the fake DOM: its text, and its elements. */
+function drawTile(model) {
+  const node = new Element("div");
+  node.replaceChildren(...tileContent(model));
+  return { text: node.textContent, node };
+}
+
+const STATES = {
+  loading: { result: null, appliances: null, error: null },
+  error: { result: null, appliances: null, error: "geen verbinding" },
+  A1: { result: answer([]), appliances: { appliances: [] }, error: null },
+  A2: { result: answer([{ profile: { id: "w1", name: "Wasdroger" }, status: "insufficient_data", reason: "in opbouw", days: [] }]),
+    appliances: { appliances: [appliance({ name: "Wasdroger", status: "learning", progress: { usable: 3, needed: 5, unit: "cycli" } }),
+      appliance({ id: "a1", name: "Airco", usage: "variable", status: "learning", progress: { usable: 9, needed: 14, unit: "dagen" } })] }, error: null },
+  A3: { result: answer([okProfile([{ ...final, day: "2026-06-11", reference_kind: "usual", saving_range: { min: 0.16, max: 0.27 } }], { usual: { start: "09:00", end: "10:45", weekday: 5 } }),
+    okProfile([{ ...final }], { profile: { id: "d1", name: "Vaatwasser" }, energy: { kind: "manual", kwh_per_run: 1.1 } })]),
+    appliances: { appliances: [appliance(), appliance({ id: "d1", name: "Vaatwasser", source: null, status: "manual" })] }, error: null },
+  A4: { result: answer([okProfile([{ ...final, shift_advised: false, saving_eur: 0.01 }, { ...final, day: "2026-06-11", shift_advised: false, saving_eur: 0 }])]),
+    appliances: { appliances: [appliance()] }, error: null },
+  A5: { result: answer([okProfile([{ ...final, shift_advised: false }, { day: "2026-06-11", reason: "not_decided", best: null }])]),
+    appliances: { appliances: [appliance()] }, error: null },
+  stale: { result: answer([okProfile([final])]), appliances: { appliances: [appliance()] }, error: "geen verbinding" },
+};
+
+test("the fake DOM turns a bare null into text, as a browser does (so the tests below would see the bug)", () => {
+  const node = new Element("div");
+  node.replaceChildren(new Element("p"), null);
+  assert.equal(node.textContent, "null");
+});
+
+for (const [name, st] of Object.entries(STATES)) {
+  test(`tile ${name}: no null, undefined or NaN in its text, and the link stands on its own`, () => {
+    const m = tileModel(st, now, () => null);
+    const { text, node } = drawTile(m);
+    assert.doesNotMatch(text, /null|undefined|NaN/);
+    const links = node.all().filter((e) => e.tagName === "A" && e.textContent === "Details en instellingen");
+    assert.equal(links.length, 1, "one link");
+    assert.equal(links[0].getAttribute("href"), "#/advies");
+    assert.equal(links[0].parentNode.className, "advice-tile-acts", "the link has its own line, not glued to a text");
+  });
+}
+
+test("tile A1: empty, with the primary action to add an appliance", () => {
+  const m = tileModel(STATES.A1, now);
+  assert.equal(m.state, "A1");
+  const { node } = drawTile(m);
+  assert.ok(node.all().some((e) => e.tagName === "A" && e.textContent === "Apparaat toevoegen"));
+});
+
+test("tile A2: learning counts usable observations, never a percentage", () => {
+  const m = tileModel(STATES.A2, now);
+  assert.equal(m.state, "A2");
+  assert.match(m.sub, /2 profielen in opbouw · Wasdroger: 3 van minstens 5 bruikbare cycli · Airco: 9 van minstens 14 dagen gemeten/);
+  assert.doesNotMatch(m.sub, /%/);
+});
+
+test("tile A3: one line per firm advice with day, window, saving and why", () => {
+  const m = tileModel(STATES.A3, now);
+  assert.equal(m.state, "A3");
+  assert.equal(m.lines.length, 2);
+  assert.equal(m.lines[0].when, "morgen");
+  assert.match(m.lines[0].saving, /ca\. €\s0,18 \(€\s0,16–0,27\) goedkoper/);
+  assert.match(m.lines[0].hint, /Je start meestal za 09:00/);
+  assert.equal(m.lines[1].when, "vandaag");
+  assert.match(m.lines[1].hint, /Handmatig profiel \(aanname 1,1 kWh\)/);
+  assert.equal(m.add, false, "the add action only in the empty state");
+});
+
+test("tile A4 and A5: no shift needed, or no prices for tomorrow yet", () => {
+  assert.equal(tileModel(STATES.A4, now).state, "A4");
+  assert.match(tileModel(STATES.A4, now).sub, /1 apparaat gevolgd/);
+  const m = tileModel(STATES.A5, now);
+  assert.equal(m.state, "A5");
+  assert.match(m.sub, /prijzen voor morgen zijn nog niet bekend/);
+});
+
+test("tile: a stale advice offers no window, and an offline meter is said", () => {
+  const m = tileModel(STATES.stale, now, (id) => (id === "skt1" ? { status: "offline", last_seen: iso("2026-06-10T08:00:00+02:00") } : null));
+  assert.equal(m.state, "stale");
+  assert.equal(m.lines.length, 0);
+  assert.match(m.notes[0], /^Wasmachine: geen metingen sinds 08:00 — de meter is offline\.$/);
+  const socket = tileModel(STATES.stale, now, (id) => (id === "skt1" ? { kind: "socket", status: "offline" } : null));
+  assert.equal(socket.notes[0], "Wasmachine: de stekker is offline.");
+});
+
+test("tile: a best run that is only a scenario or provisional is not 'geen verschuiving nodig'", () => {
+  const st = (over) => ({ ...STATES.A4, result: answer([okProfile([{ ...final, shift_advised: false, ...over }])]) });
+  const scenario = tileModel(st({ conditional: true }), now);
+  assert.equal(scenario.title, "Nog geen zeker advies");
+  assert.match(scenario.sub, /scenario/);
+  const provisional = tileModel(st({ provisional: true }), now);
+  assert.equal(provisional.title, "Nog geen zeker advies");
+  assert.match(provisional.sub, /voorlopig/);
+  assert.equal(tileModel(STATES.A4, now).title, "Geen verschuiving nodig");
+});
+
+test("a day without a reference still reads, and an absent reference_kind is direct starten", () => {
+  const line = dayLine({ ...final, reference: null, reference_kind: null }, tz, today, ctx);
+  assert.equal(line.tone, "good");
+  assert.doesNotMatch(line.text, /null|undefined|NaN/);
+  assert.equal(costText({ ...final, reference: null }), "");
+  assert.match(costText({ ...final, reference_kind: undefined }), /referentie: direct starten/);
+});
+
+test("R3: the advised run shows the whole planned window, never a shortened duration", () => {
+  const best = (min) => ({ start: iso("2026-06-10T13:00:00+02:00"), end: new Date(Date.parse("2026-06-10T13:00:00+02:00") + min * 60000).toISOString() });
+  assert.equal(adv.runLengthText(130, best(135)), "duurt tot ca. 2u 15m (ruim genomen)", "130 minutes planned as 9 quarters");
+  assert.equal(adv.runLengthText(120, best(120)), "2u 00m", "a whole number of quarters needs no note");
+  assert.equal(adv.runLengthText(null, best(135)), "duurt tot ca. 2u 15m (ruim genomen)");
+  assert.equal(adv.runLengthText(130, null), "2u 10m");
+});
+
+test("R4: a profile analysed again counts as learning on the tile and says so", () => {
+  const appliances = { appliances: [appliance({ name: "Wasmachine", status: "relearning", progress: null })] };
+  const result = answer([{ profile: { id: "w1", name: "Wasmachine" }, status: "insufficient_data", reason: "het profiel wordt opnieuw geanalyseerd na een wijziging", days: [] }]);
+  const m = tileModel({ result, appliances, error: null }, Date.parse("2026-06-10T10:00:00+02:00"), () => null);
+  assert.equal(m.state, "A2");
+  assert.match(m.sub, /Wasmachine: wordt opnieuw geanalyseerd/);
 });

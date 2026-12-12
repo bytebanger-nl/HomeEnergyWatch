@@ -8,8 +8,8 @@
 import { columnChart } from "./charts.js";
 import { state, subscribe } from "./app.js";
 import { h, api, dates, legendItem } from "./util.js";
-import { confirmLeave } from "./unsaved.js";
-import { eur, chartCard, tile, advanceBlock, numberInput, field, advanceEditor, percentagesNode, resultText, formLifecycle, formBack } from "./costs.js";
+import { confirmLeave, formLifecycle } from "./unsaved.js";
+import { eur, chartCard, tile, advanceBlock, numberInput, field, advanceEditor, percentagesNode, resultText, formBack } from "./costs.js";
 
 const nf0 = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 1 });

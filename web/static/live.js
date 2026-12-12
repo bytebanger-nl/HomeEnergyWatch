@@ -83,7 +83,7 @@ function standardTiles() {
       key: "prices", label: "Prijzen", size: "full",
       make() { const p = priceCard(); p.start(); return { node: p.node, stop: p.stop }; },
     },
-    adviceTile(),
+    adviceTile({ device: (id) => state.devices.get(id) }),
     { key: "devices", label: "Apparaten", size: "full", make: devicesTile },
   ];
 }
