@@ -1090,11 +1090,30 @@ de stippellijn van de lucht. Rechts de flap **links/rechts**, van bovenaf
 gezien: de muur bovenaan, de airco eronder en de lucht de kamer in.
 Bovenaan elke tekening staat de stand in woorden.
 
-![De flap boven/onder op Hoog en de flap links/rechts die zwenkt](img/handleiding/klimaat-flap.png)
+De flap links/rechts bestaat uit twee groepen lamellen, een linker en een
+rechter, en de tekening toont ze allebei met hun eigen luchtstroom. Links en
+rechts zijn zoals je ze ziet als je **voor de airco staat** en ernaar kijkt
+(zo tekent ook de handleiding van de airco het). Eén stand zet beide groepen
+tegelijk; los bedienen kan niet:
+
+| Stand | Linkergroep | Rechtergroep |
+|---|---|---|
+| Links | links | links |
+| Links-midden | links | recht vooruit |
+| Midden | recht vooruit | recht vooruit |
+| Rechts-midden | recht vooruit | rechts |
+| Rechts | rechts | rechts |
+| Breed | links | rechts (naar buiten) |
+| Smal | naar het midden | naar het midden |
+
+De hoeken in de tekening zijn een indicatie, geen gemeten stand.
+
+![De flap boven/onder op Hoog en de flap links/rechts op Rechts-midden: de linkergroep recht vooruit, de rechtergroep naar rechts](img/handleiding/klimaat-flap.png)
+
+![De flap links/rechts op Links-midden: de linkergroep naar links, de rechtergroep recht vooruit](img/handleiding/klimaat-flap-links-midden.png)
 
 - **Zwaaien**: de flap beweegt heen en weer en het vlak laat zien hoe ver.
   Heb je in je systeem *Beweging beperken* aan, dan staat alleen het vlak er.
-- **Breed** blaast naar beide kanten, **Smal** naar het midden.
 - **3D auto**: staat dit aan, dan richt de airco de luchtstroom zelf. De
   tekening toont dan geen vaste flap maar het hele bereik met *auto*, en
   bovenaan *Automatisch*; de stand die de airco het laatst meldde staat er
@@ -1108,13 +1127,16 @@ Bovenaan elke tekening staat de stand in woorden.
 
 ![Met 3D auto aan: het hele bereik als auto, de laatst gemelde stand apart](img/handleiding/klimaat-flap-auto.png)
 
-Mag je bedienen (zie [Instellingen](#10-instellingen)), dan kies je een vaste
-stand door op een rondje in de tekening te klikken of te tikken; het gevulde
-rondje is de stand van nu. Met het toetsenbord ga je met de pijltjes naar een
-rondje en kies je met Enter of de spatiebalk. *Zwaaien*, *Breed* en *Smal*
-zijn knoppen onder de tekening; 3D auto is een schakelaar. Tot de airco de
+Mag je bedienen (zie [Instellingen](#10-instellingen)), dan kies je de flap
+boven/onder door op een rondje in de tekening te klikken of te tikken; het
+gevulde rondje is de stand van nu. Met het toetsenbord ga je met de pijltjes
+naar een rondje en kies je met Enter of de spatiebalk; *Zwaaien* is een knop
+eronder. De flap links/rechts kies je met de knoppen onder de tekening: elke
+knop heeft een plaatje van beide groepen met hun lucht en de naam van de
+stand, en de omlijnde knop is de stand van nu. 3D auto is een schakelaar. Tot de airco de
 nieuwe stand meldt, blijft de gemelde stand staan en staat de gevraagde
-stand gestippeld ernaast, met *gevraagd: …* en *Bezig…* eronder; lukt het
+stand gestippeld ernaast (bij links/rechts ook de knop gestippeld omlijnd),
+met *gevraagd: …* en *Bezig…* eronder; lukt het
 niet, dan zie je dat in rood. Een vaste stand kiezen zet 3D auto uit (Zwaaien
 niet); met 3D auto aan kun je daarvoor ook de vaste stand kiezen die de airco
 het laatst meldde. Per airco loopt één opdracht tegelijk: tot die klaar is,

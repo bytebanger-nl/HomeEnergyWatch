@@ -162,7 +162,9 @@ internal/plugin/
   bediening op die meetwaarde is, de waarde van die optie (de meetwaarde
   toont het label). Zo kan de PWA een stand plaatsen ook zonder bediening
   (bediening niet toegestaan). MHI zet het op `swing_ud` en `swing_lr`
-  (0 zwenken, dan de vaste standen; links/rechts 6 breed en 7 smal); de
+  (0 zwenken, dan de vaste standen; links/rechts 1-5 links tot rechts, 6
+  breed en 7 smal, elk een combinatie van de linker- en rechtergroep
+  lamellen, `LOUVERS` in `vaneview.js`); de
   flaptekening op *Klimaat Plugins* en het dashboard (`web/static/vaneview.js`)
   leest de sleutels `swing_ud`, `swing_lr` en `entrust`, niet de plugin.
   `ProviderInfo.HeatHours` zegt hoe de verwarmde uren tellen: `on` (MHI: aan
@@ -276,7 +278,10 @@ knoppen generiek, zonder plugin-specifieke code.
 
 - **MHI**: aan/uit, modus, temperatuur (16-31 °C), ventilator, flap
   boven/onder (zwaaien of 4 standen), flap links/rechts (zwaaien, 5 standen,
-  breed of smal) en 3D auto. Een gekozen flapstand zet 3D auto uit, anders
+  breed of smal; elke stand zet de linker- en rechtergroep samen, links en
+  rechts gezien als je voor de unit staat, zoals de SRK-handleiding:
+  links/links, links/midden, midden/midden, midden/rechts, rechts/rechts,
+  breed naar buiten, smal naar elkaar toe) en 3D auto. Een gekozen flapstand zet 3D auto uit, anders
   stuurt de unit de flappen zelf weer bij. `Set` leest
   de toestand, wijzigt één veld en schrijft de volledige toestand terug
   (`encode.go`, tegenhanger van `decode.go`; de CRC van de commando-helft is

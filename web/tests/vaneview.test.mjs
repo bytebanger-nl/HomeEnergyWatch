@@ -48,12 +48,106 @@ test("positions: swinging, angles top to bottom and left to right, wide and narr
   assert.equal(V.vaneShape("swing_ud", 5), null);
   assert.equal(V.vaneShape("swing_ud", -1), null);
   assert.equal(V.vaneShape("swing_ud", 1.5), null);
-  assert.ok(V.vaneShape("swing_lr", 1).angle < 0); // left
-  assert.equal(V.vaneShape("swing_lr", 3).angle, 0); // middle
-  assert.ok(V.vaneShape("swing_lr", 5).angle > 0); // right
-  assert.equal(V.vaneShape("swing_lr", 6).kind, "wide");
-  assert.equal(V.vaneShape("swing_lr", 7).kind, "narrow");
+  assert.equal(V.vaneShape("swing_lr", 0).kind, "swing");
   assert.equal(V.vaneShape("swing_lr", 8), null);
+});
+
+// the two louver groups per sideways position (MHI SRK manual, "Flap and louver control"), as seen facing the unit
+const GROUPS = {
+  1: ["Links", "left", "left"], 2: ["Links-midden", "left", "center"], 3: ["Midden", "center", "center"],
+  4: ["Rechts-midden", "center", "right"], 5: ["Rechts", "right", "right"],
+  6: ["Breed (links en rechts)", "left", "right"], 7: ["Smal (naar het midden)", "in", "in"],
+};
+const sign = (n) => Math.sign(n) + 0; // -0 is 0
+
+test("sideways: each position sets the left and the right louver group, each with its own direction", () => {
+  for (const [pos, [label, l, r]] of Object.entries(GROUPS)) {
+    const sh = V.vaneShape("swing_lr", Number(pos));
+    assert.equal(sh.kind, "louvers", label);
+    assert.deepEqual(sh.groups.map((g) => g.dir), [l, r], label);
+    assert.equal(LR_OPTS[pos].label, label); // the label the adapter gives this value
+  }
+  const angles = (p) => V.vaneShape("swing_lr", p).groups.map((g) => sign(g.angle));
+  assert.deepEqual(angles(1), [-1, -1]); // both to the left
+  assert.deepEqual(angles(2), [-1, 0]); // left group left, right group straight ahead: two directions
+  assert.deepEqual(angles(3), [0, 0]); // both straight ahead
+  assert.deepEqual(angles(4), [0, 1]); // left group straight ahead, right group right: two directions
+  assert.deepEqual(angles(5), [1, 1]);
+  assert.deepEqual(angles(6), [-1, 1]); // wide: outwards
+  assert.deepEqual(angles(7), [1, -1]); // narrow: towards each other
+  assert.equal(V.vaneShape("swing_lr", 6).name, "wide");
+  assert.equal(V.vaneShape("swing_lr", 7).name, "narrow");
+  // the groups of one outer direction share their angle (indicative), so left-centre is not a half angle for both
+  assert.equal(V.vaneShape("swing_lr", 2).groups[0].angle, V.vaneShape("swing_lr", 1).groups[0].angle);
+  assert.equal(V.vaneShape("swing_lr", 4).groups[1].angle, V.vaneShape("swing_lr", 5).groups[1].angle);
+  // in words, for the screen reader
+  assert.equal(V.louverText(V.vaneShape("swing_lr", 4)), "linkergroep recht vooruit, rechtergroep rechts");
+  assert.equal(V.louverText(V.vaneShape("swing_lr", 3)), "beide groepen recht vooruit");
+  assert.equal(V.louverText(V.vaneShape("swing_lr", 7)), "beide groepen naar het midden");
+  assert.equal(V.louverText(V.vaneShape("swing_ud", 2)), "");
+  // another count than 7 (another plugin): both groups alike, left to right, no wide or narrow
+  const five = [1, 2, 3, 4, 5].map((p) => V.vaneShape("swing_lr", p, 5));
+  assert.deepEqual(five.map((sh) => sh.groups.map((g) => g.dir)), [["left", "left"], ["left", "left"], ["center", "center"], ["right", "right"], ["right", "right"]]);
+  assert.ok(five.every((sh) => sh.groups[0].angle === sh.groups[1].angle && !sh.name));
+});
+
+// the blades a louver drawing draws, left to right: the sign of their direction on screen (x2 - x1)
+const blades = (svg, cls = "vane-blade") => svg.querySelectorAll(".vane-blade")
+  .filter((l) => l.getAttribute("class") === cls)
+  .sort((a, b) => Number(a.getAttribute("x1")) - Number(b.getAttribute("x1")))
+  .map((l) => sign(Math.round(Number(l.getAttribute("x2")) - Number(l.getAttribute("x1")))));
+const airs = (svg) => svg.querySelectorAll(".vane-air").length;
+
+test("the drawing and the pictograms show both groups per position, and a pictogram sends the one combined value", async () => {
+  for (const [pos, [label]] of Object.entries(GROUPS)) {
+    const want = V.vaneShape("swing_lr", Number(pos)).groups.map((g) => sign(g.angle));
+    const { v, sent } = view({}, aircon({ lr: text("swing_lr", "Flap links/rechts", label, pos) }));
+    const svg = svgOf(v, "swing_lr");
+    assert.deepEqual(blades(svg), want, `drawing ${label}`);
+    assert.equal(airs(svg), 2, `two streams of air ${label}`); // each group its own air
+    assert.equal(svg.getAttribute("role"), "img");
+    assert.match(svg.getAttribute("aria-label"), new RegExp(`^Flap links/rechts: ${label.replace(/[()]/g, "\\$&")} \\(`));
+    const btn = v.node.querySelector(`[data-ctl="swing_lr:${pos}"]`);
+    assert.equal(btn.tagName, "BUTTON");
+    assert.equal(btn.getAttribute("aria-pressed"), "true", label);
+    assert.equal(btn.getAttribute("aria-label"), `${label}: ${V.louverText(V.vaneShape("swing_lr", Number(pos)))}`);
+    assert.deepEqual(blades(btn.querySelectorAll(".vane-icon")[0]), want, `pictogram ${label}`);
+    // every other pictogram shows its own combination and is not pressed
+    for (const [p2] of Object.entries(GROUPS).filter(([p]) => p !== pos)) {
+      const other = v.node.querySelector(`[data-ctl="swing_lr:${p2}"]`);
+      assert.equal(other.getAttribute("aria-pressed"), "false");
+      assert.deepEqual(blades(other.querySelectorAll(".vane-icon")[0]), V.vaneShape("swing_lr", Number(p2)).groups.map((g) => sign(g.angle)));
+    }
+    const next = pos === "4" ? "2" : "4";
+    fire(v.node.querySelector(`[data-ctl="swing_lr:${next}"]`));
+    await new Promise((r) => setTimeout(r));
+    assert.deepEqual(sent, [["d1", "swing_lr", next]], label); // one command, the existing combined value
+  }
+  // the pictograms in the remote's order, swinging last; no separate control per group
+  const { v } = view();
+  const codes = v.node.all().filter((e) => e.tagName === "BUTTON" && e.dataset.ctl?.startsWith("swing_lr:")).map((e) => e.dataset.ctl.slice(9));
+  assert.deepEqual(codes, ["1", "2", "3", "4", "5", "6", "7", "0"]);
+  assert.equal(v.node.querySelector('[data-ctl="swing_lr:0"]').getAttribute("aria-label"), "Zwaaien");
+  assert.match(v.node.textContent, /links en rechts zoals je voor de airco staat/);
+});
+
+test("sideways pending: the requested combination dashed per group, its pictogram marked, the reported one still pressed", () => {
+  const { v, statuses, d } = view({}, aircon({ lr: text("swing_lr", "Flap links/rechts", "Links-midden", "2") }));
+  statuses.set("swing_lr", { state: "busy", value: "4" });
+  v.draw(d);
+  const svg = svgOf(v, "swing_lr");
+  assert.deepEqual(blades(svg), [-1, 0]); // reported: Links-midden
+  assert.deepEqual(blades(svg, "vane-blade pending"), [0, 1]); // requested: Rechts-midden
+  assert.match(v.node.textContent, /gevraagd: Rechts-midden/);
+  assert.equal(v.node.querySelector('[data-ctl="swing_lr:4"]').className, "vane-pick requested");
+  assert.equal(v.node.querySelector('[data-ctl="swing_lr:2"]').className, "vane-pick");
+  assert.equal(v.node.querySelector('[data-ctl="swing_lr:2"]').getAttribute("aria-pressed"), "true");
+  assert.equal(v.node.querySelector('[data-ctl="swing_lr:4"]').getAttribute("aria-disabled"), "true");
+  // read only: the drawing with both groups, no pictograms
+  const ro = view({ readOnly: true }, aircon({ lr: text("swing_lr", "Flap links/rechts", "Rechts-midden", "4") })).v;
+  assert.deepEqual(blades(svgOf(ro, "swing_lr")), [0, 1]);
+  assert.equal(ro.node.querySelector('[data-ctl="swing_lr:4"]'), null);
+  assert.ok(ro.node.querySelector('[aria-label="Flap links/rechts: Rechts-midden (linkergroep recht vooruit, rechtergroep rechts)"]'));
 });
 
 test("the model: values with their labels, 3D auto, and onbekend for what is not known", () => {
@@ -127,7 +221,7 @@ function view(opts, d = aircon()) {
 }
 const fire = (el, type = "click") => el.listeners[type][0]({ target: el, preventDefault() {} });
 
-test("with control: positions in the drawing, swinging, wide and narrow as buttons; a choice goes through send", async () => {
+test("with control: up/down positions in the drawing, swinging as a button, sideways every choice a pictogram button; a choice goes through send", async () => {
   const { v, sent } = view();
   assert.equal(v.node.hidden, false);
   const target = v.node.querySelector('[data-ctl="swing_ud:3"]');

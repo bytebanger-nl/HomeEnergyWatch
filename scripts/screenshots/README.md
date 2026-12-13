@@ -25,8 +25,10 @@ they can be made again after a UI change.
    tiles. `dash-flap` needs a tile *Flapstand airco* with one item: Bediening
    of the living room air conditioner, *Ventilator*, with *Ook de flapstand
    als tekening* ticked; `klimaat-flap` is taken with that unit's flap
-   boven/onder on *Hoog*, links/rechts on *Zwaaien* and 3D auto off, and
-   `klimaat-flap-auto` the same with 3D auto on (switch it off again after). Pair the battery after every restart of the simulator (Apparaten →
+   boven/onder on *Hoog*, links/rechts on *Rechts-midden* and 3D auto off
+   (`dash-flap` and `klimaat-airco` the same), `klimaat-flap-links-midden`
+   the same with links/rechts on *Links-midden*, and `klimaat-flap-auto`
+   with *Rechts-midden* and 3D auto on (switch it off again after). Pair the battery after every restart of the simulator (Apparaten →
    Koppelen). `bat-automatisering` also needs the plugin *Thuisbatterij (via
    P1-meter)* with control allowed (add the P1's API v2 on port 18443 by hand
    and pair it first); it opens the example from *Nieuwe automatisering*.

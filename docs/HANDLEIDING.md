@@ -755,16 +755,23 @@ Beheer ze onder **Instellingen → Plugins**:
    overige bediening en waarden. Een waarde die al bij de bediening staat,
    wordt niet nog eens getoond. De flappen van een airco worden getekend in
    plaats van als tekst: de flap boven/onder van opzij, de flap links/rechts
-   van bovenaf, met de luchtstroom. Bij zwenken beweegt de flap tussen zijn
-   uiterste standen (met *Beweging beperken* in je systeem alleen het bereik);
-   *Breed* blaast naar beide kanten, *Smal* naar het midden. Met 3D auto aan
+   van bovenaf, met de luchtstroom. De flap links/rechts heeft een linker- en
+   een rechtergroep lamellen (links en rechts gezien als je voor de airco
+   staat), elk met een eigen blad en luchtstroom; één stand zet beide:
+   *Links* beide links, *Links-midden* links en recht vooruit, *Midden* beide
+   recht vooruit, *Rechts-midden* recht vooruit en rechts, *Rechts* beide
+   rechts, *Breed* naar buiten (links en rechts), *Smal* beide naar het
+   midden (volgens de handleiding van de MHI SRK-serie; de hoeken zijn een
+   indicatie). Bij zwenken beweegt de flap tussen zijn uiterste standen (met
+   *Beweging beperken* in je systeem alleen het bereik). Met 3D auto aan
    richt de airco de luchtstroom zelf: de tekening toont dan het hele bereik
    als *auto* zonder vaste flap, met de laatst gemelde stand apart
    (*laatst gemeld: …*). Een stand die de airco niet meldt heet *onbekend*;
    offline of zonder meting staat erboven dat het de laatst bekende stand is
    (met de leeftijd) of dat er nog geen meting is. Mag je bedienen, dan kies
-   je een stand door op een rondje in de tekening te klikken (of met de
-   pijltjes en Enter), en *Zwaaien*, *Breed* en *Smal* met de knoppen eronder;
+   je boven/onder een stand door op een rondje in de tekening te klikken (of
+   met de pijltjes en Enter) of met *Zwaaien* eronder, en links/rechts met de
+   knoppen eronder, elk met een plaatje van beide groepen;
    een vaste stand zet 3D auto uit (Zwaaien niet), en met 3D auto aan kan
    dat ook de laatst gemelde vaste stand zijn; per airco loopt één opdracht
    tegelijk. Tot de airco de stand meldt, blijft de gemelde flap staan en staat

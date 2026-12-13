@@ -55,6 +55,8 @@ export default [
   // a device chosen in the menu (the first Woonkamer is the air conditioner); its vanes as drawings
   { name: 'klimaat-airco', hash: '#/klimaat', wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card')" },
   { name: 'klimaat-flap', hash: '#/klimaat', wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card .vane-view')" },
+  // with the flap links/rechts on Links-midden (README); taken on its own: shoot.mjs … handleiding.mjs klimaat-flap-links
+  { name: 'klimaat-flap-links-midden', hash: '#/klimaat', wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card .vane-view')" },
   // only with 3D auto on (README); taken on its own: shoot.mjs … handleiding.mjs klimaat-flap-auto
   { name: 'klimaat-flap-auto', hash: '#/klimaat', wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card .vane-view')" },
   { name: 'klimaat-historie', hash: '#/klimaat', wait: 5000, steps: "const t = has('.plugin-tile', 'Airco'); [...t.querySelectorAll('button')].find(b => b.textContent === 'Historie').click()", sel: "has('.plugin-tile', 'Airco')", maxH: 1800 },
