@@ -851,17 +851,31 @@ afstand en de versie van de gateway staan onder
 ## 9. Klimaat Plugins
 
 Dit tabblad verschijnt zodra je een plugin-apparaat hebt (zie
-[Instellingen](#10-instellingen)): een tegel per airco, tado-kamer,
-Tuya-apparaat, ista-radiator of thuisbatterij.
+[Instellingen](#10-instellingen)): een kaart per tado-kamer,
+HomeKit-thermostaat, airco, Tuya-apparaat, thuisbatterij of ista-radiator.
+De kaarten staan in groepen per soort, net als de onderdelen bij
+Automatisering, met bij elke groep hoeveel apparaten er zijn en hoeveel
+daarvan offline zijn. Een kaart is zo hoog als wat erop staat.
 
-![Klimaat Plugins: tegels van een radiator, de ista-radiatoren en twee airco's](img/handleiding/klimaat.png)
+![Klimaat Plugins: groepen voor tado, de airco, Tuya en ista](img/handleiding/klimaat.png)
 
-![Een airco-tegel met zijn waarden, de bediening en het verbruik van de gekoppelde tussenstekker](img/handleiding/klimaat-airco.png)
+![Een airco-kaart met de kamertemperatuur, de ingestelde temperatuur, de bediening en het verbruik van de gekoppelde tussenstekker](img/handleiding/klimaat-airco.png)
 
-- **De waarden** van het apparaat, met de standen in kleur: oranje voor aan of
-  verwarmen, blauw voor koelen.
-- **De bediening** (alleen als bediening is toegestaan): aan/uit, modus,
-  temperatuur met − en +, ventilator en flappen. De gateway kijkt of het
+- **De kop**: de naam, *Online* of *Offline* en, als het apparaat aan en uit
+  kan, de schakelaar.
+- **Bovenaan** de kamertemperatuur (van de gekoppelde sensor, anders van het
+  apparaat zelf), de ingestelde temperatuur en de luchtvochtigheid. Mag je
+  bedienen, dan zet je de temperatuur met − en + en bevestig je met
+  **Instellen**.
+- **De standen** in kleur: oranje voor aan of verwarmen, blauw voor koelen.
+  De overige waarden staan eronder in een lijst; wat al bij de bediening
+  staat, zie je niet nog eens.
+- **De bediening** (alleen als bediening is toegestaan): modus, ventilator
+  en flappen. Een keuze uit een paar standen (zoals *Schema*, *Handmatig*,
+  *Uit* bij tado) is een rij knoppen, een langere lijst is een keuzelijst.
+  Een kaart krijgt alleen de bediening die het apparaat kent. Is een waarde
+  onbekend, dan staat er *–*; is het apparaat offline, dan is de bediening
+  uitgeschakeld. De gateway kijkt of het
   apparaat de nieuwe stand overneemt en probeert het anders nog twee keer.
   Daaronder zie je *Bezig…* of *Lukt nog niet, opnieuw proberen (poging 2
   van 3)…*, en in rood als het niet lukte. Dat geldt ook voor de schakelaar

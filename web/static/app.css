@@ -1191,3 +1191,43 @@ button.auto-step-toggle:hover { background: var(--surface-2); }
 .auto-form[aria-busy] { opacity: .7; }
 .rule-kept { flex-basis: 100%; }
 @media (max-width: 640px) { .auto-seg-body { margin-left: 8px; padding-left: 8px; } }
+
+/* ---- Klimaat Plugins (#177): a group per plugin type and compact device cards in the design of Automatisering ---- */
+.klimaat-groups { display: flex; flex-direction: column; gap: 22px; }
+.klimaat-group-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.klimaat-group-title .settings-icon { width: 18px; height: 18px; flex: none; color: var(--text-2); }
+.klimaat-group-count { margin-left: auto; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.klimaat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
+.klimaat-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.klimaat-card-head { display: flex; align-items: flex-start; gap: 8px 10px; flex-wrap: wrap; }
+.klimaat-card-name { flex: 1 1 120px; min-width: 0; }
+.klimaat-card-title { margin: 0; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.klimaat-card-switch:empty { display: none; }
+.klimaat-card-switch .plugin-control.bare { min-height: 0; }
+.klimaat-pill .auto-dot[data-tone="offline"] { background: var(--critical); }
+.klimaat-card[data-online="false"] :is(.klimaat-hero, .klimaat-chips, .klimaat-details) { opacity: .6; }
+.klimaat-hero { display: flex; flex-wrap: wrap; gap: 8px; }
+.klimaat-hero[hidden] { display: none; }
+.klimaat-stat { flex: 1 1 88px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); min-width: 0; }
+.klimaat-stat[hidden], .klimaat-stat-value[hidden] { display: none; }
+.klimaat-stat:has(.klimaat-set-control:not(:empty)) { flex: 2 1 176px; }
+.klimaat-stat-label { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.klimaat-stat-value { font-size: 22px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.klimaat-set-control:empty { display: none; }
+.klimaat-set-control .plugin-control.bare { min-height: 0; justify-content: flex-start; }
+.klimaat-set-control .plugin-setpoint { margin-left: 0; justify-content: flex-start; gap: 4px; }
+.klimaat-set-control .plugin-setpoint-value { min-width: 3.4em; font-size: 22px; font-weight: 600; line-height: 1.2; }
+.klimaat-set-control .plugin-setpoint .btn-ghost { min-width: 36px; min-height: 36px; font-size: 18px; }
+.klimaat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.klimaat-chips[hidden], .klimaat-details[hidden] { display: none; }
+.klimaat-card .plugin-controls { margin-top: 0; }
+.klimaat-card .plugin-control .segmented { margin-left: auto; }
+.klimaat-details { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 14px; }
+.klimaat-details dt { color: var(--muted); overflow-wrap: anywhere; }
+.klimaat-details dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.klimaat-card .plugin-usage { margin-top: 0; }
+.klimaat-card-foot { display: flex; flex-direction: column; gap: 2px; }
+.klimaat-card .plugin-tile-actions { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--border); }
+@media (max-width: 640px) {
+  .klimaat-card .plugin-control .segmented { margin-left: 0; }
+}

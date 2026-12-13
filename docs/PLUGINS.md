@@ -152,7 +152,9 @@ internal/plugin/
 - Rollen (`Metric.Role`): `on`, `setpoint`, `room`, `demand`, `mode` (met
   `Metric.Mode` `heat`/`cool`; de stand is tekst en wordt zelf niet bewaard,
   daarom staat `mode_heat_cool` in de historie: 1 verwarmen, −1 koelen, 0
-  anders). Een provider
+  anders). De API geeft de rol mee als `role` (de modus-soort niet), zodat
+  *Klimaat Plugins* niet zelf hoeft te raden wat de kamer- of de ingestelde
+  temperatuur is. Een provider
   zet ze op zijn meetwaarden (Tuya per datapuntcode: `switch`, `temp_set`,
   `temp_current`); `Manager.Roles(id)` geeft per rol de sleutel uit de
   laatste meting, waarmee het rapport de historie leest.

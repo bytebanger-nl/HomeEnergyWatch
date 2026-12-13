@@ -591,8 +591,15 @@ Beheer ze onder **Instellingen → Plugins**:
    bij dat type past.
 2. Voeg binnen de plugin apparaten toe: handmatig op IP-adres, of laat het
    netwerk **scannen**.
-3. Op het tabblad **Klimaat Plugins** (na Apparaten) verschijnt een tegel per apparaat
-   met de waarden die eruit komen. Dat tabblad is alleen zichtbaar als er
+3. Op het tabblad **Klimaat Plugins** (na Apparaten) verschijnt een kaart per apparaat
+   met de waarden die eruit komen, gegroepeerd per soort plugin (tado,
+   HomeKit, airco, Tuya, thuisbatterij, ista), met per groep het aantal
+   apparaten en hoeveel er offline zijn. Bovenaan een kaart staan de naam,
+   *Online*/*Offline* en de aan/uit-schakelaar; daaronder de
+   kamertemperatuur, de ingestelde temperatuur (met − en + als je mag
+   bedienen) en de luchtvochtigheid; de standen als gekleurde labels; de
+   overige bediening en waarden. Een waarde die al bij de bediening staat,
+   wordt niet nog eens getoond. Dat tabblad is alleen zichtbaar als er
    minstens één plugin-apparaat is.
 4. Meet een tussenstekker of kWh-meter het apparaat (een airco, een
    elektrische radiator)? Koppel hem op de tegel met **Meter koppelen**: één

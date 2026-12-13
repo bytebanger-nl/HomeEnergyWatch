@@ -25,7 +25,12 @@ export class Element extends Node {
   }
   get children() { return this.childNodes.filter((c) => c instanceof Element); }
   get firstChild() { return this.childNodes[0] || null; }
-  setAttribute(k, v) { this.attributes.set(k, String(v)); if (k === "class") this.className = String(v); }
+  setAttribute(k, v) {
+    this.attributes.set(k, String(v));
+    if (k === "class") this.className = String(v);
+    // as a browser: data-foo-bar is dataset.fooBar
+    if (k.startsWith("data-")) this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = String(v);
+  }
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
   removeAttribute(k) { this.attributes.delete(k); }
   hasAttribute(k) { return this.attributes.has(k); }
@@ -35,6 +40,16 @@ export class Element extends Node {
   append(...cs) { for (const c of cs) this.appendChild(c); }
   replaceChildren(...cs) { this.childNodes = []; this.append(...cs); }
   remove() { if (this.parentNode) this.parentNode.childNodes = this.parentNode.childNodes.filter((c) => c !== this); }
+  /** Whether n is this element or below it. */
+  contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
+  /** The first element below this one that matches an attribute selector [name="value"] (all a test needs). */
+  querySelector(sel) {
+    const m = /^\[([\w-]+)="((?:[^"\\]|\\.)*)"\]$/.exec(sel);
+    if (!m) throw new Error(`fakedom: unsupported selector ${sel}`);
+    const want = m[2].replace(/\\(.)/g, "$1");
+    return this.all().find((e) => e.getAttribute(m[1]) === want || (m[1].startsWith("data-") && e.dataset[m[1].slice(5)] === want)) || null;
+  }
+  focus() { globalThis.document.activeElement = this; }
   /** Every element below this one, depth first. */
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   set innerHTML(v) { this.childNodes = []; this.rawHTML = v; }
@@ -45,7 +60,7 @@ export function install() {
     createElement: (tag) => new Element(tag),
     createTextNode: (t) => new Text(t),
     createElementNS: (_, tag) => new Element(tag),
-    addEventListener() {}, removeEventListener() {}, visibilityState: "visible",
+    addEventListener() {}, removeEventListener() {}, visibilityState: "visible", activeElement: null,
   };
   globalThis.window ??= {};
   globalThis.window.addEventListener ??= () => {};

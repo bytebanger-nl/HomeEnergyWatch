@@ -4,7 +4,7 @@
 const CACHE = "hwlocal-v63";
 const SHELL = [
   "/", "/index.html", "/app.css", "/errors.js", "/app.js", "/live.js", "/costfeed.js", "/costview.js", "/history.js", "/devices.js",
-  "/plugins.js", "/klimaat.js", "/tiles.js", "/dashboard.js", "/rules.js", "/ruleview.js", "/automations.js", "/autoform.js", "/icons.js", "/actions.js", "/charts.js", "/util.js", "/prices.js", "/costs.js", "/usage.js", "/usageview.js", "/compare.js", "/heating.js", "/advice.js", "/advicefeed.js", "/appliances.js", "/boiler.js", "/security.js", "/settings.js", "/scope.js", "/unsaved.js", "/pairing.js", "/reports.js", "/backup.js", "/outages.js", "/berichten.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png",
+  "/plugins.js", "/klimaat.js", "/klimaatview.js", "/tiles.js", "/dashboard.js", "/rules.js", "/ruleview.js", "/automations.js", "/autoform.js", "/icons.js", "/actions.js", "/charts.js", "/util.js", "/prices.js", "/costs.js", "/usage.js", "/usageview.js", "/compare.js", "/heating.js", "/advice.js", "/advicefeed.js", "/appliances.js", "/boiler.js", "/security.js", "/settings.js", "/scope.js", "/unsaved.js", "/pairing.js", "/reports.js", "/backup.js", "/outages.js", "/berichten.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png",
 
 ];
 

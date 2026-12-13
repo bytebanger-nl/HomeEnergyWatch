@@ -1,5 +1,14 @@
-// Klimaat view: one tile per plugin device (Tado, MHI, Tuya, ...). The tab
-// is only shown in the nav when there is at least one plugin device.
+// Klimaat view: one card per plugin device (tado, HomeKit, MHI, Tuya, ista,
+// ...), grouped by plugin type, in the design of Automatisering (a head with
+// the name, a state pill and the on/off switch; boxes for what is measured,
+// what is set and the energy). The tab is only shown in the nav when there is
+// at least one plugin device.
+//
+// A card draws what the device reports, by its metrics and controls, so a new
+// type needs nothing here: the room temperature, the setpoint (with − and +
+// when it can be set) and the humidity on top; states (on, mode, heating
+// demand, compressor, window) as chips; the other values in a list. A value a
+// control already shows is not shown twice.
 //
 // A plugin device whose type allows it (can_link_meter: an air conditioner,
 // an electric radiator; not a tado room) can be linked to one socket or kWh
@@ -23,7 +32,9 @@ import { state, subscribe, controlStatus, controlBusy, controlNote, applyControl
 import { lineChart } from "./charts.js";
 import { eur } from "./costs.js";
 import { tileEditor, tilesApi } from "./tiles.js";
-import { h, statusPill, ago, fmt, power, energy, join, api, dates, onOffSwitch, metricTone, toneChip, metricText } from "./util.js";
+import { h, ago, fmt, power, energy, join, api, dates, metricTone, toneChip } from "./util.js";
+import { fmtMetric, typeRank, TYPE_ICON, cardValues, chipText, createControlPanel } from "./klimaatview.js";
+import { iconSpan } from "./icons.js";
 import { outageLine } from "./outages.js";
 
 const COST_REFRESH_MS = 60e3;
@@ -32,7 +43,7 @@ const COST_REFRESH_MS = 60e3;
 // the devices on no own tab (all of them when there are no own tabs).
 export function renderKlimaat(view, sub) {
   const tabId = Number(sub) || 0;
-  const grid = h("section", { class: "grid plugin-tiles", "aria-label": "Plugin-apparaten" });
+  const groupsBox = h("div", { class: "klimaat-groups" });
   const empty = h("div", { class: "notice", hidden: true },
     tabId ? "Dit tabblad heeft geen apparaten. Kies het tabblad van een apparaat onder " : "Er zijn hier geen plugin-apparaten. Voeg ze toe onder ",
     h("a", { href: "#/instellingen" }, "Instellingen → Plugins"), ".");
@@ -40,9 +51,13 @@ export function renderKlimaat(view, sub) {
   const bar = h("div", { class: "row klimaat-bar", hidden: true },
     h("button", { class: "btn-ghost", type: "button", onclick: () => openDashboardEditor(dashBox, []) }, "Dashboardtegel maken"),
     h("span", { class: "muted small" }, "Zet meetwaarden, grafieken of bediening op het dashboard."));
-  view.append(bar, dashBox, grid, empty);
+  view.append(bar, dashBox, groupsBox, empty);
 
   const tiles = new Map(); // plugin device id -> tile
+  const groups = new Map(); // plugin type -> group
+  let types = []; // the plugin types of the gateway, in its order: {type, name}
+  let gone = false;
+  api("GET", "/api/plugins").then((res) => { if (gone) return; types = res.types || []; render(); }).catch(() => { /* the type itself as the name */ });
 
   const render = () => {
     const devices = [...state.plugins.values()].filter((d) => (d.tab_id || 0) === tabId);
@@ -50,20 +65,63 @@ export function renderKlimaat(view, sub) {
     bar.hidden = state.plugins.size === 0;
     const ids = devices.map((d) => d.id);
     for (const [id, t] of tiles) if (!ids.includes(id)) { t.stop(); t.node.remove(); tiles.delete(id); }
+    // one group per plugin type, in the gateway's order of types (unknown ones last)
+    const byType = new Map();
     for (const d of devices) {
-      let t = tiles.get(d.id);
-      if (!t) { t = pluginTile(d); tiles.set(d.id, t); }
-      t.update(d);
-      grid.appendChild(t.node); // moves existing nodes into order
+      const type = d.plugin_type || "";
+      if (!byType.has(type)) byType.set(type, []);
+      byType.get(type).push(d);
+    }
+    const rank = (type) => typeRank(type, types);
+    const order = [...byType.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    for (const [type, g] of groups) if (!byType.has(type)) { g.node.remove(); groups.delete(type); }
+    for (const type of order) {
+      let g = groups.get(type);
+      if (!g) { g = typeGroup(type); groups.set(type, g); }
+      const list = byType.get(type);
+      g.update(types.find((t) => t.type === type)?.name || type, list);
+      for (const d of list) {
+        let t = tiles.get(d.id);
+        if (!t) { t = pluginTile(d); tiles.set(d.id, t); }
+        t.update(d);
+        g.grid.appendChild(t.node); // moves existing nodes into order
+      }
+      groupsBox.appendChild(g.node);
     }
   };
   const unsubscribe = subscribe((change) => {
-    if (change.type === "plugin" && tiles.has(change.id)) tiles.get(change.id).update(state.plugins.get(change.id));
+    if (change.type === "plugin" && tiles.has(change.id)) {
+      const d = state.plugins.get(change.id);
+      if (d && (d.tab_id || 0) === tabId && groups.has(d.plugin_type || "")) {
+        tiles.get(change.id).update(d);
+        groups.get(d.plugin_type || "").count();
+      } else render(); // moved to another tab or removed
+    }
     else if (change.type === "device") { for (const t of tiles.values()) t.meterChanged(change.id); }
     else if (change.type === "plugin" || change.type === "plugins" || change.type === "snapshot" || change.type === "removed") render();
   });
   render();
-  return () => { unsubscribe(); for (const t of tiles.values()) t.stop(); };
+  return () => { gone = true; unsubscribe(); for (const t of tiles.values()) t.stop(); };
+}
+
+/** A group of the cards of one plugin type: its name, how many devices and how many are offline. */
+function typeGroup(type) {
+  const id = `klimaat-type-${type.replace(/[^a-z0-9_-]/gi, "") || "overig"}`;
+  const title = h("span", {});
+  const counts = h("span", { class: "klimaat-group-count" });
+  const grid = h("div", { class: "klimaat-grid" });
+  const node = h("section", { class: "klimaat-group", "aria-labelledby": id },
+    h("h2", { class: "klimaat-group-title", id }, iconSpan(TYPE_ICON[type] || "puzzle"), title, counts), grid);
+  let devices = [];
+  const count = () => {
+    const ids = devices.map((d) => d.id);
+    const offline = ids.filter((x) => { const r = state.plugins.get(x)?.reading; return r && !r.online; }).length;
+    counts.textContent = `${ids.length} ${ids.length === 1 ? "apparaat" : "apparaten"}${offline ? ` · ${offline} offline` : ""}`;
+  };
+  return {
+    node, grid, count,
+    update(name, list) { title.textContent = name; devices = list; count(); },
+  };
 }
 
 /**
@@ -110,11 +168,42 @@ function meterCandidates() {
   return [...state.devices.values()].filter((d) => d.kind === "socket" || d.kind === "kwh");
 }
 
+/** A figure on top of a card: a small label and a large value. */
+function stat(label) {
+  const name = h("span", { class: "klimaat-stat-label" }, label);
+  const value = h("span", { class: "klimaat-stat-value" });
+  const node = h("div", { class: "klimaat-stat", hidden: true }, name, value);
+  return {
+    node, value,
+    set(text, { label: l, hideValue = false } = {}) {
+      node.hidden = text == null && !hideValue;
+      if (l) name.textContent = l;
+      value.hidden = hideValue;
+      value.textContent = text ?? "";
+    },
+  };
+}
+
 function pluginTile(initial) {
   let d = initial;
-  const head = h("header", { class: "plugin-tile-head" });
-  const body = h("div", { class: "plugin-tile-body" });
-  const usage = h("div", { class: "plugin-usage", hidden: true });
+  // the head, as on Automatisering: name, state and the on/off switch
+  const title = h("h3", { class: "klimaat-card-title" });
+  const sub = h("div", { class: "muted small" });
+  const dot = h("span", { class: "auto-dot" });
+  const pillText = h("span", {});
+  const pill = h("span", { class: "auto-pill klimaat-pill" }, dot, pillText);
+  const headSwitch = h("div", { class: "klimaat-card-switch" });
+  const head = h("header", { class: "klimaat-card-head" }, h("div", { class: "klimaat-card-name" }, title, sub), pill, headSwitch);
+  // on top: what is measured and what is set (with − and + when it can be set)
+  const roomStat = stat("Kamer");
+  const setStat = stat("Ingesteld");
+  const humStat = stat("Luchtvochtigheid");
+  const setSlot = h("div", { class: "klimaat-set-control" });
+  setStat.node.append(setSlot);
+  const hero = h("div", { class: "klimaat-hero" }, roomStat.node, setStat.node, humStat.node);
+  const chips = h("div", { class: "klimaat-chips", "aria-label": "Status" });
+  const details = h("dl", { class: "klimaat-details" });
+  const usage = h("div", { class: "plugin-usage klimaat-energy", hidden: true });
   const seen = h("div", { class: "muted small" });
   const editor = h("div", { class: "plugin-meter-editor", hidden: true });
   const historyBox = h("div", { class: "plugin-history", hidden: true });
@@ -125,11 +214,18 @@ function pluginTile(initial) {
   const dashBtn = h("button", { class: "btn-link", type: "button",
     onclick: () => { if (dashBox.hidden) openDashboardEditor(dashBox, dashboardPreset(d)); else { dashBox.hidden = true; dashBox.replaceChildren(); } } }, "Op dashboard");
   const actions = h("div", { class: "plugin-tile-actions" }, meterBtn, sensorBtn, historyBtn, dashBtn);
-  const controls = controlPanel();
+  // the on/off switch in the head and the setpoint on top; the other controls below the states
+  const controls = controlPanel(null, {
+    segmented: true,
+    slots: { head: headSwitch, hero: setSlot },
+    slotOf: (c) => (c.kind === "switch" && c.key === onKey ? "head" : c.kind === "setpoint" && c.key === setKey ? "hero" : ""),
+  });
+  let onKey = "", setKey = "";
   // how often it did not respond (shared with Apparaten); loaded again when it goes offline or comes back
   const outages = outageLine(initial.id);
   let wasOnline = !!(initial.reading && initial.reading.online);
-  const node = h("article", { class: "card plugin-tile" }, head, body, controls.node, usage, seen, outages.node, actions, editor, historyBox, dashBox);
+  const node = h("article", { class: "card plugin-tile klimaat-card" }, head, hero, chips, controls.node, details, usage,
+    h("div", { class: "klimaat-card-foot" }, seen, outages.node), actions, editor, historyBox, dashBox);
 
   let meterKey = "";
   let today = null; // {kwh, eur, complete} of the linked meters, null while unknown
@@ -143,12 +239,14 @@ function pluginTile(initial) {
     d = next;
     const online = !!(d.reading && d.reading.online);
     if (online !== wasOnline) { wasOnline = online; outages.refresh(); }
-    head.replaceChildren(
-      h("div", {},
-        h("strong", {}, d.name || d.address),
-        h("div", { class: "muted small" }, d.plugin_name)),
-      statusPill(online ? "online" : "offline"));
-    body.replaceChildren(...metricRows(d.reading));
+    title.textContent = d.name || d.address;
+    sub.textContent = d.plugin_name || "";
+    // reachable, not reachable, or not measured yet; never a state it did not report
+    const st = !d.enabled ? ["off", "Uitgeschakeld"] : !d.reading ? ["off", "Nog geen meting"] : online ? ["ready", "Online"] : ["offline", "Offline"];
+    dot.dataset.tone = st[0];
+    pillText.textContent = st[1];
+    node.dataset.online = String(online);
+    drawValues();
     controls.draw(d);
     sensorBtn.textContent = d.sensor ? "Temperatuursensor wijzigen" : "Temperatuursensor koppelen";
     sensorBtn.hidden = !d.can_link_sensor || (sensorCandidates(d.id).length === 0 && !d.sensor);
@@ -161,6 +259,25 @@ function pluginTile(initial) {
       if (!historyBox.hidden) drawHistory();
     }
     drawUsage();
+  }
+
+  // the measured and set values: on top, as chips, or in the list; a value a
+  // control shows (the switch, the setpoint, a mode) is not repeated
+  function drawValues() {
+    const r = d.reading;
+    const v = cardValues(d);
+    onKey = v.onKey;
+    setKey = v.setKey;
+    roomStat.set(v.roomM ? fmtMetric(v.roomM) : null, { label: v.roomLabel });
+    setStat.set(v.setM ? fmtMetric(v.setM) : null, { hideValue: !!v.setKey });
+    humStat.set(v.humM ? fmtMetric(v.humM) : null);
+    hero.hidden = roomStat.node.hidden && setStat.node.hidden && humStat.node.hidden;
+    chips.replaceChildren(...v.chips.map((m) => toneChip(chipText(m), metricTone(m))));
+    chips.hidden = !v.chips.length;
+    const rows = v.rows.flatMap((m) => [h("dt", {}, m.label), h("dd", {}, fmtMetric(m))]);
+    if (r?.error) rows.push(h("dt", {}, "Melding"), h("dd", { class: "error-text" }, r.error));
+    details.replaceChildren(...rows);
+    details.hidden = !rows.length;
   }
 
   function meterChanged(id) {
@@ -346,111 +463,6 @@ function pluginTile(initial) {
   return { node, update, meterChanged, stop };
 }
 
-/**
- * The controls of a plugin device, built from its `controls`: a switch, a
- * setpoint with − and +, a select or an action button. only limits it to the
- * control with that key (a dashboard tile); opts.label(c) may give that
- * control another name (the tile's own label), used for its text, its
- * button and what a screen reader says. draw(d) redraws with the device's
- * latest view; the panel is hidden when there is nothing to control.
- */
-export function controlPanel(only, opts = {}) {
-  const node = h("div", { class: "plugin-controls", hidden: true });
-  const pending = new Map(); // control key -> setpoint being adjusted, not sent yet
-  let busy = false;
-  let controlMsg = "";
-  let d = null;
-
-  function draw(next) {
-    if (next) d = next;
-    const list = (d?.controls || []).filter((c) => !c.hidden && (!only || c.key === only));
-    node.hidden = list.length === 0;
-    if (!list.length) { node.replaceChildren(); return; }
-    // while a command is being sent, its control shows the value it sends
-    const status = (c) => controlStatus(`plugin:${d.id}`, c.key);
-    const current = (c) => {
-      const st = status(c);
-      if (controlBusy(st) && st.value != null) return st.value;
-      return (d.reading?.metrics || []).find((m) => m.key === c.metric)?.value;
-    };
-    const notes = [];
-    const rows = list.map((control) => {
-      const c = { ...control, label: opts.label?.(control) || control.label };
-      const label = h("span", { class: "muted" }, c.label);
-      const cur = current(c);
-      const note = controlNote(status(c));
-      if (note) notes.push(h("div", { class: "small " + (note.error ? "error-text" : "muted") }, list.length > 1 ? `${c.label}: ${note.text}` : note.text));
-      if (c.kind === "switch") {
-        // the same switch as a socket on the dashboard
-        const sw = onOffSwitch(c.label, (on) => send(c, on));
-        sw.set(cur === true, { disabled: busy || !d.reading?.online });
-        return h("div", { class: "plugin-control" }, label, sw.node);
-      }
-      if (c.kind === "setpoint") {
-        const base = typeof cur === "number" ? cur : (c.min + c.max) / 2;
-        const v = pending.has(c.key) ? pending.get(c.key) : base;
-        const step = (dir) => {
-          const next = Math.min(c.max, Math.max(c.min, Math.round((v + dir * c.step) / c.step) * c.step));
-          pending.set(c.key, next);
-          draw();
-        };
-        const changed = pending.has(c.key) && pending.get(c.key) !== cur;
-        return h("div", { class: "plugin-control" }, label,
-          h("span", { class: "plugin-setpoint" },
-            h("button", { class: "btn-ghost", type: "button", "aria-label": c.label + " lager", disabled: busy || v <= c.min, onclick: () => step(-1) }, "−"),
-            h("span", { class: "plugin-setpoint-value" }, `${fmt.n1(v)}${c.unit ? " " + c.unit : ""}`),
-            h("button", { class: "btn-ghost", type: "button", "aria-label": c.label + " hoger", disabled: busy || v >= c.max, onclick: () => step(1) }, "+"),
-            changed ? h("button", { class: "btn", type: "button", disabled: busy, onclick: () => send(c, v) }, "Instellen") : null));
-      }
-      if (c.kind === "select") {
-        const sel = h("select", { class: "select", "aria-label": c.label, disabled: busy },
-          ...(c.options || []).map((o) => h("option", { value: o.value, selected: o.value === cur || o.label === cur }, o.label)));
-        sel.addEventListener("change", () => send(c, sel.value));
-        return h("div", { class: "plugin-control" }, label, sel);
-      }
-      return h("div", { class: "plugin-control" }, h("span"),
-        h("button", { class: "btn-ghost", type: "button", disabled: busy,
-          onclick: () => { if (!c.confirm || confirm(c.confirm)) send(c, null); } }, c.label));
-    });
-    node.replaceChildren(...rows, ...notes, controlMsg ? h("div", { class: "small error-text" }, controlMsg) : h("span"));
-  }
-
-  async function send(c, value) {
-    busy = true;
-    controlMsg = "";
-    draw();
-    try {
-      // the gateway sends it in the background, checks it and tries again
-      const st = await api("POST", `/api/plugins/devices/${encodeURIComponent(d.id)}/control`, { key: c.key, value });
-      pending.delete(c.key);
-      if (st) applyControl(st);
-    } catch (e) {
-      controlMsg = e.message;
-    } finally {
-      busy = false;
-      draw();
-    }
-  }
-
-  return { node, draw };
-}
-
-function metricRows(r) {
-  if (r && r.metrics) {
-    // states (on/off, mode, tado's heat demand) in the same chips as on the dashboard
-    return r.metrics.map((m) => {
-      const tone = metricTone(m);
-      return h("div", { class: "plugin-tile-row" },
-        h("span", { class: "muted" }, m.label),
-        tone ? toneChip(m.kind === "bool" ? (m.value ? "Aan" : "Uit") : fmtMetric(m), tone) : h("span", {}, fmtMetric(m)));
-    });
-  }
-  if (r && r.error) return [h("div", { class: "plugin-tile-row error-text" }, r.error)];
-  return [h("div", { class: "muted small" }, "Nog geen meting")];
-}
-
-export function fmtMetric(m) {
-  if (m.kind === "number" && typeof m.value === "number") return metricText(m.value, m.unit);
-  const v = m.kind === "bool" ? (m.value ? "ja" : "nee") : m.value;
-  return m.unit ? `${v} ${m.unit}` : `${v}`;
-}
+/** The controls of a plugin device (klimaatview.js), on the command state of app.js; also used by the dashboard tiles. */
+export const controlPanel = createControlPanel({ controlStatus, controlBusy, controlNote, applyControl });
+export { fmtMetric };

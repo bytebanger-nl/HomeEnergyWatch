@@ -136,7 +136,8 @@ type Metric struct {
 	// Role says what the value is, for code that works on any provider
 	// (RoomMetric, reports): RoleOn, RoleSetpoint, RoleRoom (the device's own
 	// room temperature in °C; never an outdoor temperature) or RoleDemand.
-	Role string `json:"-"`
+	// The PWA reads it too, so it does not guess the role again.
+	Role string `json:"role,omitempty"`
 	// Mode: for a RoleMode value, whether that mode heats (ModeHeat) or
 	// cools (ModeCool); "" for other modes (fan, dry, auto).
 	Mode string `json:"-"`
