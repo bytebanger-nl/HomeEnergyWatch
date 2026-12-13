@@ -37,6 +37,11 @@ const (
 	// time pattern: moments for medium and high confidence
 	MinPatternMedium = 10
 	MinPatternHigh   = 25
+	// MinWeekdayDays: a weekday counts as "not used" only when at least
+	// this many whole days of it were measured in the base window
+	// (Heatmap.FullDays) and the pattern shows no start on it; fewer, or
+	// fragments of days, say nothing about non-use.
+	MinWeekdayDays = 3
 	// UsualQuantile: a pattern cell at or above this quantile of the used
 	// cells is a usual start.
 	UsualQuantile = 0.75
@@ -795,6 +800,9 @@ func (l *learner) heatmap(p *Profile, base []Moment) {
 			expo[wd][h] += w * float64(c.Measured[h]) / 60
 			measuredMin[wd][h] += w * float64(c.Measured[h])
 			activeMin[wd][h] += w * float64(c.Active[h])
+		}
+		if l.frac[key] >= FullDay && !d.AddDate(0, 0, 1).After(l.in.Now) {
+			p.Heatmap.FullDays[wd]++
 		}
 	}
 	measured, registered := l.split(base)

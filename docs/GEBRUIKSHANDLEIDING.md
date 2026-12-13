@@ -595,14 +595,50 @@ tijdvensters, stille uren, uiterlijk klaar om) en of je een melding wilt.
 
 #### Adviezen
 
-Per apparaat zie je voor **Vandaag** of **Morgen** (zodra de prijzen bekend
-zijn, meestal na 13:00) wanneer je het meestal gebruikt, de goedkoopste start,
-wat dat kost en wat het bespaart. Het venster omvat de hele run, naar boven
-afgerond op kwartieren; is het langer dan de duur zelf, dan staat er *duurt tot
-ca. … (ruim genomen)*. De besparing is een schatting met een
-bandbreedte; *Onzekerheid* zegt waar die vandaan komt, bijvoorbeeld een
-handmatige aanname. Vergelijkt het advies met je gebruikelijke start, dan staat
-dat erbij; anders met direct starten.
+Kies **Vandaag** of **Morgen**. Elk apparaat dat je volgt staat er altijd,
+ook als er niets te verschuiven valt, met:
+
+- **Gebruikelijk**: wanneer je het die dag meestal start (geleerd uit het
+  weekpatroon), en wat een run dan kost;
+- **Vroegst** (alleen zonder vaste gebruikelijke tijd): het eerste moment dat
+  binnen je voorwaarden past, *ter vergelijking*. Dat is geen startadvies;
+- **Advies**: wanneer je het het beste start, met de geschatte kosten en de
+  **duur**. Het venster omvat de hele run, naar boven afgerond op kwartieren;
+  is het langer dan de duur zelf, dan staat er *duurt tot ca. … (ruim
+  genomen)*;
+- de **conclusie**: *€ 0,17 goedkoper* als verschuiven loont, of *Geen
+  verschuiving nodig*. Dan is je gebruikelijke tijd het advies. Zonder vaste
+  tijd heet dat *Geen duidelijk goedkoper moment*: je kiest zelf. Is een ander
+  moment net iets goedkoper, maar minder dan je minimale besparing, dan zegt
+  *Waarom* dat, en blijft niet verschuiven het advies;
+- **Waarom**, **Patroon**, **Onzekerheid** en **Bron**: de reden, je
+  vaakste moment van de week en de gebruikelijke start op de gekozen dag, de bandbreedte van de besparing en waar de cijfers
+  vandaan komen (*verbruik geleerd*, *handmatig* of *geschat*; *tijd geleerd* of
+  *geen vaste tijd*).
+
+Is er geen advies, dan staat er waarom, zonder verzonnen tijd of bedrag:
+
+- *Normaal niet op zaterdag*: volgens je weekpatroon gebruik je het apparaat
+  die dag niet, dus de app raadt niet aan het aan te zetten;
+- *vandaag voorbij* bij Gebruikelijk: je gebruikelijke tijd is al geweest.
+  Draai je het vandaag toch nog, dan staat erbij vanaf wanneer (*Nog
+  mogelijk*);
+- *Voorlopig € … goedkoper*: met de prijzen die al bekend zijn, is een ander
+  moment in elk scenario minstens je minimale besparing goedkoper. Dat staat
+  als advies, maar het kan nog goedkoper worden zodra alle prijzen van die
+  dag bekend zijn (geen melding). Is de besparing niet in elk scenario zeker,
+  dan staat het andere moment er alleen bij als *mogelijk goedkoper*;
+- *Verschuiven staat uit*: geen advies, maar je gebruikelijke tijd (met de
+  kosten als die bekend zijn) blijft zichtbaar;
+- *Gebruikelijke tijd valt buiten je voorwaarden* of *Prijs gebruikelijke
+  tijd nog onbekend*: dan staat er het vroegst mogelijke moment ter
+  vergelijking, met de reden;
+- *Prijzen nog niet bekend*: de prijzen voor morgen komen meestal na 13:00.
+  Zijn ze maar voor een deel bekend, dan staat bovenaan tot wanneer;
+- *Profiel in opbouw* of *Te weinig gegevens*: met de voortgang van het leren;
+- *Geen verschuifadvies* bij continu of variabel gebruik, zoals een airco.
+
+![Adviezen op de telefoon: per apparaat gebruikelijk, advies, duur, besparing en waarom](img/handleiding/advies-adviezen-telefoon.png)
 
 - Een advies met **voorlopig** of **scenario** erbij is nog niet zeker.
   Voorlopig betekent dat niet alle prijzen voor een andere start bekend zijn.
@@ -621,11 +657,21 @@ dat erbij; anders met direct starten.
 
 Het advies stuurt zelf niets aan: je zet het apparaat zelf aan.
 
-Op het dashboard laat de tegel *Energieadvies* het eerstvolgende zekere advies
-zien, of waarom er nu geen is (de app leert nog, geen verschuiving nodig, of
-nog geen prijzen voor morgen), en per klimaatzone het advies of de prognose.
+Op het dashboard laat de tegel *Energieadvies* hetzelfde advies kort zien: per
+apparaat een regel met de conclusie, de gebruikelijke en de geadviseerde tijd
+met de kosten, en hoe betrouwbaar het profiel is. Met **Vandaag** en
+**Morgen** wissel je van dag. Volg je meer dan vier apparaten, dan klap je de
+rest open onder *Nog … apparaten*. Daaronder staat per klimaatzone het advies
+of de prognose.
 
-![De tegel Energieadvies op het dashboard](img/handleiding/advies-tegel.png)
+![De tegel Energieadvies op het dashboard: per apparaat de gebruikelijke en de geadviseerde tijd](img/handleiding/advies-tegel.png)
+
+![De tegel Energieadvies op de telefoon](img/handleiding/advies-tegel-telefoon.png)
+
+Hoeft geen enkel apparaat te verschuiven, dan staan ze er toch allemaal, elk
+met zijn eigen conclusie:
+
+![De tegel Energieadvies zonder verschuiving: elk apparaat met zijn tijd en kosten](img/handleiding/advies-tegel-geen-verschuiving.png)
 
 #### Instellingen
 

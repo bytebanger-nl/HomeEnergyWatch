@@ -1,8 +1,9 @@
 // Tests for the text the user reads on the energy advice: days, windows,
 // provisional and conditional wording, staleness, price source, measured
 // energy with its coverage, the uncertainty of #174 (R5), and the dashboard
-// tile in each of its states (A1–A5), drawn on a small fake DOM so the null
-// bug of #174 (a bare null passed to replaceChildren) cannot come back.
+// tile in each of its states, with a row per appliance (#191), drawn on a
+// small fake DOM so the null bug of #174 (a bare null passed to
+// replaceChildren) cannot come back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { install, Element } from "./fakedom.mjs";
@@ -11,8 +12,9 @@ import { install, Element } from "./fakedom.mjs";
 // listener at load; the tile builds elements.
 install();
 const adv = await import("../static/advice.js");
+const { adviceContent } = adv;
 const { clockText, dayLine, energyText, priceText, heatingText, dayKey, span, isCurrent, freshnessText, assumptionText,
-  tileModel, tileContent, savingText, uncertaintyText, costText, confidenceChip, adviceDays, draftRule, usualLine } = adv;
+  tileModel, tileContent, savingText, uncertaintyText, confidenceChip, adviceDays, draftRule, usualLine } = adv;
 
 const tz = "Europe/Amsterdam";
 const today = "2026-06-10";
@@ -182,12 +184,6 @@ test("a scenario does not also blame the decisive uncertainty", () => {
   assert.doesNotMatch(uncertaintyText({ energy: { kind: "measured" } }, d), /doorslag/);
 });
 
-test("the costs name the reference: the usual start or starting directly", () => {
-  assert.match(costText({ ...final, reference_kind: "usual" }), /i\.p\.v\. .* \(referentie: gebruikelijke start\)$/);
-  assert.match(costText({ ...final, reference_kind: "earliest" }), /\(referentie: direct starten\)$/);
-  assert.match(dayLine({ ...final, reference_kind: "usual" }, tz, today, ctx).text, /minder dan je gebruikelijke start/);
-});
-
 test("the confidence chip: an assumption for manual values, else the learned confidence", () => {
   assert.deepEqual(confidenceChip({ energy: { kind: "manual" } }), ["Aanname", "warn"]);
   assert.deepEqual(confidenceChip({ energy: { kind: "measured" }, confidence: "high" }), ["Betrouwbaar", "ok"]);
@@ -198,25 +194,14 @@ test("the usual moment, or the reference when there is no pattern", () => {
   assert.equal(usualLine({ usual: { start: "09:00", end: "10:45", weekday: 5, count: 14, of: 22 } }, final, tz, today), "za 09:00–10:45 (meestal; 14 van 22 keer)");
   assert.equal(usualLine({ usual: { start: "19:00", end: "21:00", weekday: null, count: 0, of: 0 } }, final, tz, today), "19:00–21:00 (meestal)", "every day, no counts");
   assert.match(usualLine({ usual: { start: "09:00", end: "10:45" } }, final, tz, today), /^09:00–10:45 \(meestal\)$/);
-  assert.match(usualLine({ usual: null }, final, tz, today), /^geen patroon bekend — referentie: direct starten om 10:30$/);
+  assert.match(usualLine({ usual: null }, final, tz, today), /^geen patroon bekend — ter vergelijking: direct starten om 10:30$/);
 });
 
-test("tomorrow can be chosen only once its prices are known all day (prices_known_to)", () => {
-  const res = (knownTo) => ({ timezone: tz, prices_known_to: knownTo,
-    profiles: [{ days: [{ day: today, best: null, reason: "no_feasible" }, { day: "2026-06-11", best: null, reason: "not_decided" }] }] });
-  assert.deepEqual(adviceDays(res(iso("2026-06-11T00:00:00+02:00")), today), [today], "only today's prices");
-  assert.deepEqual(adviceDays(res(iso("2026-06-11T13:00:00+02:00")), today), [today], "part of tomorrow is not a day");
-  assert.deepEqual(adviceDays(res(iso("2026-06-12T00:00:00+02:00")), today), [today, "2026-06-11"]);
-  assert.deepEqual(adviceDays(res(undefined), today), [today, "2026-06-11"], "none: every price up to the horizon is known");
-  assert.deepEqual(adviceDays({ timezone: tz, profiles: [{ days: [{ day: today }] }] }, today), [today], "the horizon does not reach tomorrow");
-});
-
-test("no advice: the reasons once each, with the appliances they hold for, without variable use", () => {
-  const pa = (id, name, reason) => ({ profile: { id, name }, appliance: { id }, status: "no_advice", reason });
-  const text = adv.noAdviceText([pa("w", "Wasmachine", "Nog geen prijzen."), pa("d", "Droger", "Nog geen prijzen."), pa("v", "Vaatwasser", "Geen venster"), pa("h", "Airco", "Niet verschuifbaar.")],
-    [{ id: "w", usage: "cycle" }, { id: "d", usage: "cycle" }, { id: "v", usage: "cycle" }, { id: "h", usage: "variable" }]);
-  assert.equal(text, "Wasmachine, Droger: Nog geen prijzen. Vaatwasser: Geen venster.");
-  assert.equal(adv.noAdviceText([pa("h", "Airco", "Niet verschuifbaar.")], [{ id: "h", usage: "variable" }]), "");
+test("review: the pattern names the most usual moment of the week and the usual start of the chosen weekday", () => {
+  const pa = { usual: { start: "10:30", end: "11:00", weekday: 5, count: 2, of: 6 } };
+  const d = { day: "2026-06-15", usual: { state: "priced", start: iso("2026-06-15T18:45:00+02:00"), end: iso("2026-06-15T20:15:00+02:00") } };
+  assert.equal(adv.patternText(pa, d, tz, today), "za 10:30–11:00 (meestal; 2 van 6 keer): het vaakste moment van de week. Op maandag start je meestal rond 18:45.");
+  assert.equal(adv.patternText(pa, { day: "2026-06-15", usual: { state: "none" } }, tz, today), "za 10:30–11:00 (meestal; 2 van 6 keer)");
 });
 
 test("a draft automation switches the socket on at the advised start, on that weekday only", () => {
@@ -232,12 +217,12 @@ test("the price line survives a meter without contracts (the gateway sends null)
   assert.match(text, /^Prijzen: geen contract; markt EPEX/);
 });
 
-// ---------- the tile (A1–A5) ----------
+// ---------- the tile ----------
 
 const appliance = (over = {}) => ({ id: "w1", name: "Wasmachine", type: "washer", usage: "cycle", status: "auto", learning: "on",
   confidence: "high", source: { device_id: "skt1", device_name: "Wasmachine", shared: false }, summary: {}, progress: null, ...over });
 const answer = (profiles, over = {}) => ({ timezone: tz, now: iso("2026-06-10T10:00:00+02:00"), valid_until: iso("2026-06-10T10:15:00+02:00"), profiles, ...over });
-const okProfile = (days, over = {}) => ({ profile: { id: "w1", name: "Wasmachine", duration_min: 105 }, status: "ok", energy: { kind: "measured", kwh_per_run: 0.55 }, days, ...over });
+const okProfile = (days, over = {}) => ({ profile: { id: "w1", name: "Wasmachine", duration_min: 105 }, status: "ok", energy: { kind: "measured", kwh_per_run: 0.55 }, confidence: "high", min_saving_eur: 0.05, days, ...over });
 
 /** The tile drawn on the fake DOM: its text, and its elements. */
 function drawTile(model) {
@@ -250,15 +235,15 @@ const STATES = {
   loading: { result: null, appliances: null, error: null },
   error: { result: null, appliances: null, error: "geen verbinding" },
   A1: { result: answer([]), appliances: { appliances: [] }, error: null },
-  A2: { result: answer([{ profile: { id: "w1", name: "Wasdroger" }, status: "insufficient_data", reason: "in opbouw", days: [] }]),
+  learning: { result: answer([{ profile: { id: "w1", name: "Wasdroger" }, status: "insufficient_data", reason: "in opbouw", days: [] }]),
     appliances: { appliances: [appliance({ name: "Wasdroger", status: "learning", progress: { usable: 3, needed: 5, unit: "cycli" } }),
       appliance({ id: "a1", name: "Airco", usage: "variable", status: "learning", progress: { usable: 9, needed: 14, unit: "dagen" } })] }, error: null },
-  A3: { result: answer([okProfile([{ ...final, day: "2026-06-11", reference_kind: "usual", saving_range: { min: 0.16, max: 0.27 } }], { usual: { start: "09:00", end: "10:45", weekday: 5 } }),
+  shift: { result: answer([okProfile([{ ...final, reference_kind: "usual", usual: { state: "priced", start: ref.start, end: ref.end } }]),
     okProfile([{ ...final }], { profile: { id: "d1", name: "Vaatwasser" }, energy: { kind: "manual", kwh_per_run: 1.1 } })]),
     appliances: { appliances: [appliance(), appliance({ id: "d1", name: "Vaatwasser", source: null, status: "manual" })] }, error: null },
-  A4: { result: answer([okProfile([{ ...final, shift_advised: false, saving_eur: 0.01 }, { ...final, day: "2026-06-11", shift_advised: false, saving_eur: 0 }])]),
+  keep: { result: answer([okProfile([{ ...final, shift_advised: false, saving_eur: 0.01, why: "below_threshold" }, { ...final, day: "2026-06-11", shift_advised: false, saving_eur: 0, why: "cheapest" }])]),
     appliances: { appliances: [appliance()] }, error: null },
-  A5: { result: answer([okProfile([{ ...final, shift_advised: false }, { day: "2026-06-11", reason: "not_decided", best: null }])]),
+  noPrices: { result: answer([okProfile([{ ...final, shift_advised: false }, { day: "2026-06-11", reason: "not_decided", best: null }])]),
     appliances: { appliances: [appliance()] }, error: null },
   stale: { result: answer([okProfile([final])]), appliances: { appliances: [appliance()] }, error: "geen verbinding" },
 };
@@ -271,13 +256,15 @@ test("the fake DOM turns a bare null into text, as a browser does (so the tests 
 
 for (const [name, st] of Object.entries(STATES)) {
   test(`tile ${name}: no null, undefined or NaN in its text, and the link stands on its own`, () => {
-    const m = tileModel(st, now, () => null);
-    const { text, node } = drawTile(m);
-    assert.doesNotMatch(text, /null|undefined|NaN/);
-    const links = node.all().filter((e) => e.tagName === "A" && e.textContent === "Details en instellingen");
-    assert.equal(links.length, 1, "one link");
-    assert.equal(links[0].getAttribute("href"), "#/advies");
-    assert.equal(links[0].parentNode.className, "advice-tile-acts", "the link has its own line, not glued to a text");
+    for (const day of [null, "2026-06-11"]) {
+      const m = tileModel(st, now, () => null, day);
+      const { text, node } = drawTile(m);
+      assert.doesNotMatch(text, /null|undefined|NaN/);
+      const links = node.all().filter((e) => e.tagName === "A" && e.textContent === "Details en instellingen");
+      assert.equal(links.length, 1, "one link");
+      assert.equal(links[0].getAttribute("href"), "#/advies");
+      assert.equal(links[0].parentNode.className, "advice-tile-acts", "the link has its own line, not glued to a text");
+    }
   });
 }
 
@@ -288,59 +275,131 @@ test("tile A1: empty, with the primary action to add an appliance", () => {
   assert.ok(node.all().some((e) => e.tagName === "A" && e.textContent === "Apparaat toevoegen"));
 });
 
-test("tile A2: learning counts usable observations, never a percentage", () => {
-  const m = tileModel(STATES.A2, now);
-  assert.equal(m.state, "A2");
-  assert.match(m.sub, /2 profielen in opbouw · Wasdroger: 3 van minstens 5 bruikbare cycli · Airco: 9 van minstens 14 dagen gemeten/);
-  assert.doesNotMatch(m.sub, /%/);
+test("#191 tile: every tracked appliance has a row, also while learning, with progress in counts, never a percentage", () => {
+  const m = tileModel(STATES.learning, now);
+  assert.equal(m.state, "advice");
+  assert.deepEqual(m.rows.map((r) => r.name), ["Wasdroger", "Airco"]);
+  assert.equal(m.rows[0].conclusion, "Profiel in opbouw");
+  assert.match(m.rows[0].reason, /3 van minstens 5 bruikbare cycli/);
+  assert.match(m.rows[1].reason, /9 van minstens 14 dagen/);
+  assert.doesNotMatch(drawTile(m).text, /%/);
 });
 
-test("tile A3: one line per firm advice with day, window, saving and why", () => {
-  const m = tileModel(STATES.A3, now);
-  assert.equal(m.state, "A3");
-  assert.equal(m.lines.length, 2);
-  assert.equal(m.lines[0].when, "morgen");
-  assert.match(m.lines[0].saving, /ca\. €\s0,18 \(€\s0,16–0,27\) goedkoper/);
-  assert.match(m.lines[0].hint, /Je start meestal za 09:00/);
-  assert.equal(m.lines[1].when, "vandaag");
-  assert.match(m.lines[1].hint, /Handmatig profiel \(aanname 1,1 kWh\)/);
+test("#191 tile: a shift shows the usual and the advised time side by side, each with its cost, and the saving", () => {
+  const m = tileModel(STATES.shift, now);
+  assert.equal(m.rows.length, 2);
+  const [w, v] = m.rows;
+  assert.equal(w.kind, "shift");
+  assert.equal(w.usual.text, "10:30–11:30");
+  assert.match(w.usual.cost, /€\s0,30/);
+  assert.equal(w.advised.text, "13:00–14:00");
+  assert.match(w.advised.cost, /€\s0,12/);
+  assert.match(w.conclusion, /^€\s0,18 goedkoper$/);
+  assert.equal(w.chip[0], "Betrouwbaar");
+  assert.equal(v.chip[0], "Aanname", "a manual profile is an assumption");
+  assert.match(v.origin, /verbruik handmatig/);
+  const { text } = drawTile(m);
+  assert.match(text, /Gebruikelijk10:30–11:30€\s0,30Advies13:00–14:00€\s0,12/);
   assert.equal(m.add, false, "the add action only in the empty state");
 });
 
-test("tile A4 and A5: no shift needed, or no prices for tomorrow yet", () => {
-  assert.equal(tileModel(STATES.A4, now).state, "A4");
-  assert.match(tileModel(STATES.A4, now).sub, /1 apparaat gevolgd/);
-  const m = tileModel(STATES.A5, now);
-  assert.equal(m.state, "A5");
-  assert.match(m.sub, /prijzen voor morgen zijn nog niet bekend/);
+test("#191 tile: without a usual time no shift is a conclusion per appliance; the earliest run is only a comparison, never a start advice", () => {
+  const m = tileModel(STATES.keep, now);
+  assert.equal(m.state, "advice");
+  assert.equal(m.rows.length, 1);
+  const r = m.rows[0];
+  assert.equal(r.kind, "keep");
+  assert.equal(r.conclusion, "Geen duidelijk goedkoper moment");
+  assert.equal(r.advised.text, "", "no start advice without a pattern");
+  assert.deepEqual([r.reference.label, r.reference.text], ["Vroegst", "10:30–11:30 · ter vergelijking"]);
+  assert.match(r.reference.cost, /€\s0,30/);
+  assert.match(r.reason, /Een ander moment \(13:00, €\s0,12\) scheelt ca\. €\s0,01/);
+  const { text } = drawTile(m);
+  assert.doesNotMatch(text, /appara(at|ten) gevolgd/);
+  assert.doesNotMatch(text, /Advies10:30/);
+});
+
+test("#191 SA R4: the tile gives every appliance with times a short reason from the shared outcome", () => {
+  const { node, text } = drawTile(tileModel(STATES.keep, now));
+  const why = node.all().filter((e) => e.className === "advice-why").map((e) => e.textContent);
+  assert.deepEqual(why, ["Het alternatief bespaart minder dan je drempel"]);
+  assert.match(text, /Het alternatief bespaart minder dan je drempel/);
+  const shift = drawTile(tileModel(STATES.shift, now)).node.all().filter((e) => e.className === "advice-why").map((e) => e.textContent);
+  assert.match(shift[0], /^(Later|Eerder) starten is goedkoper door lagere stroomprijzen$/);
+});
+
+test("#191 tile: today and tomorrow are separate; tomorrow without prices says so per appliance", () => {
+  const m = tileModel(STATES.noPrices, now, () => null, "2026-06-11");
+  assert.deepEqual(m.days.map((d) => d.label), ["Vandaag", "Morgen"]);
+  assert.equal(m.day, "2026-06-11");
+  assert.equal(m.rows[0].kind, "no_prices");
+  assert.equal(m.rows[0].advised.text, "", "no invented time");
+  assert.equal(m.rows[0].advised.cost, "", "no invented cost");
+  const { node } = drawTile(m);
+  const pressed = node.all().filter((e) => e.tagName === "BUTTON" && e.getAttribute("aria-pressed") === "true");
+  assert.deepEqual(pressed.map((b) => b.textContent), []); // no switch without a chooser
+  const chosen = [];
+  const withChoice = new Element("div");
+  withChoice.replaceChildren(...tileContent(m, (d) => chosen.push(d)));
+  const buttons = withChoice.all().filter((e) => e.tagName === "BUTTON");
+  assert.deepEqual(buttons.map((b) => [b.textContent, b.getAttribute("aria-pressed")]), [["Vandaag", "false"], ["Morgen", "true"]]);
+  assert.equal(tileModel(STATES.noPrices, now, () => null, "2027-01-01").day, today, "an unknown choice falls back to today");
+});
+
+test("#191 tile: more than four appliances fold into a list that opens, none is left out", () => {
+  const names = ["A", "B", "C", "D", "E", "F"];
+  const result = answer(names.map((n) => okProfile([{ ...final, shift_advised: false, saving_eur: 0 }], { profile: { id: n, name: n } })));
+  const m = tileModel({ result, appliances: { appliances: names.map((n) => appliance({ id: n, name: n })) }, error: null }, now);
+  assert.equal(m.rows.length, 6);
+  const { node, text } = drawTile(m);
+  const more = node.all().find((e) => e.tagName === "DETAILS");
+  assert.ok(more, "a list that opens");
+  assert.match(text, /Nog 2 apparaten/);
+  for (const n of names) assert.ok(node.all().some((e) => e.tagName === "B" && e.textContent === n), n);
 });
 
 test("tile: a stale advice offers no window, and an offline meter is said", () => {
   const m = tileModel(STATES.stale, now, (id) => (id === "skt1" ? { status: "offline", last_seen: iso("2026-06-10T08:00:00+02:00") } : null));
   assert.equal(m.state, "stale");
-  assert.equal(m.lines.length, 0);
+  assert.equal(m.rows.length, 0);
   assert.match(m.notes[0], /^Wasmachine: geen metingen sinds 08:00 — de meter is offline\.$/);
   const socket = tileModel(STATES.stale, now, (id) => (id === "skt1" ? { kind: "socket", status: "offline" } : null));
   assert.equal(socket.notes[0], "Wasmachine: de stekker is offline.");
 });
 
 test("tile: a best run that is only a scenario or provisional is not 'geen verschuiving nodig'", () => {
-  const st = (over) => ({ ...STATES.A4, result: answer([okProfile([{ ...final, shift_advised: false, ...over }])]) });
-  const scenario = tileModel(st({ conditional: true }), now);
-  assert.equal(scenario.title, "Nog geen zeker advies");
-  assert.match(scenario.sub, /scenario/);
-  const provisional = tileModel(st({ provisional: true }), now);
-  assert.equal(provisional.title, "Nog geen zeker advies");
-  assert.match(provisional.sub, /voorlopig/);
-  assert.equal(tileModel(STATES.A4, now).title, "Geen verschuiving nodig");
+  const st = (over) => ({ ...STATES.keep, result: answer([okProfile([{ ...final, shift_advised: false, ...over }])]) });
+  const scenario = tileModel(st({ conditional: true }), now).rows[0];
+  assert.equal(scenario.conclusion, "Scenario, nog geen zeker advies");
+  assert.match(scenario.reason, /teruglevering/);
+  const provisional = tileModel(st({ provisional: true }), now).rows[0];
+  assert.equal(provisional.conclusion, "Voorlopig");
+  assert.equal(tileModel(STATES.keep, now).rows[0].conclusion, "Geen duidelijk goedkoper moment");
+});
+
+test("#191 SA R3: shifting off still shows the usual time on the tile and in Adviezen alike, without an advice", () => {
+  const u = { start: iso("2026-06-10T18:45:00+02:00"), end: iso("2026-06-10T20:30:00+02:00"), eur: 0.37, netted: false, conditional: false };
+  const days = [{ day: today, reason: "ok", reference: u, reference_kind: "usual", shift_advised: false, provisional: false, conditional: false,
+    usual: { state: "priced", start: u.start, end: u.end } }];
+  const pa = okProfile(days, { status: "not_shiftable", reason: "Verschuiven staat uit voor dit apparaat.", usual: { start: "18:45", end: "19:00", weekday: 2, count: 4, of: 6 } });
+  const result = answer([pa], { heating_from: iso("2026-06-10T06:00:00+02:00"), heating_to: iso("2026-06-11T06:00:00+02:00") });
+  const m = tileModel({ result, appliances: { appliances: [appliance()] }, error: null }, now);
+  const { text } = drawTile(m);
+  assert.match(text, /Verschuiven staat uit/);
+  assert.match(text, /Gebruikelijk18:45–20:30/);
+  assert.doesNotMatch(text, /Advies|Vroegst/);
+  const node = new Element("div");
+  node.replaceChildren(...adviceContent(result, { appliances: [appliance()] }, today, { tz, today, now, current: true, types: [], devices: new Map() }));
+  const detail = node.textContent;
+  assert.match(detail, /Gebruikelijk18:45–20:30 · €\s0,37/);
+  assert.match(detail, /Patroonwo 18:45–19:00/);
+  assert.doesNotMatch(detail, /Advies1|Vroegst/);
 });
 
 test("a day without a reference still reads, and an absent reference_kind is direct starten", () => {
   const line = dayLine({ ...final, reference: null, reference_kind: null }, tz, today, ctx);
   assert.equal(line.tone, "good");
   assert.doesNotMatch(line.text, /null|undefined|NaN/);
-  assert.equal(costText({ ...final, reference: null }), "");
-  assert.match(costText({ ...final, reference_kind: undefined }), /referentie: direct starten/);
 });
 
 test("R3: the advised run shows the whole planned window, never a shortened duration", () => {
@@ -351,12 +410,12 @@ test("R3: the advised run shows the whole planned window, never a shortened dura
   assert.equal(adv.runLengthText(130, null), "2u 10m");
 });
 
-test("R4: a profile analysed again counts as learning on the tile and says so", () => {
+test("R4: a profile analysed again is learning on the tile and says so", () => {
   const appliances = { appliances: [appliance({ name: "Wasmachine", status: "relearning", progress: null })] };
   const result = answer([{ profile: { id: "w1", name: "Wasmachine" }, status: "insufficient_data", reason: "het profiel wordt opnieuw geanalyseerd na een wijziging", days: [] }]);
   const m = tileModel({ result, appliances, error: null }, Date.parse("2026-06-10T10:00:00+02:00"), () => null);
-  assert.equal(m.state, "A2");
-  assert.match(m.sub, /Wasmachine: wordt opnieuw geanalyseerd/);
+  assert.equal(m.rows[0].kind, "learning");
+  assert.match(m.rows[0].reason, /wordt opnieuw geanalyseerd/i);
 });
 
 test("a scenario under import-only names the netting position, never asks to turn import-only on", () => {

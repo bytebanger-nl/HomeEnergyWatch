@@ -69,10 +69,15 @@ export default [
   // ---- energieadvies: needs a few appliances (Apparaten en profielen), the first one with a meter that has some days of
   // cycles, and the tile Energieadvies on the dashboard (Aanpassen)
   { name: 'advies-adviezen', hash: '#/advies/adviezen', wait: 4000, sel: "q('.settings-content')", maxH: 1600 },
+  { name: 'advies-adviezen-telefoon', hash: '#/advies/adviezen', mobile: true, wait: 4000, sel: "q('.settings-content')", maxH: 2400 },
   { name: 'advies-apparaten', hash: '#/advies/apparaten', wait: 3000, sel: "q('.settings-content')" },
   { name: 'advies-profiel', hash: '#/advies/apparaten', wait: 3000, steps: "qa('.appl-name').find((a) => a.textContent === 'Wasmachine').click(); await wait(2500)", sel: "q('.settings-content')", maxH: 2200 },
   { name: 'advies-bewerken', hash: '#/advies/apparaten', wait: 3000, steps: "qa('.appl-name').find((a) => a.textContent === 'Wasmachine').click(); await wait(2500); click('Aanpassen'); await wait(1500); qa('.form-actions').forEach((e) => e.style.position = 'static')", sel: "q('.appl-form')", maxH: 2400 },
   { name: 'advies-tegel', hash: '#/dashboard', wait: 6000, sel: "q('.advice-tile')" },
+  // the tile when no appliance needs a shift: taken with Minimale besparing (Instellingen) at € 0,20, set back after
+  { name: 'advies-tegel-geen-verschuiving', hash: '#/dashboard', wait: 6000, sel: "q('.advice-tile')" },
+  // the same tile on a phone, with tomorrow chosen
+  { name: 'advies-tegel-telefoon', hash: '#/dashboard', mobile: true, wait: 6000, steps: "byText('.advice-tile button', 'Morgen')?.click(); await wait(300); scrollTo(0, q('.advice-tile').getBoundingClientRect().top + scrollY - 8)", sel: "q('.advice-tile')", maxH: 1600 },
   { name: 'advies-instellingen', hash: '#/advies/instellingen', wait: 3000, sel: "q('.advice-settings')" },
   // ---- klimaatadvies: needs a zone (Apparaten en profielen › Ruimtes en zones) with a comfort schedule and flexibility,
   // fresh weather and prices; its own values pinned on the profile give a prognosis before it has learned

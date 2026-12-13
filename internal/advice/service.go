@@ -259,6 +259,9 @@ type ProfileAdvice struct {
 	Appliance    ApplianceRef `json:"appliance"`
 	Confidence   string       `json:"confidence"`
 	Usual        *UsualRef    `json:"usual"`
+	// MinSavingEUR is the threshold a shift must save (the appliance's own,
+	// else the default); left out for an appliance without an advice.
+	MinSavingEUR float64 `json:"min_saving_eur,omitempty"`
 }
 
 // Build computes the advice at now from one price set: every profile and the
@@ -372,10 +375,12 @@ func profileAdvice(env Env, e appliance.Effective, minSaving float64, prices cos
 	case c.Usage == appliance.UsageContinuous:
 		return refuse(StatusNoShift, "Voor continu verbruik geven we geen verschuifadvies.")
 	case !c.Flex.Shiftable:
-		return refuse(StatusNotShiftable, "Verschuiven staat uit voor dit apparaat.")
+		pa.Status, pa.Reason = StatusNotShiftable, "Verschuiven staat uit voor dit apparaat."
+		pa.Days = usualDays(e, minSaving, prices, days, now, loc)
+		return pa
 	case !e.Energy.Known || !e.Duration.Known:
 		return refuse(StatusInsufficientData, insufficientReason(e))
-	case e.Energy.P90 > appliance.MaxEnergyKWh || e.Energy.P90*60/math.Max(e.Duration.P10, float64(ClockStep/time.Minute)) > appliance.MaxPowerKW:
+	case !withinBounds(e):
 		return refuse(StatusInsufficientData, "de energie per cyclus ligt buiten de grenzen (200 kWh, 50 kW)")
 	}
 	if e.Energy.Origin == appliance.OriginMeasured && e.Profile != nil {
@@ -393,9 +398,43 @@ func profileAdvice(env Env, e appliance.Effective, minSaving float64, prices cos
 	if pa.Profile.DurationMin == 0 {
 		pa.Profile.DurationMin = int(e.Duration.P50)
 	}
-	out := Plan(jobOf(e, minSaving), prices, days, now, loc)
+	job := jobOf(e, minSaving)
+	pa.MinSavingEUR = job.MinSaving
+	out := Plan(job, prices, days, now, loc)
 	pa.DecidedUntil, pa.Days = out.DecidedUntil, out.Days
 	return pa
+}
+
+// withinBounds reports whether the energy and power of a cycle are
+// plausible enough to price.
+func withinBounds(e appliance.Effective) bool {
+	return e.Energy.P90 <= appliance.MaxEnergyKWh && e.Energy.P90*60/math.Max(e.Duration.P10, float64(ClockStep/time.Minute)) <= appliance.MaxPowerKW
+}
+
+// usualDays are the days of an appliance the user does not let shift: only
+// its usual start per day, priced by the same Plan when the energy and
+// duration are known (Reference, only when it is the usual start), never a
+// best run, a saving or an earliest reference: no shift, no invented time.
+func usualDays(e appliance.Effective, minSaving float64, prices costs.PriceSet, days []time.Time, now time.Time, loc *time.Location) []DayAdvice {
+	j := jobOf(e, minSaving)
+	if !e.Energy.Known || !e.Duration.Known || !withinBounds(e) {
+		out := noDays(days, loc)
+		j.Quarters = [3]int{} // no duration: the start only
+		for i, d := range days {
+			out[i].Usual = j.usualOn(d, ceilQuarter(now), 0, "", loc)
+		}
+		return out
+	}
+	plan := Plan(j, prices, days, now, loc)
+	out := make([]DayAdvice, 0, len(plan.Days))
+	for _, d := range plan.Days {
+		u := DayAdvice{Day: d.Day, Reason: ReasonNoFeasible, Usual: d.Usual}
+		if d.ReferenceKind == RefUsual {
+			u.Reason, u.Reference, u.ReferenceKind = ReasonOK, d.Reference, RefUsual
+		}
+		out = append(out, u)
+	}
+	return out
 }
 
 // insufficientReason says what is missing to advise an appliance.
@@ -430,7 +469,34 @@ func jobOf(e appliance.Effective, minSaving float64) Job {
 		delay := time.Duration(*d) * time.Minute
 		j.MaxDelay = &delay
 	}
+	if e.Usual != nil && e.Profile != nil {
+		j.NotUsed = notUsed(e.UsualStarts, e.Profile.Heatmap)
+	}
 	return j
+}
+
+// notUsed marks the weekdays without a usual start on which the pattern
+// was measured on at least appliance.MinWeekdayDays whole days and shows no
+// start at all, measured or registered. Only called for a profile whose
+// usual start was learned from measurements with at least medium
+// confidence (Effective.Usual).
+func notUsed(usual [7]int, h appliance.Heatmap) [7]bool {
+	var out [7]bool
+	for wd := range out {
+		if usual[wd] != noUsual {
+			continue
+		}
+		measured, started := false, false
+		for hr := range h.Starts[wd] {
+			if c := h.Starts[wd][hr]; c != nil {
+				measured = true
+				started = started || *c > 0
+			}
+			started = started || h.Registered[wd][hr] != nil
+		}
+		out[wd] = measured && !started && h.FullDays[wd] >= appliance.MinWeekdayDays
+	}
+	return out
 }
 
 func noDays(days []time.Time, loc *time.Location) []DayAdvice {

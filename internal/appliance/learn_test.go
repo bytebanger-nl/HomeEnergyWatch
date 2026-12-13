@@ -69,6 +69,12 @@ func TestLearnAWasherHabit(t *testing.T) {
 	if p.Usual == nil || p.UsualStarts[5] < 9*60 || p.UsualStarts[5] > 10*60 {
 		t.Fatalf("usual start on Saturday %d (%+v), want 09:00-10:00", p.UsualStarts[5], p.Usual)
 	}
+	// #191: every weekday was measured whole on several days of the base window
+	for wd, n := range p.Heatmap.FullDays {
+		if n < MinWeekdayDays {
+			t.Fatalf("whole days per weekday %v (weekday %d)", p.Heatmap.FullDays, wd)
+		}
+	}
 	half := func(v []float64) float64 { return sum(v[:len(v)/2]) }
 	if p.Shapes == nil || half(p.Shapes.Front) < half(p.Shapes.Back) || half(p.Shapes.Mid) < 0.5 {
 		t.Fatalf("shapes %+v: heating first, so front-loaded", p.Shapes)
@@ -295,5 +301,61 @@ func TestRegistrationOnlyIsALowerBound(t *testing.T) {
 	e := Resolve(Appliance{Config: Config{Name: "V", Type: TypeDishwasher, Usage: UsageCycle}}, &p, 1)
 	if e.Usual != nil || e.UsualStarts != [7]int{-1, -1, -1, -1, -1, -1, -1} {
 		t.Fatalf("effective usual %+v %v", e.Usual, e.UsualStarts)
+	}
+}
+
+// #191 SA R1: only whole measured local days count for "not used": three
+// Mondays with a two-hour fragment count nothing, three whole Sundays
+// count three (one of them the 23-hour day of the switch to summer time),
+// a day just short of FullDay and today (not over yet) count nothing.
+func TestFullDaysCountOnlyWholeDays(t *testing.T) {
+	now := time.Date(2027, 3, 31, 23, 0, 0, 0, ams) // a Wednesday evening
+	full := func(day string, hours int) Coverage {
+		c := Coverage{Day: day}
+		for h := 0; h < 24; h++ {
+			c.Measured[h] = 60
+		}
+		if hours == 23 {
+			c.Measured[2] = 0 // 02:00-03:00 does not exist that day
+		}
+		return c
+	}
+	frag := func(day string) Coverage {
+		c := Coverage{Day: day}
+		c.Measured[9], c.Measured[10] = 60, 60
+		return c
+	}
+	short := full("2027-03-20", 24) // a Saturday, 2 hours missing: below FullDay
+	short.Measured[3], short.Measured[4], short.Measured[5] = 0, 0, 0
+	cov := []Coverage{
+		full("2027-03-14", 24), full("2027-03-21", 24), full("2027-03-28", 23),
+		frag("2027-03-15"), frag("2027-03-22"), frag("2027-03-29"),
+		short,
+		full("2027-03-31", 24), // today
+	}
+	p := Learn(LearnInput{Type: TypeWasher, Usage: UsageCycle, Coverage: cov, Now: now, Loc: ams})
+	want := [7]int{0, 0, 0, 0, 0, 0, 3}
+	if p.Heatmap.FullDays != want {
+		t.Fatalf("whole days per weekday %v, want %v", p.Heatmap.FullDays, want)
+	}
+	// autumn: the 25-hour day of 31 October 2027 counts when measured whole
+	// (its repeated hour holds 120 minutes), and not with an hour missing
+	autumn := full("2027-10-31", 24)
+	autumn.Measured[2] = 120
+	gap := full("2027-10-24", 24)
+	for h := 3; h < 6; h++ {
+		gap.Measured[h] = 0 // 21 of 24 hours: below FullDay
+	}
+	late := Learn(LearnInput{Type: TypeWasher, Usage: UsageCycle, Coverage: []Coverage{full("2027-10-17", 24), gap, autumn},
+		Now: time.Date(2027, 11, 3, 12, 0, 0, 0, ams), Loc: ams})
+	if got := late.Heatmap.FullDays[6]; got != 2 {
+		t.Fatalf("autumn Sundays: %d whole days, want 2 (17 and 31 October)", got)
+	}
+	// the fragments are still measured hours of the pattern: zero, not unknown
+	if c := p.Heatmap.Starts[0][9]; c == nil || *c != 0 {
+		t.Fatalf("Monday 09:00: %v", c)
+	}
+	if c := p.Heatmap.Starts[0][15]; c != nil {
+		t.Fatalf("Monday 15:00 was never measured: %v", *c)
 	}
 }

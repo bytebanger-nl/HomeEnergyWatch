@@ -46,12 +46,45 @@ const (
 	RefEarliest = "earliest"
 )
 
+// Why the advice of a day with a best run is what it is (DayAdvice.Why):
+// the engine's own verdict, which a screen only puts into words.
+const (
+	WhyShift          = "shift"           // the best run beats the reference in every scenario by the threshold
+	WhyCheapest       = "cheapest"        // the reference is the cheapest run (no difference of a cent)
+	WhyBelowThreshold = "below_threshold" // a cheaper run, but its central saving is below the threshold
+	WhyUncertain      = "uncertain"       // the central saving reaches the threshold, a scenario's does not (or it rests on export)
+	WhyIncomplete     = "incomplete"      // not every scenario could be priced: no shift
+)
+
+// NoDifferenceEUR: a saving below it rounds to € 0,00 and is no difference.
+const NoDifferenceEUR = 0.005
+
 // The uncertainty that decided against an advice.
 const (
 	DecisiveEnergy   = "energy"
 	DecisiveDuration = "duration"
 	DecisiveShape    = "shape"
 )
+
+// States of the usual start of an appliance on one day (DayUsual.State).
+const (
+	UsualPriced   = "priced"   // the usual start is the reference: its run fits and is decided
+	UsualPassed   = "passed"   // today: the usual start has begun or passed
+	UsualUnpriced = "unpriced" // its run fits, but not all its prices are known yet
+	UsualOutside  = "outside"  // its run does not fit the windows, quiet hours or deadline
+	UsualNotUsed  = "not_used" // the pattern shows no use on this weekday
+	UsualNone     = "none"     // a pattern, but no usual start on this weekday
+	UsualUnknown  = "unknown"  // no pattern with at least medium confidence
+)
+
+// DayUsual is the usual start of an appliance on one day, from its learned
+// pattern: Start and End (at the central duration) are set for the states
+// priced, passed, unpriced and outside.
+type DayUsual struct {
+	State string     `json:"state"`
+	Start *time.Time `json:"start,omitempty"`
+	End   *time.Time `json:"end,omitempty"`
+}
 
 // Range is the smallest and largest saving over the scenarios.
 type Range struct {
@@ -76,6 +109,18 @@ type DayAdvice struct {
 	// SavingEUR is Reference minus Best in the central scenario.
 	SavingEUR    float64 `json:"saving_eur"`
 	ShiftAdvised bool    `json:"shift_advised"`
+	// ProvisionalShift: not all runs of the day are decided (Provisional),
+	// but within the known prices Best beats Reference in every scenario
+	// by the threshold, without resting on unknown export: the best known
+	// shift, which may still get cheaper. Never notified.
+	ProvisionalShift bool `json:"provisional_shift"`
+	// Why is the verdict of a day with a best run (WhyShift ... ;
+	// left out without one). Decisive names the uncertainty of WhyUncertain.
+	Why string `json:"why,omitempty"`
+	// RunAnyway: on a day the pattern shows no use, the best run is firm
+	// (decided, not provisional, not conditional) and may be named in case
+	// the user runs it anyway; never advised or notified.
+	RunAnyway bool `json:"run_anyway,omitempty"`
 	// SavingRange is the smallest and largest saving over the scenarios.
 	SavingRange *Range  `json:"saving_range"`
 	Scenarios   int     `json:"scenarios"`
@@ -85,6 +130,10 @@ type DayAdvice struct {
 	ReferenceKind string `json:"reference_kind,omitempty"`
 	// Feedback is the user's verdict on this day's advice (nil: none).
 	Feedback *string `json:"feedback"`
+	// Usual is the usual start on this day and whether it can be compared
+	// (nil on a day of an appliance without an advice). On a day the
+	// pattern shows no use (UsualNotUsed) no shift is advised.
+	Usual *DayUsual `json:"usual"`
 }
 
 // Outlook is the advice for one profile: DecidedUntil is the first quarter hour
@@ -111,6 +160,8 @@ type Job struct {
 	// UsualStarts is per weekday (0 = Monday) the usual start in minutes of
 	// the day, noUsual when there is none.
 	UsualStarts [7]int
+	// NotUsed marks the weekdays on which the pattern shows no use.
+	NotUsed [7]bool
 }
 
 // JobOf is the job of a #143 profile: one manual point, no pattern.
@@ -317,6 +368,12 @@ func Plan(j Job, prices costs.PriceSet, days []time.Time, now time.Time, loc *ti
 		default:
 			da.Reason = ReasonNotDecided
 		}
+		da.Usual = j.usualOn(d, start, k90, da.ReferenceKind, loc)
+		if da.Usual.State == UsualNotUsed {
+			// no advice to run an appliance on a day it is normally not used
+			da.ShiftAdvised, da.ProvisionalShift = false, false
+			da.RunAnyway = da.Best != nil && !da.Provisional && !da.Conditional
+		}
 		out.Days = append(out.Days, da)
 	}
 	return out
@@ -326,8 +383,7 @@ func Plan(j Job, prices costs.PriceSet, days []time.Time, now time.Time, loc *ti
 // fits and is decided, else the earliest decided run.
 func (j Job) reference(day time.Time, decided []Window, loc *time.Location) (Window, string) {
 	if m := j.UsualStarts[weekday(day.In(loc))]; m != noUsual {
-		l := day.In(loc)
-		at := time.Date(l.Year(), l.Month(), l.Day(), m/60, m%60, 0, 0, loc)
+		at := usualAt(day, m, loc)
 		for _, w := range decided {
 			if w.Start.Equal(at) {
 				return w, RefUsual
@@ -335,6 +391,51 @@ func (j Job) reference(day time.Time, decided []Window, loc *time.Location) (Win
 		}
 	}
 	return decided[0], RefEarliest
+}
+
+// usualAt is the usual start m (minute of the day) on the local day of
+// day. A clock time in the spring-forward gap does not exist that day: it
+// becomes the same distance past the gap (02:30 is 03:30), as time.Date
+// does; the reference and the usual state of the day use this one moment.
+func usualAt(day time.Time, m int, loc *time.Location) time.Time {
+	l := day.In(loc)
+	return time.Date(l.Year(), l.Month(), l.Day(), m/60, m%60, 0, 0, loc)
+}
+
+// usualOn is the usual start on day: from is the first start the advice
+// considers, k the quarter hours a run must fit in (p90), kind how the
+// day's reference was chosen.
+func (j Job) usualOn(day, from time.Time, k int, kind string, loc *time.Location) *DayUsual {
+	wd := weekday(day.In(loc))
+	m := j.UsualStarts[wd]
+	if m == noUsual {
+		switch {
+		case j.NotUsed[wd]:
+			return &DayUsual{State: UsualNotUsed}
+		case j.UsualStarts != [7]int{noUsual, noUsual, noUsual, noUsual, noUsual, noUsual, noUsual}:
+			return &DayUsual{State: UsualNone}
+		}
+		return &DayUsual{State: UsualUnknown}
+	}
+	at := usualAt(day, m, loc)
+	u := &DayUsual{Start: &at}
+	if j.Quarters[1] > 0 {
+		end := at.Add(time.Duration(j.Quarters[1]) * costs.SlotStep)
+		u.End = &end
+	}
+	switch {
+	case at.Before(from):
+		u.State = UsualPassed
+	case u.End == nil:
+		u.State = UsualUnpriced // no duration: no run to price
+	case kind == RefUsual:
+		u.State = UsualPriced
+	case !j.fits(at, k, loc):
+		u.State = UsualOutside
+	default:
+		u.State = UsualUnpriced
+	}
+	return u
 }
 
 // decide prices the reference and the best run in every scenario: the
@@ -365,8 +466,11 @@ func (j Job) decide(da *DayAdvice, prices costs.PriceSet, scen []scenario) {
 	}
 	da.SavingRange = &Range{Min: lo, Max: hi}
 	same := da.Best.Start.Equal(da.Reference.Start)
-	da.ShiftAdvised = complete && !same && !da.Provisional && !da.Conditional && lo >= j.MinSaving
-	if same || da.ShiftAdvised || da.SavingEUR < j.MinSaving || !complete {
+	robust := complete && !same && !da.Conditional && lo >= j.MinSaving
+	da.ShiftAdvised = robust && !da.Provisional
+	da.ProvisionalShift = robust && da.Provisional
+	da.Why = whyOf(same, robust, complete, da.SavingEUR, j.MinSaving)
+	if same || robust || da.SavingEUR < j.MinSaving || !complete {
 		return
 	}
 	// the central saving is enough, a scenario's is not: say which
@@ -382,6 +486,23 @@ func (j Job) decide(da *DayAdvice, prices costs.PriceSet, scen []scenario) {
 	if which != "" && worst < da.SavingEUR {
 		da.Decisive = &which
 	}
+}
+
+// whyOf is the verdict of a day: same (best is the reference), robust (a
+// shift holds in every scenario), complete (every scenario was priced), the
+// central saving and the threshold.
+func whyOf(same, robust, complete bool, saving, minSaving float64) string {
+	switch {
+	case same || saving < NoDifferenceEUR:
+		return WhyCheapest
+	case robust:
+		return WhyShift
+	case !complete:
+		return WhyIncomplete
+	case saving < minSaving:
+		return WhyBelowThreshold
+	}
+	return WhyUncertain
 }
 
 // ceilQuarter is the first quarter hour at or after t.

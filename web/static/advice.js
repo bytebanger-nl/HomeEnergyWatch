@@ -5,19 +5,25 @@
 // The screen is a master-detail like Instellingen: Adviezen (#/advies, on a
 // phone #/advies/adviezen), Apparaten en profielen (#/advies/apparaten…, in
 // appliances.js) and Instellingen (#/advies/instellingen). The dashboard tile
-// is here too. Tile and screens share one feed (advicefeed.js). The text the
-// user reads is built by the pure functions below, so the tests check exactly
-// that text.
-import { h, api, clockOf, clockText, dayKey, onOffSwitch, sentences, zonedISO } from "./util.js";
+// is here too. Tile and screens share one feed (advicefeed.js) and draw the
+// same outcome per appliance and day (adviceoutcome.js, #191). The text the
+// user reads is built by pure functions, so the tests check exactly that
+// text.
+import { h, api, clockOf, clockText, dayKey, onOffSwitch, sentences } from "./util.js";
 import { sharedAdviceFeed, createAdviceSettings, isCurrent, refreshNotice, conditionalWhy } from "./advicefeed.js";
 import { track } from "./unsaved.js";
 import {
-  renderAppliances, applianceApi, ROUTE as APPLIANCES, DEFAULT_TZ, typeInfo, chip, durationText,
+  renderAppliances, applianceApi, ROUTE as APPLIANCES, DEFAULT_TZ, typeInfo, chip,
   progressText, summaryLine, STATUS, WEEKDAYS, MAX_MIN_SAVING_EUR,
 } from "./appliances.js";
 import { iconSpan } from "./icons.js";
 import { renderZones, zonesCard, comfortCard, comfortView } from "./climate.js";
 import { climateSection, tileLines as climateTileLines } from "./climateadvice.js";
+import {
+  span, nextDay, savingText, rangeText, runLengthText, confidenceChip, DECISIVE, dayOutcome, dayOutcomes, dayPriceNote, weekdayName,
+} from "./adviceoutcome.js";
+
+export { span, savingText, runLengthText, confidenceChip, dayOutcome, dayOutcomes, dayPriceNote } from "./adviceoutcome.js";
 
 export { offsetAt, dayKey, clockText } from "./util.js";
 
@@ -28,9 +34,7 @@ const num = new Intl.NumberFormat("nl-NL", { minimumFractionDigits: 0, maximumFr
 const num2 = new Intl.NumberFormat("nl-NL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (v) => `${Math.round(v * 100)}%`;
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const QUARTER_MS = 15 * 60 * 1000;
-const MS_PER_MINUTE = 60 * 1000;
 const ISO_WEEKDAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }; // the automation's time window counts 1..7 from Monday
 
 const VERDICT = { warmtepomp: "Warmtepomp is goedkoper", gas: "Gas is goedkoper", gelijk: "Gas en warmtepomp kosten evenveel" };
@@ -42,18 +46,10 @@ const HEATING_WHY = {
   no_assumptions: "Vul onder Instellingen je aannames in (gasenergie-inhoud, ketelrendement, COP) om gas en een warmtepomp te vergelijken.",
   no_prices: "Niet voor elk kwartier van de gasdag zijn gas- en stroomprijzen bekend, dus geen vergelijking.",
 };
-// what decided that there is no firm advice (R5)
-const DECISIVE = { energy: "de energie per cyclus", duration: "de duur", shape: "het verloop van het vermogen" };
-const REFERENCE = { usual: "gebruikelijke start", earliest: "direct starten" };
 // the user's verdicts on an advice (POST /api/advice/feedback)
 const VERDICTS = [["relevant", "Relevant"], ["not_relevant", "Niet relevant"], ["planned", "Gepland"], ["done", "Uitgevoerd"]];
 const VERDICT_SAID = { relevant: "relevant", not_relevant: "niet relevant", planned: "gepland", done: "uitgevoerd" };
 const given = new Map(); // "id|day" -> the verdict given in this session (the gateway keeps the last one)
-
-/** A window as text: "13:00–14:00". */
-export function span(w, tz, today) {
-  return `${clockText(w.start, tz, today)}–${clockText(w.end, tz, today)}`;
-}
 
 /** The label of a day: "Vandaag", or the date. */
 export function dayLabel(day, tz) {
@@ -61,16 +57,6 @@ export function dayLabel(day, tz) {
   return day === dayKey(Date.now(), tz)
     ? "Vandaag"
     : new Intl.DateTimeFormat("nl-NL", { weekday: "short", day: "numeric", month: "short", timeZone: tz }).format(d);
-}
-
-/** The day after day (YYYY-MM-DD). */
-const nextDay = (day) => new Date(Date.parse(`${day}T12:00:00Z`) + MS_PER_DAY).toISOString().slice(0, 10);
-
-/** "vandaag", "morgen" or the date of a day, for a sentence. */
-export function dayWord(day, today, tz) {
-  if (day === today) return "vandaag";
-  if (day === nextDay(today)) return "morgen";
-  return dayLabel(day, tz);
 }
 
 export { isCurrent }; // shared with Klimaatadvies (advicefeed.js)
@@ -125,20 +111,6 @@ export function dayLine(d, tz, today, ctx = { now: Date.now(), current: true }) 
 /** What the reference start is, in words. */
 const refWords = (d) => (d.reference_kind === "usual" ? "je gebruikelijke start" : "direct starten");
 
-/** The saving of an advised shift with its range over the scenarios: "ca. € 0,21 (€ 0,16–0,27)". */
-export function savingText(d) {
-  if (!isNum(d?.saving_eur)) return "";
-  const range = rangeText(d.saving_range);
-  return `ca. ${eur.format(d.saving_eur)}${range ? ` (${range})` : ""}`;
-}
-
-/** A saving range as "€ 0,16–0,27"; empty when there is none or both ends read the same. */
-function rangeText(r) {
-  if (!r || !isNum(r.min) || !isNum(r.max)) return "";
-  const lo = num2.format(r.min), hi = num2.format(r.max);
-  return lo === hi ? "" : `${eur.format(r.min)}–${hi}`;
-}
-
 /** The uncertainty of an advice in words (R5): the range, what decided, or that a value is an assumption. */
 export function uncertaintyText(pa, d) {
   const out = [];
@@ -155,24 +127,6 @@ export function uncertaintyText(pa, d) {
   return out.join(" ");
 }
 
-/**
- * How long the advised run takes: the window the gateway planned holds the
- * whole run, rounded up to quarter hours, so when it is longer than the
- * duration it says so ("duurt tot ca. 2u 15m (ruim genomen)"). The client
- * never rounds the duration itself.
- */
-export function runLengthText(durationMin, best) {
-  const planned = best ? (Date.parse(best.end) - Date.parse(best.start)) / MS_PER_MINUTE : NaN;
-  if (isNum(planned) && planned > 0 && (!isNum(durationMin) || planned > durationMin)) return `duurt tot ca. ${durationText(planned)} (ruim genomen)`;
-  return isNum(durationMin) ? durationText(durationMin) : "";
-}
-
-/** The costs of the advised run against the reference: "€ 0,19 i.p.v. € 0,40 (referentie: gebruikelijke start)". */
-export function costText(d) {
-  if (!d?.best || !d.reference) return "";
-  return `${eur.format(d.best.eur)} i.p.v. ${eur.format(d.reference.eur)} (referentie: ${REFERENCE[d.reference_kind] || REFERENCE.earliest})`;
-}
-
 /** When the appliance usually runs: the learned usual start, else the reference the advice compares with. */
 export function usualLine(pa, d, tz, today) {
   const u = pa.usual;
@@ -181,17 +135,19 @@ export function usualLine(pa, d, tz, today) {
     const often = isNum(u.count) && isNum(u.of) && u.of > 0 ? `meestal; ${u.count} van ${u.of} keer` : "meestal";
     return `${day}${u.start}–${u.end} (${often})`;
   }
-  const ref = d?.reference ? ` — referentie: direct starten om ${clockText(d.reference.start, tz, today)}` : "";
+  const ref = d?.reference ? ` — ter vergelijking: direct starten om ${clockText(d.reference.start, tz, today)}` : "";
   return `geen patroon bekend${ref}`;
 }
 
-/** The chip of how firm an advice is: an assumption, or the confidence of what was learned. */
-export function confidenceChip(pa, appliance) {
-  const kind = pa.energy?.kind;
-  if (kind === "manual" || kind === "default" || appliance?.status === "manual") return ["Aanname", "warn"];
-  if (pa.confidence === "high") return ["Betrouwbaar", "ok"];
-  if (pa.confidence === "medium") return ["Redelijk", "ok"];
-  return ["In opbouw", "learn"];
+/**
+ * The pattern of a profile on a day: the most usual moment of the week
+ * (usualLine) and, when it differs, the usual start on the chosen weekday,
+ * which is what Gebruikelijk shows.
+ */
+export function patternText(pa, d, tz, today) {
+  const week = usualLine(pa, d, tz, today);
+  if (!pa.usual || !d?.usual?.start || !d.day) return week;
+  return `${week}: het vaakste moment van de week. Op ${weekdayName(d.day)} start je meestal rond ${clockText(d.usual.start, tz, d.day)}.`;
 }
 
 /** Where the energy of a profile comes from: the measurements, or the value entered. */
@@ -260,51 +216,24 @@ export function assumptionText(res) {
 
 // ---------- the dashboard tile ----------
 
-/** The first day of a profile with a firm shift advice that is still ahead, as a tile line, or null. */
-function firmLine(pa, tz, today, ctx) {
-  for (const d of pa.days || []) {
-    if (dayLine(d, tz, today, ctx).tone !== "good") continue;
-    let hint = "";
-    if (d.reference_kind === "usual" && pa.usual?.start) {
-      const at = String(pa.usual.start).includes("T") ? clockText(pa.usual.start, tz, today) : pa.usual.start;
-      const day = isNum(pa.usual.weekday) && WEEKDAYS[pa.usual.weekday] ? `${WEEKDAYS[pa.usual.weekday]} ` : "";
-      hint = `Je start meestal ${day}${at}; dan is stroom duurder.`;
-    } else if (pa.energy?.kind === "manual" && isNum(pa.energy.kwh_per_run)) {
-      hint = `Handmatig profiel (aanname ${num.format(pa.energy.kwh_per_run)} kWh).`;
-    } else if (pa.energy?.kind === "default") {
-      hint = "Standaardwaarde (geschat), geen meting.";
-    }
-    return { id: pa.profile?.id || pa.appliance?.id || "", name: pa.profile?.name || "Apparaat", when: dayWord(d.day, today, tz),
-      window: span(d.best, tz, d.day), saving: `${savingText(d)} goedkoper`, hint };
-  }
-  return null;
-}
+const TILE_ROWS = 4; // more appliances than this fold into "Nog N apparaten"
+// the tone of a conclusion as a chip (the text says it, the colour only helps)
+const CONCLUSION_TONE = { good: "ok", ok: "ok", warn: "warn", muted: "muted", stale: "muted" };
+
+/** "Vandaag" or "Morgen" for a day of the advice. */
+const dayButton = (day, today) => (day === today ? "Vandaag" : "Morgen");
 
 /**
- * Why there is no advice, per reason with the appliances it holds for
- * ("Wasmachine, Droger: Nog geen prijzen."). An appliance with variable use
- * (heating, cooling) is never shifted, so it is left out.
+ * What the tile shows: { state, title, sub, rows, notes, add, days, day,
+ * dayNote }. state: loading, error, A1 (no appliances), stale, or advice:
+ * then rows holds the outcome of every tracked appliance on day (#191),
+ * also when none needs a shift, and days the days to choose (Vandaag,
+ * Morgen). Every text is a string, never null, undefined or NaN. input: the
+ * feed state ({result, appliances, error}), now, device(id), the live view
+ * of a meter (for an offline note), and the day the user chose.
  */
-export function noAdviceText(profiles, appliances) {
-  const usage = new Map((appliances || []).map((a) => [a.id, a.usage]));
-  const byReason = new Map();
-  for (const pa of profiles || []) {
-    if (!pa.reason || usage.get(pa.appliance?.id || pa.profile?.id) === "variable") continue;
-    const names = byReason.get(pa.reason) || [];
-    names.push(pa.profile?.name || "Apparaat");
-    byReason.set(pa.reason, names);
-  }
-  return sentences(...[...byReason].map(([reason, names]) => `${names.join(", ")}: ${reason}`));
-}
-
-/**
- * What the tile shows (A1–A5 of the design, plus loading, error and stale):
- * { state, title, sub, lines, notes, add }. Every text is a string, never
- * null, undefined or NaN. input: the feed state ({result, appliances, error}),
- * now, and device(id), the live view of a meter (for an offline note).
- */
-export function tileModel({ result, appliances, error }, now = Date.now(), device = () => null) {
-  const empty = { lines: [], notes: [], add: false };
+export function tileModel({ result, appliances, error }, now = Date.now(), device = () => null, chosen = null) {
+  const empty = { title: "", sub: "", rows: [], notes: [], add: false, days: [], day: "", dayNote: "" };
   if (!result && !appliances) {
     return error ? { ...empty, state: "error", title: "Energieadvies niet beschikbaar", sub: `Niet geladen (${error}).` }
       : { ...empty, state: "loading", title: "Energieadvies", sub: "Laden…" };
@@ -331,52 +260,56 @@ export function tileModel({ result, appliances, error }, now = Date.now(), devic
     return { ...empty, notes, state: "stale", title: "Advies niet actueel",
       sub: error ? `Niet bijgewerkt (${error}). Een verouderd venster tonen we niet.` : "Het advies wordt ververst. Een verouderd venster tonen we niet." };
   }
-  const profiles = result.profiles || [];
-  const lines = profiles.map((pa) => firmLine(pa, tz, today, { now, current })).filter(Boolean);
-  if (lines.length) return { ...empty, notes, state: "A3", title: "", sub: "", lines };
-  // a profile that is analysed again after a change is learning too (R4)
-  const learning = list.filter((a) => a.status === "learning" || a.status === "relearning");
-  const ok = profiles.filter((pa) => pa.status === "ok");
-  if (!ok.length && learning.length) {
-    const what = learning.map((a) => (a.status === "relearning" ? `${a.name}: ${STATUS.relearning.text.toLowerCase()}`
-      : progressText(a.progress, a) ? `${a.name}: ${progressText(a.progress, a)}` : a.name));
-    const count = learning.length === 1 ? "1 profiel in opbouw" : `${learning.length} profielen in opbouw`;
-    return { ...empty, notes, state: "A2", title: "De app leert je gebruikspatronen", sub: [count, ...what].join(" · ") };
-  }
-  const tomorrow = nextDay(today);
-  const noPrices = profiles.some((pa) => (pa.days || []).some((d) => d.day === tomorrow && d.reason === "not_decided"));
-  if (noPrices) {
-    return { ...empty, notes, state: "A5", title: "Nog geen advies voor morgen",
-      sub: "De prijzen voor morgen zijn nog niet bekend (meestal na 13:00). Zonder prijzen noemen we geen besparing." };
-  }
-  if (!ok.length) {
-    const why = noAdviceText(profiles, list);
-    return { ...empty, notes, state: "A4", title: "Nog geen advies", sub: why || "Er is nog niets om te vergelijken." };
-  }
-  // a best run that is only a scenario or provisional is no verdict either way
-  const days = ok.flatMap((pa) => (pa.days || []).filter((d) => d.best));
-  const firm = days.filter((d) => !d.conditional && !d.provisional);
-  if (days.length && !firm.length) {
-    return days.some((d) => d.conditional)
-      ? { ...empty, notes, state: "A4", title: "Nog geen zeker advies",
-        sub: result?.import_only
-          ? `${conditionalWhy(true)}: het advies is een scenario.`
-          : `${conditionalWhy(false)}: het advies is een scenario. Geldt voor je meter alleen stroom van het net? Zet dat aan onder Instellingen.` }
-      : { ...empty, notes, state: "A4", title: "Nog geen zeker advies",
-        sub: "Nog niet alle prijzen zijn bekend: het advies is voorlopig en kan nog veranderen." };
-  }
-  const n = ok.length;
-  return { ...empty, notes, state: "A4", title: "Geen verschuiving nodig",
-    sub: `Je gebruikelijke tijden zijn vandaag en morgen al (bijna) het goedkoopst. ${n} ${n === 1 ? "apparaat" : "apparaten"} gevolgd.` };
+  const days = adviceDays(result, today);
+  const day = days.includes(chosen) ? chosen : days[0];
+  const rows = dayOutcomes(result, appliances, day, { tz, now, current, importOnly: !!result.import_only });
+  return { ...empty, notes, state: "advice", rows, day, dayNote: dayPriceNote(result, day),
+    days: days.map((x) => ({ day: x, label: dayButton(x, today) })) };
 }
 
-/** The tile's content for a model: no null or undefined ever reaches the DOM, and the link has its own line. */
-export function tileContent(m) {
-  const out = [h("div", { class: "label secondary" }, h("span", {}, "Energieadvies"))];
-  if (m.lines.length) {
-    out.push(h("ul", { class: "advice-tile-lines" }, ...m.lines.map((l) => h("li", {},
-      h("b", {}, l.name), ` · ${l.when} `, h("b", {}, l.window), ` · ${l.saving}`,
-      l.hint ? h("div", { class: "hint" }, l.hint) : null))));
+/** The times of one outcome: the usual and the advised moment with their costs, as label, time and cost. */
+export function timeRows(o) {
+  const rows = [];
+  if (o.usual.text) rows.push(["Gebruikelijk", o.usual.text, ["shift", "provisional_shift", "not_shiftable"].includes(o.kind) ? o.usual.cost : ""]);
+  if (o.reference.text) rows.push([o.reference.label, o.reference.text, o.reference.cost]);
+  if (o.advised.text) rows.push([o.advised.label, o.advised.text, o.advised.cost]);
+  return rows;
+}
+
+/** One appliance on the tile: name and conclusion, the times with costs, and where the figures come from. */
+function tileRow(o) {
+  const times = timeRows(o);
+  const facts = [o.chip[0], o.origin, o.duration].filter(Boolean).join(" · ");
+  return h("li", { class: "advice-row", "data-kind": o.kind },
+    h("div", { class: "advice-row-head" }, h("b", {}, o.name),
+      o.kind === "shift" ? h("span", { class: "advice-row-save" }, o.conclusion) : chip(o.conclusion, CONCLUSION_TONE[o.tone] || "muted")),
+    times.length ? h("div", { class: "advice-times" }, ...times.flatMap(([k, v, c]) => [
+      h("span", { class: "advice-times-k" }, k), h("span", { class: "advice-times-v" }, v), h("span", { class: "advice-times-c" }, c)])) : null,
+    h("div", { class: "advice-why" }, times.length && o.short ? o.short : o.reason),
+    o.hint ? h("div", { class: "hint" }, o.hint) : null,
+    facts ? h("div", { class: "hint" }, facts) : null);
+}
+
+/**
+ * The tile's content for a model: no null or undefined ever reaches the DOM,
+ * and the link has its own line. choose(day) switches between today and
+ * tomorrow (null: no switch).
+ */
+export function tileContent(m, choose = null) {
+  const head = h("div", { class: "label secondary" }, h("span", {}, "Energieadvies"));
+  if (m.days?.length > 1 && choose) {
+    head.append(h("div", { class: "segmented", role: "group", "aria-label": "Dag" },
+      ...m.days.map((x) => h("button", { type: "button", "aria-pressed": String(x.day === m.day), onclick: () => choose(x.day) }, x.label))));
+  }
+  const out = [head];
+  if (m.rows?.length) {
+    if (m.dayNote) out.push(h("p", { class: "hint" }, m.dayNote));
+    out.push(h("ul", { class: "advice-rows" }, ...m.rows.slice(0, TILE_ROWS).map(tileRow)));
+    const rest = m.rows.slice(TILE_ROWS);
+    if (rest.length) {
+      out.push(h("details", { class: "advice-more" }, h("summary", {}, `Nog ${rest.length} ${rest.length === 1 ? "apparaat" : "apparaten"}`),
+        h("ul", { class: "advice-rows" }, ...rest.map(tileRow))));
+    }
   } else {
     if (m.title) out.push(h("p", { class: "advice-tile-title" }, h("b", {}, m.title)));
     if (m.sub) out.push(h("p", { class: "sub" }, m.sub));
@@ -403,13 +336,16 @@ export function adviceTile(opts = {}) {
       const node = h("div", { class: "card tile advice-tile" });
       const feed = sharedAdviceFeed(api);
       let last = null;
+      let day = null; // the day the user chose; null: today
       const draw = () => {
         if (!last) return;
         const now = Date.now();
-        const m = tileModel(last, now, opts.device);
+        const m = tileModel(last, now, opts.device, day);
         // a stale answer shows no climate lines either (the same rule as the appliances)
         if (last.result && isCurrent(last.result, now, last.error)) m.climate = climateTileLines(last.result, now);
-        node.replaceChildren(...tileContent(m));
+        const open = node.querySelector(".advice-more")?.open;
+        node.replaceChildren(...tileContent(m, (x) => { day = x; draw(); node.querySelector('.segmented button[aria-pressed="true"]')?.focus(); }));
+        if (open) { const more = node.querySelector(".advice-more"); if (more) more.open = true; }
       };
       const unsubscribe = feed.subscribe((st) => { last = st; draw(); });
       // a window that passed or an advice past its validity is not offered when the page is shown again
@@ -458,32 +394,33 @@ function feedbackRow(pa, d, say) {
 }
 
 function adviceCard(pa, d, appliance, ctx) {
-  const { tz, today, now, current, types, devices, importOnly } = ctx;
+  const { tz, today, types, devices } = ctx;
   const id = pa.profile?.id || pa.appliance?.id || "";
-  const line = d ? dayLine(d, tz, today, { now, current, importOnly }) : null;
-  const good = line?.tone === "good";
-  const [chipText, chipTone] = confidenceChip(pa, appliance);
+  // the same outcome as the tile (#191): the card adds the pattern, the uncertainty and the source
+  const o = dayOutcome(pa, d, appliance, ctx);
+  const good = o.kind === "shift";
+  const [chipText, chipTone] = o.chip;
   const status = h("p", { class: "hint", role: "status" });
   const say = (text) => { status.textContent = text; };
-  const rows = [["Gebruikelijk", usualLine(pa, d, tz, today)]];
-  if (pa.status !== "ok") rows.push(["Advies", pa.reason || "Geen advies."]);
-  else if (!d) rows.push(["Advies", "Geen advies voor deze dag."]);
-  else if (good) {
-    const p = pa.profile || {};
-    const facts = [runLengthText(p.duration_min, d.best), isNum(pa.energy?.kwh_per_run) ? `${num.format(pa.energy.kwh_per_run)} kWh per cyclus` : ""].filter(Boolean);
-    rows.push(["Advies", h("span", {}, h("b", {}, span(d.best, tz, d.day)), facts.length ? ` · ${facts.join(" · ")}` : "")]);
-  } else rows.push(["Advies", h("span", { class: `advice-line ${line.tone}` }, line.text)]);
-  if (d && costText(d)) rows.push(["Kosten", costText(d)]);
+  const rows = [];
+  for (const [k, v, c] of timeRows(o)) rows.push([k, h("span", {}, h("b", {}, v), c ? ` · ${c}` : "")]);
+  if (o.duration) rows.push(["Duur", o.duration]);
+  if (good || o.kind === "provisional_shift") rows.push(["Besparing", `${savingText(d)}${isNum(pa.min_saving_eur) ? ` (drempel ${eur.format(pa.min_saving_eur)})` : ""}`]);
+  rows.push(["Waarom", sentences(o.reason, o.extra)]);
+  // the pattern stays visible when shifting is off (#191 SA R3)
+  if (pa.status === "ok" || pa.status === "not_shiftable") rows.push(["Patroon", patternText(pa, d, tz, today)]);
   const unsure = pa.status === "ok" ? uncertaintyText(pa, d) : "";
   if (unsure) rows.push(["Onzekerheid", unsure]);
   const runs = pa.energy?.estimate?.runs;
+  // a meter that has not given the energy yet says so, so the source never contradicts the origin
+  const meterWord = pa.energy?.kind === "measured" ? "Gekoppelde meter" : "Gekoppelde meter (verbruik nog niet uit metingen)";
   const source = appliance?.source
-    ? ["Gekoppelde meter", appliance.progress && isNum(appliance.progress.usable)
+    ? [meterWord, appliance.progress && isNum(appliance.progress.usable)
       ? `${appliance.progress.usable} bruikbare ${appliance.progress.unit === "dagen" ? "dagen" : "cycli"}`
       : isNum(runs) && runs > 0 ? `${runs} bruikbare ${runs === 1 ? "cyclus" : "cycli"}` : "",
       appliance.analysed_at ? `laatste analyse ${clockText(appliance.analysed_at, tz, today)}` : ""].filter(Boolean).join(" · ")
     : "Handmatig profiel, geen meter";
-  rows.push(["Bron", source]);
+  rows.push(["Bron", [source, o.origin].filter(Boolean).join(" · ")]);
   const meter = appliance?.source ? devices.get(appliance.source.device_id) : null;
   const acts = [h("a", { class: "btn", href: `${APPLIANCES}/${encodeURIComponent(id)}` }, "Details")];
   if (good && meter?.can_switch) {
@@ -492,13 +429,14 @@ function adviceCard(pa, d, appliance, ctx) {
       import("./automations.js").then((m) => m.openDraft(rule)).catch((e) => say(e.message));
     } }, "Conceptautomatisering"));
   }
-  return h("section", { class: "card advice-card" },
+  return h("section", { class: "card advice-card", "data-kind": o.kind },
     iconSpan(typeInfo(types, appliance?.type || pa.appliance?.type).icon, "appl-icon"),
-    h("div", { class: "advice-card-name" }, h("b", {}, pa.profile?.name || appliance?.name || "Apparaat"), " ", chip(chipText, chipTone)),
+    h("div", { class: "advice-card-name" }, h("b", {}, o.name), " ", chip(chipText, chipTone), " ",
+      good ? null : chip(o.conclusion, CONCLUSION_TONE[o.tone] || "muted")),
     h("div", { class: "advice-save" }, good ? h("span", { "aria-label": `besparing ${savingText(d)}` }, `− ${eur.format(d.saving_eur)}`) : null),
     h("div", { class: "advice-card-body" },
       h("dl", { class: "kv" }, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
-      h("div", { class: "row advice-acts" }, ...acts, d?.best && pa.status === "ok" ? feedbackRow(pa, d, say) : null),
+      h("div", { class: "row advice-acts" }, ...acts, d?.best && pa.status === "ok" && o.kind !== "stale" ? feedbackRow(pa, d, say) : null),
       status));
 }
 
@@ -535,16 +473,13 @@ function heatingCard(res, tz, today) {
 
 /**
  * The days the advice covers that the user can choose: today, and tomorrow
- * once its prices are known all day (prices_known_to, the first moment without
- * a price, lies at or after its end; none: every price up to the horizon is
- * known, so tomorrow counts when the advice covers it).
+ * when the advice covers it (#191: also before its prices are known; each
+ * appliance then says so, and dayPriceNote says how far the prices reach).
  */
 export function adviceDays(res, today) {
   const tomorrow = nextDay(today);
   const covered = (res.profiles || []).some((pa) => (pa.days || []).some((d) => d.day === tomorrow));
-  if (!res.prices_known_to) return covered ? [today, tomorrow] : [today];
-  const end = Date.parse(zonedISO(nextDay(tomorrow), "00:00", res.timezone || DEFAULT_TZ));
-  return Date.parse(res.prices_known_to) >= end ? [today, tomorrow] : [today];
+  return covered ? [today, tomorrow] : [today];
 }
 
 /** The content of Adviezen for one day of an answer. */
@@ -556,6 +491,8 @@ export function adviceContent(res, appliances, day, ctx) {
   const prices = [...new Set((res.profiles || []).filter((pa) => pa.status === "ok" && pa.price).map((pa) => priceText(pa.price, tz, today)))];
   for (const p of prices) out.push(h("p", { class: "hint" }, p));
   if (!current) out.push(h("p", { class: "form-error" }, "Dit advies is verlopen of kon niet worden ververst: de vensters hieronder zijn niet meer uitvoerbaar."));
+  const note = dayPriceNote(res, day);
+  if (note) out.push(h("p", { class: "advice-note" }, note));
   const cards = [];
   const shown = new Set();
   for (const pa of res.profiles || []) {

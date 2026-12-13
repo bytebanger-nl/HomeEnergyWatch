@@ -491,6 +491,12 @@ type Heatmap struct {
 	// Registered counts the registered starts outside measured coverage;
 	// nil: none.
 	Registered [7][24]*int `json:"registered"`
+	// FullDays counts per weekday the whole local days in the base window
+	// the meter observed (FullDay of the day's real length: 23, 24 or 25
+	// hours; today never counts, it is not over). A fragment of a day says
+	// nothing about non-use. 0 in a profile analysed before it existed:
+	// then no weekday is "not used" until the next analysis.
+	FullDays [7]int `json:"full_days"`
 }
 
 // Month is the use in one local month. Count and KWh are nil without any

@@ -323,17 +323,28 @@ func TestAdviceImportOnlyDynamicWithoutSolarIsFinal(t *testing.T) {
 		Provisional  bool                        `json:"provisional"`
 		ShiftAdvised bool                        `json:"shift_advised"`
 		SavingEUR    float64                     `json:"saving_eur"`
+		Usual        *struct{ State string }     `json:"usual"`
 	}
 	read := func() (bool, []dayAdvice) {
 		w := do(h, "GET", "/api/advice", "127.0.0.1:1", "", nil)
 		var res struct {
 			ImportOnly bool `json:"import_only"`
 			Profiles   []struct {
-				Days []dayAdvice `json:"days"`
+				Days         []dayAdvice `json:"days"`
+				MinSavingEUR float64     `json:"min_saving_eur"`
 			} `json:"profiles"`
 		}
 		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil || len(res.Profiles) != 1 {
 			t.Fatalf("advice: %d %s", w.Code, w.Body)
+		}
+		// #191: the threshold and the usual start of each day are part of the answer
+		if res.Profiles[0].MinSavingEUR <= 0 {
+			t.Fatalf("no threshold: %s", w.Body)
+		}
+		for _, d := range res.Profiles[0].Days {
+			if d.Usual == nil || d.Usual.State != "unknown" {
+				t.Fatalf("day %s: usual %+v, want unknown without a pattern", d.Day, d.Usual)
+			}
 		}
 		return res.ImportOnly, res.Profiles[0].Days
 	}

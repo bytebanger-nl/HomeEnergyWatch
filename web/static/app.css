@@ -853,6 +853,21 @@ input.port { width: 6.5em; }
 .advice-tile-lines { list-style: none; margin: 8px 0 0; padding: 0; }
 .advice-tile-lines li { padding: 6px 0; border-top: 1px solid var(--border); font-size: 14px; }
 .advice-tile-lines li:first-child { border-top: 0; padding-top: 2px; }
+/* one appliance per row (#191): name and conclusion, the times with costs, where the figures come from */
+.advice-tile .label .segmented button { padding: 3px 9px; font-size: 13px; }
+.advice-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+.advice-row { padding: 8px 0; border-top: 1px solid var(--border); display: grid; gap: 3px; font-size: 14px; }
+.advice-row:first-child { border-top: 0; padding-top: 2px; }
+.advice-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.advice-row-head > b { overflow-wrap: anywhere; }
+.advice-row-save { font-weight: 600; color: var(--ok); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.advice-times { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px 10px; font-variant-numeric: tabular-nums; }
+.advice-times-k { color: var(--text-2); }
+.advice-times-c { text-align: right; white-space: nowrap; }
+.advice-row[data-kind="shift"] .advice-times > :nth-last-child(-n+3) { font-weight: 600; }
+.advice-row .hint { margin: 0; }
+.advice-why { font-size: 13px; }
+.advice-more summary { cursor: pointer; font-size: 13px; color: var(--text-2); padding: 6px 0 0; }
 .advice-tile-acts { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 .advice-tile-acts .btn-link { font-size: 14px; }
 
