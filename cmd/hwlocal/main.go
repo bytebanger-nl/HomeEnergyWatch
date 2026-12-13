@@ -49,6 +49,7 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/rules"
 	"github.com/bytebanger-nl/homeenergywatch/internal/server"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
+	"github.com/bytebanger-nl/homeenergywatch/internal/thermal"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tlsconfig"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tsserve"
 	"github.com/bytebanger-nl/homeenergywatch/internal/webpush"
@@ -467,10 +468,10 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	contracts := &costs.Contracts{Store: st}
 	forecastSettings := &forecast.Service{Store: st}
 	// degree days of a KNMI station for the forecast of gas and of the
-	// climate devices' electricity
+	// climate devices' electricity, and the weather forecast of its
+	// location (runs once the hub is there)
 	weatherSvc := newWeather(st, loc, forecastSettings, log)
 	forecastSettings.OnChange = weatherSvc.Kick
-	go weatherSvc.Run(ctx)
 	calc := &costs.Calculator{Store: st, Contracts: contracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings, Weather: weatherSvc, Climate: climateMeters(st)}
 	contracts.OnChange = calc.InvalidateDate
 	waterContracts := &costs.Contracts{Store: st, Table: store.WaterContracts}
@@ -487,6 +488,31 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 
 	// when devices did not respond; a stop of the gateway is not counted
 	hub := gateway.NewHub()
+	// the weather tile follows every new forecast revision or state
+	weatherSvc.OnChange = func() {
+		if sum, err := weatherSvc.Summary(ctx); err == nil {
+			hub.Publish(gateway.Event{Type: "weather", Data: sum})
+		}
+	}
+	// the thermal zones of the climate advice learn from the room
+	// temperatures, the climate devices and the hourly weather (see
+	// package thermal); a late or corrected KNMI hour analyses again, and a
+	// zone makes the weather fetch the measured hours
+	thermalSvc := &thermal.Service{Store: st, Weather: weatherSvc, Loc: loc, Log: log,
+		Retention: time.Duration(cfg.retentionDays) * 24 * time.Hour}
+	if err := thermalSvc.Load(ctx); err != nil {
+		return fmt.Errorf("klimaatzones: %w", err)
+	}
+	thermalSvc.OnChange = func(id string, revision int64) {
+		hub.Publish(gateway.Event{Type: "thermal", Data: map[string]any{"id": id, "revision": revision}})
+	}
+	thermalSvc.Cost = thermalCost(st, calc)
+	weatherSvc.OnHours = thermalSvc.Touch
+	weatherSvc.HoursOn = func(ctx context.Context) bool {
+		set, _ := forecastSettings.Load(ctx)
+		return set.ForecastOn() || thermalSvc.HasZones()
+	}
+	go weatherSvc.Run(ctx)
 	appliances.OnChange = func(id string, revision int64) {
 		hub.Publish(gateway.Event{Type: "appliances", Data: map[string]any{"id": id, "revision": revision}})
 	}
@@ -563,6 +589,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	// (its activity source); the appliances start once the plugins are there
 	appliances.Activity = activitySources(plugins)
 	go appliances.Run(ctx)
+	thermalSvc.Devices = thermalDevices(plugins)
+	go thermalSvc.Run(ctx)
 	go istaSvc.Run(ctx)
 
 	tokenFromEnv := cfg.entsoeToken != ""
@@ -670,6 +698,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		Reports:        reports,
 		Backups:        backups,
 		Appliances:     appliances,
+		Thermal:        thermalSvc,
 		Rules:          ruleEngine,
 		Push:           push,
 		Prices:         priceSvc,

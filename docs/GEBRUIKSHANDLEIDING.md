@@ -143,6 +143,44 @@ energiebelasting); zonder contract de kale marktprijs.
   begint met wat je bij je contract hebt gekozen.
 - **Goedkoopste uur**: alleen bij een dynamisch stroomcontract.
 
+### Weer
+
+![De tegel Weer: nu, de komende uren en dagen, met de bron](img/handleiding/dash-weer.png)
+
+De tegel **Weer** toont de verwachting voor je KNMI-station: de temperatuur
+nu met hoe het voelt, het minimum en maximum van vandaag, de kans op regen
+en hoeveel, de wind (richting, snelheid en stoten in km/u) en de
+luchtvochtigheid, daaronder zes uurblokken en drie dagen. Onderaan staat
+waar het vandaan komt en hoe oud het is (*Modelwaarde · Open-Meteo.com (KNMI
+HARMONIE) · bijgewerkt 12 min geleden*). Op de telefoon scrol je de uren
+binnen de tegel. Is de verwachting oud, dan worden de waarden grijs met
+*Weersverwachting niet actueel*; de app vult nooit iets in.
+
+**Waarschuwingen.** Geeft het KNMI een waarschuwing af (code geel, oranje of
+rood), dan staat die bovenaan de tegel, met wanneer hij geldt. Kon de app de
+waarschuwingen niet ophalen, dan staat er *Waarschuwingen onbekend*: kijk
+dan bij twijfel op knmi.nl. De app maakt zelf nooit een waarschuwing.
+
+**Details.** Met *Details* open je het weer op een eigen pagina: de komende
+48 uur in een grafiek (temperatuur, regen per uur en de kans erop, de wind
+met stoten; met *Als tabel* als tabel), zeven dagen, zon op en onder, en alle
+waarschuwingen of *Geen waarschuwingen*.
+
+![Weerdetails: 48 uur, zeven dagen en de waarschuwingen](img/handleiding/weer-details.png)
+
+**Instellen.** Onder [Instellingen](#10-instellingen) › *Prognose
+(geavanceerd)* staat de kaart **Weer en locatie**. Daar kies je het
+KNMI-station, zet je de weersverwachting of de waarschuwingen aan of uit en
+zie je wanneer het weer voor het laatst ververst is. **Nu verversen** haalt
+meteen een nieuwe verwachting op (hoogstens eens per 10 minuten en een paar
+keer per dag). Voor de daggegevens (graaddagen, voor de prognose van gas en
+airco) vraagt het KNMI vanaf 2027 een gratis sleutel van het KNMI
+Dataplatform: staat er *sleutel nodig*, vraag hem aan op
+dataplatform.knmi.nl en vul hem in bij *KNMI-sleutel*. De sleutel wordt nooit
+teruggetoond. De tegel verberg je via *Aanpassen* op het dashboard.
+
+![Weer en locatie: station, aan/uit, Nu verversen en de KNMI-sleutel](img/handleiding/instellingen-weer.png)
+
 ### Apparaten
 
 ![Een kaart per apparaat: slimme meter, batterij, zonnepanelen en tussenstekkers](img/handleiding/dash-apparaten.png)
@@ -432,9 +470,9 @@ kosten of voorschot.
 ### Energieadvies
 
 Wanneer draait een apparaat het goedkoopst? Open **Energieadvies** (de tegel op
-het dashboard of `#/advies`). Links staan drie onderdelen: **Adviezen**,
-**Apparaten en profielen** en **Instellingen**. Op de telefoon kies je eerst het
-onderdeel; *‹ Energieadvies* brengt je terug.
+het dashboard of `#/advies`). Links staan vier onderdelen: **Adviezen**,
+**Klimaatadvies**, **Apparaten en profielen** en **Instellingen**. Op de
+telefoon kies je eerst het onderdeel; *‹ Energieadvies* brengt je terug.
 
 ![Energieadvies: het advies per apparaat voor vandaag of morgen](img/handleiding/advies-adviezen.png)
 
@@ -555,7 +593,7 @@ Het advies stuurt zelf niets aan: je zet het apparaat zelf aan.
 
 Op het dashboard laat de tegel *Energieadvies* het eerstvolgende zekere advies
 zien, of waarom er nu geen is (de app leert nog, geen verschuiving nodig, of
-nog geen prijzen voor morgen).
+nog geen prijzen voor morgen), en per klimaatzone het advies of de prognose.
 
 ![De tegel Energieadvies op het dashboard](img/handleiding/advies-tegel.png)
 
@@ -574,11 +612,116 @@ nog geen prijzen voor morgen).
   alleen voor een zeker advies, ongeveer twee uur voor de goedkoopste start.
 - **Meter en contract**: de P1-meter voor de prijsberekening (alleen nodig bij
   meer dan één) en *Alleen stroom van het net*.
+- **Comfort per zone**: de gewenste temperaturen en grenzen van elke
+  klimaatzone (zie [Klimaatadvies](#klimaatadvies)).
 - **Verwarming**: vergelijk gas met een warmtepomp. Dat is een scenario bij een
   gelijkmatige warmtevraag, geen advies voor vandaag. Je vult daarvoor je eigen
   aannames in.
 
 ![Instellingen van Energieadvies: leren en meldingen](img/handleiding/advies-instellingen.png)
+
+#### Klimaatadvies
+
+Hoe warm is een kamer straks, hoe lang duurt opwarmen en kan het goedkoper?
+Daarvoor leert de app per **zone** (een ruimte met een temperatuursensor en
+de airco, radiator of CV die haar verwarmt of koelt) hoe snel ze opwarmt en
+afkoelt. Met de weersverwachting en de stroomprijzen per kwartier maakt hij
+daaruit een prognose bij je eigen schema, en waar het loont een advies om
+eerder of later te starten. De app stuurt niets aan: je zet de airco of
+verwarming zelf aan of past je eigen schema aan.
+
+**Zones.** Onder **Apparaten en profielen** staat onder je apparaten de lijst
+*Ruimtes en zones*. De app stelt zones voor uit je koppelingen (een airco met
+een kamersensor, een tado-zone, een radiator); met *Overnemen* of **Zone
+toevoegen** kies je de naam, de temperatuursensor van de ruimte en de bronnen.
+Een gekoppelde externe sensor (bijvoorbeeld tado) gaat voor de eigen sensor
+van de airco; de retourlucht van een airco meet tijdens verwarmen te hoog en
+geeft geen stellig advies. De CV is één bron voor de hele woning: kies *CV
+zonder meting* als je de ketel niet meet (bijvoorbeeld bij collectieve
+verwarming); hij telt dan alleen als achtergrondwarmte, zonder kosten. Zijn
+twee zones open met elkaar verbonden (trap, open deur), vink dan *Gekoppeld
+met een andere zone* aan: het advies blijft dan indicatief.
+
+**Thermisch profiel.** Klik op een zone voor wat de app leerde: hoe snel de
+kamer zonder verwarming afkoelt, hoeveel elke bron haar na 30 minuten, 1 uur
+en 2 uur opwarmt, de naloop na uitzetten en (alleen met een eigen meter) de
+energie per graad en per uur. Per waarde zie je de herkomst (*gemeten*,
+*handmatig*, *in opbouw*), de betrouwbaarheid en de spreiding. Zolang er minder
+dan vijf bruikbare momenten zijn, staat er hoeveel er al gezien zijn.
+**Vastzetten** houdt een waarde vast, **Eigen waarde** vult zelf een aanname
+in; met ⋯ pauzeer je het leren, laat je opnieuw analyseren of wis je wat
+geleerd is (je eigen waarden blijven staan, tenzij je dat uitvinkt).
+*Modelkwaliteit* vergelijkt de prognose met eenvoudige voorspellingen
+("gelijk blijven", "zelfde uur gisteren"); waar het model niet beter is,
+toont de app geen lijn. *Leerkwaliteit* rekent eerdere prognoses na tegen wat
+er werkelijk gemeten is; percentages verschijnen pas na 30 nagerekende
+prognoses.
+
+![Het thermisch profiel van een zone: waarden met herkomst en betrouwbaarheid](img/handleiding/advies-zone-profiel.png)
+
+**Comfort.** Onder **Instellingen** › *Comfort per zone* stel je per zone de
+gewenste temperatuur per tijdvak in (bijvoorbeeld ma–vr 07:00 20 °C en 22:30
+16 °C), de bandbreedte, een nachtminimum, een maximum bij koelen, perioden
+dat je weg bent en hoeveel eerder of later een bron mag starten. Zonder
+flexibiliteit is er alleen een prognose, geen advies. Met **Voorstel uit mijn
+apparaten** stelt de app een schema voor uit wat je airco, radiator of
+thermostaat in de laatste 4 weken meestal deed (werkdagen en het weekend apart,
+met op hoeveel dagen het zo was; *uit* wordt je nachtminimum). Pas na
+**Overnemen** en **Opslaan** wordt het je schema; controleer het eerst, want
+de stand van een apparaat is niet altijd wat je wilt. De app verandert je
+comfortgrenzen nooit zelf.
+
+![Comfort per zone: tijdvakken, grenzen en flexibiliteit](img/handleiding/advies-comfort.png)
+
+**Het advies.** Onder **Klimaatadvies** kies je de zone. Bovenaan staan de
+temperatuur binnen nu (met waar die vandaan komt: een externe kamersensor, de
+sensor in het apparaat of de retourlucht van de airco), buiten nu, de volgende
+gewenste temperatuur en hoe ver het profiel is. Daaronder:
+
+- **een advies**, bijvoorbeeld *Airco morgen 02:45 aanzetten in plaats van
+  04:15*, met het verwachte voordeel en het bedrag in het *conservatieve
+  scenario* (trage opwarming, kouder weer). Dat is een scenario, geen kans.
+  *Indicatief* betekent dat alleen het middenscenario het doel haalt;
+- of **Geen besparingsadvies, wel prognose**: de verwachte temperatuur op het
+  doel, de opwarmtijd, de energie en de verwachte kosten met je eigen schema,
+  met de reden waarom eerder of later starten niet loont. Wat niet
+  betrouwbaar te zeggen is, staat er als *onbekend* met de reden;
+- de tabel met de strategieën (je eigen schema, het advies en per soort het
+  beste alternatief; *Alle vergeleken startmomenten* toont ze allemaal; de CV
+  wordt niet vergeleken zolang zijn gas niet per graad gemeten is), hoe lang
+  het advies geldt, het risico en de betrouwbaarheid van het profiel
+  (*Betrouwbaarheid redelijk*);
+- drie grafieken onder elkaar op dezelfde tijdas: de buitenverwachting, de
+  stroomprijs per kwartier (gekleurd waar je eigen schema of het advies
+  verwarmt; een negatieve prijs staat onder de lijn van € 0, een onbekende
+  blijft leeg; heb je een CV, dan staat erbij waarom de gasprijs er niet in
+  staat) en binnen: de verwachte temperatuur met je eigen schema en met het
+  advies (gestreept), de band tussen het conservatieve en het gunstige
+  scenario, de comfortband op het doel, het nachtminimum en de gemeten
+  temperatuur nu (doorgetrokken). Is het model voor de zone nog niet beter
+  dan een eenvoudige voorspelling, dan blijft de binnenlijn leeg met de
+  reden erbij en is de temperatuur op het doel *onbekend*; de energie en de
+  kosten staan er wel.
+
+Rust de energie op een waarde die je zelf invulde (en nog niet op wat de
+app leerde), dan staat er *op basis van jouw aanname* bij. Hangen de kosten
+af van teruglevering die nog niet bekend is, dan is het advies hoogstens
+*indicatief*. Dat geldt ook als de naloop van een bron (een airco die na
+het uitzetten nog even doorblaast) samenvalt met een andere bron die aan
+staat, zoals de CV: die combinatie heeft de app nooit zo gemeten. Komt de temperatuur van een zone alleen van de retourlucht van
+de airco, dan staat er *Geen klimaatadvies mogelijk* met het label *Sensor
+niet representatief*: koppel dan een kamersensor.
+
+Bedragen zijn altijd *verwacht*: een verwacht voordeel is geen besparing. Wat
+je werkelijk deed en verbruikte, zie je achteraf bij het profiel
+(*gerealiseerd* alleen als je het advies volgde en het gemeten is). Is de
+weersverwachting niet actueel, dan geeft de app geen klimaatadvies; de andere
+adviezen blijven geldig.
+
+![Klimaatadvies: geen besparingsadvies, wel een prognose met energie, kosten en de strategieën](img/handleiding/advies-klimaat.png)
+
+De tegel *Energieadvies* op het dashboard toont per zone een regel met het
+advies of de prognose, of dat de app nog leert.
 
 De uitgebreide uitleg staat in de referentie, [HANDLEIDING.md](HANDLEIDING.md)
 (sectie *Energieadvies*).
@@ -998,10 +1141,14 @@ van de tellerstand, of vraagt hij het je.
   eindafrekening rekent, voor stroom, gas, water en verwarming. Per
   percentage zie je de automatische waarde (berekend uit je metingen of
   standaard) en kun je een eigen waarde invullen; *Automatisch* zet hem
-  terug, *Alles automatisch* zet alles terug. Hier kies je ook het
-  KNMI-weerstation voor de weercorrectie van gas en airco (het dichtst bij je huis;
-  standaard De Bilt) of zet je die uit. Je hoeft hier normaal niets te
-  doen.
+  terug, *Alles automatisch* zet alles terug. Op de kaart *Weer en
+  locatie* kies je het KNMI-weerstation (het dichtst bij je huis; standaard
+  De Bilt; één locatie voor de hele app), zet je de weercorrectie van gas en
+  airco, de weersverwachting en de waarschuwingen aan of uit, en zie je
+  wanneer het weer is ververst (**Nu verversen** haalt meteen een nieuwe
+  verwachting op). Staat bij *Daggegevens* het label *sleutel nodig*, vul
+  dan een gratis KNMI-sleutel in (zie [Weer](#weer)). Je hoeft hier normaal
+  niets te doen.
 - **Toegang op afstand**: met *Toegang via Tailscale* open je de app ook
   buiten huis, zonder een poort in je router open te zetten. Met *Tailscale
   Serve* krijgt de app een https-adres in je tailnet (nodig voor installeren

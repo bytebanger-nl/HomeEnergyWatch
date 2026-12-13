@@ -472,3 +472,217 @@ export function heatGrid(cells, opts = {}) {
   return html("div", { class: "heatgrid-wrap" }, table,
     html("div", { class: "legend heatgrid-legend" }, ...legend.map((l) => html("span", {}, html("i", { class: `hm-key ${l.kind}`, "aria-hidden": "true" }), l.text))));
 }
+
+// ---------- time chart with layers ----------
+const HOUR = 3600e3;
+const tzHour = (t, tz) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz }).format(t));
+
+/** The margins of a timeChart: the room of its axis labels (windRow lines up with them). */
+export function timeChartMargins(opts) {
+  return { top: opts.marks?.length ? 16 : 8, right: opts.right ? 36 : 10, bottom: opts.xLabels === false ? 6 : 22, left: 34 };
+}
+
+/**
+ * timeChart(container, opts) draws layers over one time axis (weather
+ * forecast; the stacked panels of the climate advice share it). opts: {from,
+ * to (ms), tz, height, label (what it shows, for screen readers),
+ * left: {format(v), zero (include 0, default false), min, max},
+ * right: {min, max, format(v)} (optional second axis, e.g. 0–100 %),
+ * marks: [{t, label}] (vertical lines, e.g. the start of a day),
+ * layers: [{kind: "line"|"bars"|"band", name, color, axis: "left"|"right",
+ * dash, points: [{t, v}] or, for a band, [{t, lo, hi}]}],
+ * bars: {max} (bars without an axis have their own scale from 0, drawn in
+ * the lower part; max: the value of a full bar, default the largest bar; a
+ * bar layer with axis "left" is drawn on the left axis instead, e.g. a price
+ * in €; bars are signed: a negative value goes down from the zero line, a 0
+ * is a hairline on it; step: the time a bar covers in ms, default an hour),
+ * xLabels (false: no hour labels, for an upper panel of a stack that shares
+ * the time axis of the one below), title(t) (tooltip title),
+ * format(layer, point) (tooltip value)}.
+ * A point with v (or lo/hi) null is unknown: a line breaks there and no
+ * bar is drawn, so unknown is never shown as 0. Redraws on resize.
+ * The container takes the keyboard focus (outside the svg, which is one
+ * image for screen readers): the arrow keys step through the times and a
+ * live text says the values. Returns the margins (timeChartMargins).
+ */
+export function timeChart(container, opts) {
+  const render = () => drawTime(container, opts);
+  container.setAttribute("tabindex", "0");
+  container.setAttribute("role", "group");
+  container.setAttribute("aria-label", `${opts.label || "grafiek"} (pijltjestoetsen: per tijdstip)`);
+  render();
+  observe(container, render);
+  return timeChartMargins(opts);
+}
+
+function drawTime(container, opts) {
+  const width = Math.max(container.clientWidth, 200);
+  const height = opts.height || 190;
+  const m = timeChartMargins(opts);
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": opts.label || "grafiek" });
+  container.replaceChildren(svg);
+  const pw = width - m.left - m.right, ph = height - m.top - m.bottom;
+  const x = (t) => m.left + ((t - opts.from) / (opts.to - opts.from || 1)) * pw;
+  const known = (v) => typeof v === "number" && Number.isFinite(v);
+
+  // left axis: the lines and bands on it, and bars that are drawn on it (from 0)
+  const onLeft = (l) => (l.kind === "bars" ? l.axis === "left" : (l.axis || "left") === "left");
+  const leftBars = opts.layers.some((l) => l.kind === "bars" && l.axis === "left");
+  const leftVals = opts.layers.filter(onLeft)
+    .flatMap((l) => l.points.flatMap((p) => (l.kind === "band" ? [p.lo, p.hi] : [p.v]))).filter(known);
+  const zero = opts.left?.zero || leftBars;
+  let lo = opts.left?.min ?? Math.min(...leftVals, ...(zero ? [0] : []));
+  let hi = opts.left?.max ?? Math.max(...leftVals, ...(zero ? [0] : []));
+  if (!leftVals.length && opts.left?.min == null) { lo = 0; hi = 1; }
+  const ticks = niceTicks(lo, hi, Math.max(2, Math.min(4, Math.floor(ph / 40))));
+  lo = ticks[0]; hi = ticks[ticks.length - 1];
+  const yl = (v) => m.top + ph - ((v - lo) / (hi - lo || 1)) * ph;
+  const fmtL = opts.left?.format || String;
+  for (const v of ticks) {
+    el("line", { x1: m.left, x2: width - m.right, y1: yl(v), y2: yl(v), class: "gridline" }, svg);
+    text(svg, m.left - 5, yl(v), fmtL(v), "end", "middle");
+  }
+  const r = opts.right;
+  const yr = r ? (v) => m.top + ph - ((v - r.min) / (r.max - r.min || 1)) * ph : null;
+  if (r) for (const v of [r.min, (r.min + r.max) / 2, r.max]) text(svg, width - m.right + 5, yr(v), (r.format || String)(v), "start", "middle");
+
+  // hour labels at a step that fits, in the gateway's zone
+  const hours = Math.round((opts.to - opts.from) / HOUR);
+  const step = [1, 2, 3, 4, 6, 12].find((s) => (pw / hours) * s >= 44) || 24;
+  const hourFmt = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: opts.tz });
+  if (opts.xLabels !== false) {
+    for (let t = Math.ceil(opts.from / HOUR) * HOUR; t <= opts.to; t += HOUR) {
+      if (tzHour(t, opts.tz) % step === 0) text(svg, x(t), height - 6, hourFmt.format(t));
+    }
+  }
+  for (const mk of opts.marks || []) {
+    if (mk.t <= opts.from || mk.t >= opts.to) continue;
+    el("line", { x1: x(mk.t), x2: x(mk.t), y1: m.top - 12, y2: m.top + ph, class: "daymark" }, svg);
+    text(svg, x(mk.t) + 3, m.top - 4, mk.label, "start");
+  }
+
+  // bars, signed: on the left axis, or on their own scale in the lower 60 % of the plot
+  const ownBars = opts.layers.filter((l) => l.kind === "bars" && l.axis !== "left");
+  const ownVals = ownBars.flatMap((l) => l.points.map((p) => p.v)).filter(known);
+  const ownMax = opts.bars?.max ?? Math.max(0, ...ownVals);
+  const ownMin = Math.min(0, ...ownVals);
+  const ownY = (v) => m.top + ph - ((Math.min(v, ownMax) - ownMin) / (ownMax - ownMin || 1)) * ph * 0.6;
+  let baseline = null;
+  for (const l of opts.layers.filter((q) => q.kind === "bars")) {
+    const yb = l.axis === "left" ? yl : ownY;
+    const y0 = yb(0);
+    const w = Math.max(1, ((l.step || HOUR) / (opts.to - opts.from || 1)) * pw * 0.6);
+    for (const p of l.points) {
+      if (!known(p.v)) continue; // unknown: nothing, never a 0
+      if (l.axis !== "left" && ownMax <= 0 && ownMin >= 0) continue;
+      const y1 = yb(p.v);
+      el("rect", { x: x(p.t) - w / 2, y: Math.min(y0, y1), width: w, height: Math.max(0.5, Math.abs(y1 - y0)), fill: l.color, class: p.v < 0 ? "bar neg" : "bar", "fill-opacity": 0.75 }, svg);
+      if (p.v < 0) baseline = y0;
+    }
+  }
+  if (baseline != null) el("line", { x1: m.left, x2: width - m.right, y1: baseline, y2: baseline, class: "baseline" }, svg);
+  // bands and lines
+  for (const l of opts.layers) {
+    const y = l.axis === "right" && yr ? yr : yl;
+    if (l.kind === "band") {
+      let seg = [];
+      const flush = () => {
+        if (seg.length > 1) {
+          const top = seg.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.hi).toFixed(1)}`).join("");
+          const bottom = [...seg].reverse().map((p) => `L${x(p.t).toFixed(1)},${y(p.lo).toFixed(1)}`).join("");
+          el("path", { d: `${top}${bottom}Z`, fill: l.color, "fill-opacity": 0.18, stroke: "none", class: "band" }, svg);
+        }
+        seg = [];
+      };
+      for (const p of l.points) { if (known(p.lo) && known(p.hi)) seg.push(p); else flush(); }
+      flush();
+    } else if (l.kind === "line") {
+      let d = "", pen = false;
+      for (const p of l.points) {
+        if (!known(p.v)) { pen = false; continue; }
+        d += `${pen ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`;
+        pen = true;
+      }
+      if (d) el("path", { d, fill: "none", stroke: l.color, "stroke-width": l.dash ? 1.4 : 2, "stroke-linejoin": "round", "stroke-linecap": "round", ...(l.dash ? { "stroke-dasharray": l.dash } : {}) }, svg);
+    }
+  }
+
+  // crosshair and tooltip per hour; the live text says the values to a screen reader
+  const cross = el("line", { y1: m.top, y2: m.top + ph, class: "crosshair", visibility: "hidden" }, svg);
+  const hit = el("rect", { x: m.left, y: m.top, width: pw, height: ph, fill: "transparent" }, svg);
+  const live = document.createElement("span");
+  live.className = "sr-only";
+  live.setAttribute("aria-live", "polite");
+  container.appendChild(live);
+  const times = [...new Set(opts.layers.flatMap((l) => l.points.map((p) => p.t)))].sort((a, b) => a - b);
+  let focusAt = 0;
+  const show = (t, clientX, clientY) => {
+    cross.setAttribute("x1", x(t)); cross.setAttribute("x2", x(t)); cross.setAttribute("visibility", "visible");
+    const rows = opts.layers.map((l) => {
+      const p = l.points.find((q) => q.t === t);
+      return p ? { color: l.color, value: opts.format ? opts.format(l, p) : String(p.v), label: l.name } : null;
+    }).filter(Boolean);
+    const title = opts.title ? opts.title(t) : new Date(t).toISOString();
+    showTooltip(clientX, clientY, title, rows);
+    live.textContent = [title, ...rows.map((r) => `${r.label}: ${r.value}`)].join(", ");
+  };
+  const nearestT = (t) => times.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a), times[0]);
+  const move = (e) => {
+    if (!times.length) return;
+    const box = svg.getBoundingClientRect();
+    const px = ((e.clientX - box.left) / box.width) * width;
+    show(nearestT(opts.from + ((px - m.left) / pw) * (opts.to - opts.from)), e.clientX, e.clientY);
+  };
+  const leave = () => { cross.setAttribute("visibility", "hidden"); hideTooltip(); };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerdown", move);
+  hit.addEventListener("pointerleave", leave);
+  container.onblur = leave;
+  // the keyboard steps through the hours
+  const showAt = (i) => {
+    if (!times.length) return;
+    focusAt = Math.max(0, Math.min(times.length - 1, i));
+    const box = svg.getBoundingClientRect();
+    const t = times[focusAt];
+    show(t, box.left + (x(t) / width) * box.width, box.top + 20);
+  };
+  // on the container (redrawn on resize: one handler each, not one per draw)
+  container.onfocus = () => showAt(focusAt);
+  container.onkeydown = (e) => {
+    if (e.key === "ArrowRight") { e.preventDefault(); showAt(focusAt + 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); showAt(focusAt - 1); }
+  };
+}
+
+/**
+ * windRow(items, opts) is a row under a timeChart with the wind per time:
+ * an arrow along which it blows, the speed and, small, the gusts. items:
+ * [{t, dir (degrees it comes from, or null), speed, gust, label}] with speed
+ * and gust as text ("onbekend" stays readable as "–"). opts: {from, to,
+ * margins} (the chart's timeChartMargins), so the arrows sit under their
+ * hours at any width. Returns the node.
+ */
+export function windRow(items, { from, to, margins }) {
+  const row = document.createElement("div");
+  row.className = "wind-row";
+  row.style.marginLeft = `${margins.left}px`;
+  row.style.marginRight = `${margins.right}px`;
+  for (const it of items) {
+    const cell = document.createElement("span");
+    cell.className = "wind-cell";
+    cell.style.left = `${(((it.t - from) / (to - from || 1)) * 100).toFixed(2)}%`;
+    // one image with the whole wind as its name: a screen reader says it, not the bare numbers
+    if (it.label) { cell.setAttribute("title", it.label); cell.setAttribute("role", "img"); cell.setAttribute("aria-label", it.label); }
+    const arrow = el("svg", { viewBox: "0 0 16 16", class: "wa", "aria-hidden": "true" });
+    el("path", { d: "M8 2v11M4.5 9.5L8 13l3.5-3.5" }, arrow);
+    if (it.dir == null) arrow.setAttribute("visibility", "hidden");
+    else arrow.style.transform = `rotate(${Math.round(it.dir)}deg)`;
+    const b = document.createElement("b");
+    b.textContent = it.speed;
+    const em = document.createElement("em");
+    em.textContent = it.gust;
+    cell.append(arrow, b, em);
+    row.appendChild(cell);
+  }
+  return row;
+}

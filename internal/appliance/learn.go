@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 	"time"
+
+	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 )
 
 // Learning windows and evidence thresholds (report §3.3).
@@ -1041,7 +1043,7 @@ func ruleText(t Type, u Usage, standbyW *float64, activity bool) string {
 	if activity {
 		return fmt.Sprintf("Een gebruiksperiode loopt zolang de bron van activiteit aan staat; een meetgat van meer dan %d keer het meetinterval "+
 			"splitst haar en telt als onbekend. Verwarmen en koelen worden gescheiden met de modus tijdens het aan staan. "+
-			"Energie komt alleen van een eigen meter; zonder meter is het verbruik een aanname uit het vermogen en de uren aan.", ActivityGapFactor)
+			"Energie komt alleen van een eigen meter; zonder meter is het verbruik een aanname uit het vermogen en de uren aan.", plugin.OnGapFactor)
 	}
 	sb := "het sluimerverbruik"
 	if standbyW != nil {

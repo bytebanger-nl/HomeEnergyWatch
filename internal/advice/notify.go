@@ -10,6 +10,7 @@ import (
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
+	"github.com/bytebanger-nl/homeenergywatch/internal/thermal"
 )
 
 // notifiedKey is the settings-table key of the notices already sent: one key
@@ -21,11 +22,14 @@ const notifiedKey = "advice_notified"
 // the shift is worth it as a final (not provisional, not conditional) cost.
 type Notice struct {
 	ProfileID string
-	Profile   string
-	Title     string
-	Body      string
-	Tag       string
-	Start     time.Time
+	// ZoneID is set for a climate notice (a thermal zone instead of an
+	// appliance).
+	ZoneID  string
+	Profile string
+	Title   string
+	Body    string
+	Tag     string
+	Start   time.Time
 	// Key identifies the notice (profile and start day); it is recorded before
 	// the notice is sent.
 	Key string
@@ -74,7 +78,62 @@ func Notices(res *Result, now time.Time, loc *time.Location, sent map[string]boo
 			break days
 		}
 	}
+	return append(out, climateNotices(res, now, loc, sent)...)
+}
+
+// climateNotices returns the due climate notices: a firm advice (not
+// conditional) of a zone that asked for notifications, whose action is
+// within NoticeLead; one per zone per day. The threshold is part of the
+// gate; the amounts are expected, never a saving.
+func climateNotices(res *Result, now time.Time, loc *time.Location, sent map[string]bool) []Notice {
+	var out []Notice
+	for _, c := range res.Climate {
+		a := c.Advice
+		if !c.Notify || c.Gate != ClimateFirm || a == nil || a.Conditional || a.ActAt == nil {
+			continue
+		}
+		at := *a.ActAt
+		if at.Before(now.Add(-ClockStep)) || at.Sub(now) > NoticeLead {
+			continue
+		}
+		key := noticeKey("climate:"+c.ZoneID, at, loc)
+		if sent[key] {
+			continue
+		}
+		out = append(out, Notice{ZoneID: c.ZoneID, Profile: c.Zone, Title: "Klimaatadvies: " + c.Zone, Body: climateBody(c, loc),
+			Tag: "climate-" + c.ZoneID, Start: at, Key: key})
+	}
 	return out
+}
+
+// climateBody is the text of a climate notice.
+func climateBody(c ClimateAdvice, loc *time.Location) string {
+	a := c.Advice
+	what := sourceName(kindOf(a.Source))
+	var act string
+	switch a.Name {
+	case StrategyPause:
+		act = fmt.Sprintf("Zet de %s nu uit en om %s weer aan", what, a.Start.In(loc).Format("15:04"))
+	case StrategyPrecool:
+		act = fmt.Sprintf("Koel met de %s vanaf %s voor", what, a.Start.In(loc).Format("15:04"))
+	default:
+		act = fmt.Sprintf("Zet de %s om %s aan", what, a.Start.In(loc).Format("15:04"))
+		if r := c.Reference; r != nil && r.Start != nil {
+			act += " in plaats van " + r.Start.In(loc).Format("15:04")
+		}
+	}
+	goal := ""
+	if t := c.Target; t != nil {
+		goal = fmt.Sprintf(": %s °C om %s verwacht", strings.Replace(fmt.Sprintf("%.1f", t.TargetC), ".", ",", 1), t.At.In(loc).Format("15:04"))
+	}
+	return fmt.Sprintf("%s%s, ca. %s verwacht voordeel (conservatief scenario %s).", act, goal,
+		euro(deref(a.ExpectedAdvantage.Median)), euro(deref(a.ExpectedAdvantage.Conservative)))
+}
+
+// kindOf is the kind of a source key ("airco:<device>").
+func kindOf(key string) string {
+	kind, _, _ := strings.Cut(key, ":")
+	return kind
 }
 
 // compared names what the saving of a notice is measured against: the
@@ -122,7 +181,16 @@ func (n *Notifier) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !anyNotify(apps) {
+	if env.Log == nil {
+		env.Log = n.Log
+	}
+	zones, err := climateZones(ctx, env)
+	if err != nil {
+		// the climate zones fail alone: the appliance notices go on
+		n.Log.Warn("klimaatzones niet gelezen; geen klimaatmeldingen", "err", err)
+		zones = nil
+	}
+	if !anyNotify(apps) && !anyZoneNotify(zones) {
 		return nil
 	}
 	res, err := Build(ctx, env, set.Settings, now, n.Loc)
@@ -135,7 +203,7 @@ func (n *Notifier) Tick(ctx context.Context) error {
 	}
 	pruneNotified(sent, now, n.Loc)
 	for _, notice := range Notices(res, now, n.Loc, sent) {
-		if !stillNotify(ctx, env, notice.ProfileID) {
+		if notice.ZoneID != "" && !stillNotifyZone(ctx, env, notice.ZoneID) || notice.ZoneID == "" && !stillNotify(ctx, env, notice.ProfileID) {
 			continue
 		}
 		sent[notice.Key] = true
@@ -180,6 +248,38 @@ func (n *Notifier) Run(ctx context.Context, every time.Duration) {
 			}
 		}
 	}
+}
+
+// climateZones lists the thermal zones (none without the climate port).
+func climateZones(ctx context.Context, env Env) ([]thermal.ZoneView, error) {
+	if env.Climate == nil {
+		return nil, nil
+	}
+	return env.Climate.Zones(ctx)
+}
+
+func anyZoneNotify(zones []thermal.ZoneView) bool {
+	for _, z := range zones {
+		if z.Config.Comfort.Notify {
+			return true
+		}
+	}
+	return false
+}
+
+// stillNotifyZone reports whether the zone still exists and still asks for
+// a notification.
+func stillNotifyZone(ctx context.Context, env Env, id string) bool {
+	zones, err := climateZones(ctx, env)
+	if err != nil {
+		return false
+	}
+	for _, z := range zones {
+		if z.Config.ID == id {
+			return z.Config.Comfort.Notify
+		}
+	}
+	return false
 }
 
 func anyNotify(apps []appliance.Effective) bool {

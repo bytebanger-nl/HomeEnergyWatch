@@ -5,7 +5,7 @@
 // built and its cleanup runs when the user goes elsewhere. Old links keep
 // working (#/instellingen/prognose).
 import { state, subscribe, tabList } from "./app.js";
-import { h, api } from "./util.js";
+import { h, api, patchSettings } from "./util.js";
 import { importCard, entsoeCard, accessCard, tailscaleServeCard, gatewayCard } from "./devices.js";
 import { securityCard } from "./security.js";
 import { reportsCard, mailCard } from "./reports.js";
@@ -14,6 +14,7 @@ import { backupCard } from "./backup.js";
 import { track, saveTracked, fieldsOf } from "./unsaved.js";
 import { numberInput, field, PERCENT_LABEL, percentValue, percentSource } from "./costs.js";
 import { iconSpan } from "./icons.js";
+import { weatherSettingsCard } from "./weather.js";
 
 const heading = (text) => h("h2", { class: "section-title" }, text);
 
@@ -29,8 +30,13 @@ const ITEM_ICON = {
 const SECTIONS = [
   { key: "prijsbronnen", group: "Energie", title: "Prijsbronnen", words: "entso-e stroomprijs gasprijs tarieven markt",
     render: (b) => b.append(heading("Prijsbronnen"), entsoeCard()) },
-  { key: "prognose", group: "Energie", title: "Prognose (geavanceerd)", words: "voorspelling percentage marge verwachting",
-    render: (b) => { const f = forecastCard(); b.append(heading("Prognose (geavanceerd)"), f.node); f.open(); } },
+  { key: "prognose", group: "Energie", title: "Prognose (geavanceerd)", words: "voorspelling percentage marge verwachting weer weersverwachting knmi station sleutel waarschuwingen graaddagen",
+    render: (b) => {
+      const model = forecastSettings();
+      const f = forecastCard(model);
+      b.append(heading("Prognose (geavanceerd)"), weatherSettingsCard(model).node, f.node);
+      f.open();
+    } },
   { key: "historie", group: "Gegevens", title: "Historie importeren", words: "import csv meter export geschiedenis",
     render: (b) => b.append(heading("Historie importeren"), importCard()) },
   { key: "backup", group: "Gegevens", title: "Back-up", words: "backup herstel map nas bewaren",
@@ -198,7 +204,23 @@ function tabOrderCard() {
 
 // ---------- forecast settings ----------
 
-const longDate = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "long", year: "numeric" });
+/**
+ * The forecast settings of Instellingen › Prognose, shared by its two cards
+ * (Weer en locatie in weather.js, Marges below): one model, so a save of
+ * one card keeps the other card's stored values (PUT replaces them all).
+ * save(patch) sends the stored settings with patch applied (undefined:
+ * back to automatic) and keeps the answer.
+ */
+function forecastSettings() {
+  let data = null;
+  const keep = (d) => { data = d; return d; };
+  return {
+    ready: api("GET", "/api/settings/forecast").then(keep),
+    get data() { return data; },
+    save: (patch) => api("PUT", "/api/settings/forecast", patchSettings(data?.settings, patch)).then(keep),
+    reload: () => api("GET", "/api/settings/forecast").then(keep),
+  };
+}
 
 const TIMELINE_NAME = { electricity: "stroom en gas", water: "water", heating: "verwarming" };
 
@@ -221,12 +243,13 @@ const FORECAST_ROWS = [
     hint: "Zolang de prijs per eenheid uit de vorige afrekening komt." },
 ];
 
-/** Advanced: the percentages of the forecasts, automatic or the user's own. */
-function forecastCard() {
+/** Advanced: the percentages of the forecasts, automatic or the user's own (the card Marges). */
+function forecastCard(model) {
   const body = h("div", {}, h("p", { class: "secondary" }, "Laden…"));
   const msg = h("div", { class: "form-error", role: "alert", hidden: true });
   const details = h("details", { class: "tab-order-box" }, h("summary", {}, "Percentages bekijken en aanpassen"), body, msg);
   const node = h("section", { class: "card", id: "prognose" },
+    h("h3", {}, "Marges"),
     h("p", { class: "secondary" }, "De prognose van je eindafrekening (stroom, gas, water en verwarming) rekent met een paar percentages: wanneer de vorige periode meetelt, en de marge rond de verwachte uitkomst. Ze worden automatisch bepaald, uit je metingen waar dat kan. Hier zie je wat er nu gebruikt wordt en kun je een eigen waarde invullen; laat een veld leeg voor automatisch."),
     details);
 
@@ -272,21 +295,9 @@ function forecastCard() {
       "Gebruik je tot nu toe stelselmatig meer of minder dan in dezelfde maanden van de vorige periode (na minstens 2 maanden; bij gas minstens een maand in het stookseizoen), dan volgt de rest van de periode die trend. Bij gas is het weer daar al uit gehaald als de weercorrectie aan staat." +
       (trendNow.length ? ` Nu berekend: ${trendNow.join(", ")}.` : " Nu nog niet berekend."))));
 
-    // the weather correction of gas and the air conditioner, and its KNMI station
-    const weatherSel = h("select", { "aria-label": "Weercorrectie" },
-      h("option", { value: "" }, "Automatisch (aan)"), h("option", { value: "off" }, "Uit"));
-    weatherSel.value = set.weather === false ? "off" : "";
-    const station = h("select", { "aria-label": "Weerstation" },
-      ...(data.stations || []).map((s) => h("option", { value: String(s.id) }, `${s.name}${s.id === def.weather_station ? " (standaard)" : ""}`)));
-    station.value = String(set.weather_station ?? def.weather_station);
+    // the weather correction is set under Weer en locatie; what it computes shows here
     const weatherNow = nowText(data, { used: "weather" });
-    const ws = data.weather;
-    const status = !ws ? "" : ws.ready
-      ? ` Weergegevens van ${ws.station_name} tot en met ${ws.last ? longDate.format(new Date(ws.last)) : "?"}.`
-      : ` De weergegevens van ${ws.station_name} worden nog opgehaald bij het KNMI (${ws.days} dagen binnen); tot die er zijn rekent de prognose zonder weercorrectie.`;
-    rows.splice(3, 0, h("div", { class: "forecast-row" }, field("Weercorrectie gas en airco", h("div", { class: "row" }, weatherSel, station),
-      "Gas voor verwarming en de stroom van een airco (de meter die je eraan koppelde) hangen af van het weer. Met de weercorrectie rekent de prognose voor de rest van de periode met normaal weer (het gemiddelde van de laatste 20 jaar, in graaddagen en, voor koelen, koelgraaddagen van het KNMI-station dat je kiest) in plaats van met het weer van vorig jaar, en haalt het weer uit de trend. De buitensensor van de airco wordt niet gebruikt. Kies het station dat het dichtst bij je huis ligt." +
-      (weatherNow.length ? ` Nu berekend: ${weatherNow.join(", ")}.` : " Nu nog niet berekend.") + status)));
+    if (weatherNow.length) rows.splice(3, 0, h("p", { class: "hint forecast-row" }, `Weercorrectie (aan en uit onder Weer en locatie), nu berekend: ${weatherNow.join(", ")}.`));
 
     const errors = Object.entries(data.used || {}).filter(([, u]) => u.error).map(([tl, u]) => h("p", { class: "hint" }, `${TIMELINE_NAME[tl][0].toUpperCase()}${TIMELINE_NAME[tl].slice(1)}: ${u.error}`));
     const save = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
@@ -296,11 +307,7 @@ function forecastCard() {
     // the stored values as the form shows them, one per field in fieldsOf order
     const valuesOf = (res) => {
       const set = res.settings || {}, def = res.defaults || {};
-      const byEl = new Map([
-        [trend, set.trend === false ? "off" : ""],
-        [weatherSel, set.weather === false ? "off" : ""],
-        [station, String(set.weather_station ?? def.weather_station)],
-      ]);
+      const byEl = new Map([[trend, set.trend === false ? "off" : ""]]);
       for (const [key, input] of Object.entries(inputs)) byEl.set(input, set[key] == null ? "" : String(set[key]));
       return fieldsOf(form).map((el) => (byEl.has(el) ? byEl.get(el) : ""));
     };
@@ -319,15 +326,11 @@ function forecastCard() {
     };
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const body = {};
-      for (const [key, input] of Object.entries(inputs)) {
-        if (input.value.trim() !== "") body[key] = Number(input.value);
-      }
-      if (trend.value === "off") body.trend = false;
-      if (weatherSel.value === "off") body.weather = false;
-      if (Number(station.value) !== def.weather_station) body.weather_station = Number(station.value);
+      // only this card's values; the weather settings stay as stored
+      const patch = { trend: trend.value === "off" ? false : undefined };
+      for (const [key, input] of Object.entries(inputs)) patch[key] = input.value.trim() !== "" ? Number(input.value) : undefined;
       act(async () => {
-        const { kept } = await saveTracked(guard, () => api("PUT", "/api/settings/forecast", body), render);
+        const { kept } = await saveTracked(guard, () => model.save(patch), render);
         return kept ? "Opgeslagen. Je hebt intussen nieuwe wijzigingen die nog niet zijn opgeslagen." : undefined;
       }, "Opgeslagen. De prognose rekent hier vanaf nu mee.");
     });
@@ -336,7 +339,7 @@ function forecastCard() {
     all.addEventListener("click", () => {
       const sent = guard.begin();
       act(async () => {
-        const res = await api("PUT", "/api/settings/forecast", {});
+        const res = await model.save(automatic);
         guard.reset(valuesOf(res), sent);
         if (guard.dirty()) return "Alles staat weer op automatisch. Je hebt intussen nieuwe wijzigingen die nog niet zijn opgeslagen.";
         render(res);
@@ -347,6 +350,8 @@ function forecastCard() {
     guard.loaded(); // the values shown now are the saved ones
   }
 
-  api("GET", "/api/settings/forecast").then(render).catch((e) => body.replaceChildren(h("p", { class: "form-error" }, e.message)));
-  return { node, open: () => { details.open = true; node.scrollIntoView(); } };
+  // "Alles automatisch": this card's values back to automatic (the weather settings stay)
+  const automatic = Object.fromEntries([...FORECAST_ROWS.map((r) => [r.key, undefined]), ["trend", undefined]]);
+  model.ready.then(render).catch((e) => body.replaceChildren(h("p", { class: "form-error" }, e.message)));
+  return { node, open: () => { details.open = true; } };
 }

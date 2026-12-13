@@ -1231,3 +1231,133 @@ button.auto-step-toggle:hover { background: var(--surface-2); }
 @media (max-width: 640px) {
   .klimaat-card .plugin-control .segmented { margin-left: 0; }
 }
+/* ---------- weather (weather.js: tile, #/weer, Instellingen › Prognose) ---------- */
+.wx-tile { display: flex; flex-direction: column; }
+.wx-tile .sub, .wx-card .sub { font-size: 13px; color: var(--text-2); margin: 2px 0 0; }
+.wx-tile .hint, .wx-page .hint, .wx-settings .hint { font-size: 12px; color: var(--muted); }
+.wx-page { display: flex; flex-direction: column; gap: 12px; }
+.wx-page .card { margin: 0; }
+.wx-page .hint { font-size: 13px; }
+.wx-head { display: flex; gap: 8px 12px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+.wx-head h2, .wx-head h3 { margin: 0; font-size: 18px; }
+.wx-head h3 { font-size: 16px; }
+.wx-card h3 { margin: 0 0 6px; font-size: 15px; }
+.wx-now { display: flex; gap: 14px; align-items: center; margin: 8px 0; }
+.wx-now .wi { width: 54px; height: 54px; }
+.wx-big { font-size: 34px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wx-big small { font-size: 16px; font-weight: 500; color: var(--text-2); margin-left: 2px; }
+.wx-big.muted, .wx-big.muted small { color: var(--muted); }
+.wx-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text-2); padding: 6px 0; margin: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.wx-facts b { color: var(--text); }
+.wx-hours { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: thin; }
+.wx-hour { flex: 1 0 54px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--text-2); }
+.wx-hour b { font-size: 14px; color: var(--text); }
+.wx-hours.muted b { color: var(--muted); }
+.wx-hour .wi { width: 24px; height: 24px; }
+.wx-small { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.wx-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; border-top: 1px solid var(--border); padding-top: 6px; }
+.wx-day { display: flex; flex-direction: column; align-items: center; font-size: 12px; gap: 1px; }
+.wx-day .wi { width: 22px; height: 22px; }
+.wx-src { font-size: 11px; color: var(--muted); margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.wx-src a { color: inherit; }
+.wx-note { font-size: 13px; color: var(--text); background: color-mix(in srgb, var(--warning) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent); border-radius: 10px; padding: 6px 10px; margin: 6px 0; }
+.wx-note.neutral { background: var(--surface-2); border-color: var(--border); }
+.wx-alerts { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.wx-alert { font-size: 13px; color: var(--text); border-radius: 10px; padding: 6px 10px; margin: 6px 0; border: 1px solid; }
+.wx-alerts .wx-alert { margin: 0; }
+.wx-alert[data-level="2"] { background: color-mix(in srgb, var(--warning) 16%, var(--surface)); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.wx-alert[data-level="3"] { background: color-mix(in srgb, var(--export) 16%, var(--surface)); border-color: color-mix(in srgb, var(--export) 50%, transparent); }
+.wx-alert[data-level="4"] { background: color-mix(in srgb, var(--critical) 14%, var(--surface)); border-color: color-mix(in srgb, var(--critical) 50%, transparent); }
+.wx-alert .hint { margin-top: 2px; }
+.wx-skel { height: 44px; border-radius: 8px; background: linear-gradient(90deg, var(--surface-2), var(--grid), var(--surface-2)); margin: 8px 0; }
+.wx-skel.short { height: 28px; width: 70%; }
+.wi { display: inline-flex; width: 30px; height: 30px; flex: none; }
+.wi svg { width: 100%; height: 100%; }
+.wi .sunf { fill: #f5b52e; stroke: #c98a00; stroke-width: 1; }
+.wi .sunl { stroke: #c98a00; stroke-width: 1.6; stroke-linecap: round; fill: none; }
+.wi .moon { fill: color-mix(in srgb, #f5b52e 22%, var(--surface-2)); stroke: var(--text-2); stroke-width: 1.3; stroke-linejoin: round; }
+.wi .cl { fill: var(--surface-2); stroke: var(--text-2); stroke-width: 1.4; stroke-linejoin: round; }
+.wi .rn { stroke: var(--import); stroke-width: 1.8; stroke-linecap: round; fill: none; }
+.wi .sn { fill: var(--import); }
+.wi .th { stroke: #e0a100; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.wi .fg { stroke: var(--text-2); stroke-width: 1.6; stroke-linecap: round; fill: none; }
+.wi .q { stroke: var(--text-2); stroke-width: 1.4; stroke-linecap: round; fill: none; }
+.wa { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+.wa svg, svg.wa { width: 14px; height: 14px; fill: none; stroke: var(--text-2); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wx-scroll { overflow-x: auto; scrollbar-width: thin; }
+.wx-plot { position: relative; }
+.chart .daymark { stroke: var(--axis); stroke-dasharray: 3 3; }
+.wind-row { position: relative; height: 40px; font-size: 11px; color: var(--text-2); }
+.wind-cell { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.wind-cell em { font-style: normal; font-size: 10px; color: var(--muted); }
+.legend .key-line, .legend .key-box { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+.legend .key-line { height: 3px; }
+.legend .key-line.temp { background: var(--export); }
+.legend .key-box.rain { background: var(--import); opacity: .75; }
+.legend .key-dash { display: inline-block; width: 16px; height: 0; border-top: 2px dashed var(--text-2); }
+.wx-tblwrap { overflow-x: auto; }
+table.wx-days-table td, table.wx-days-table th { text-align: left; vertical-align: middle; }
+table.wx-days-table .wi { width: 22px; height: 22px; }
+.wx-table { overflow-x: auto; }
+.wx-table table.data td, .wx-table table.data th { white-space: nowrap; }
+.wx-settings { margin-bottom: 12px; }
+.wx-settings + .card > h3:first-child { font-size: 16px; margin: 0 0 8px; }
+.wx-settings form .forecast-row { margin-bottom: 10px; }
+.wx-settings .field select { max-width: 320px; }
+.wx-status { margin: 12px 0; }
+.wx-status dd .btn { padding: 3px 10px; margin: 0 4px; }
+.wx-key { margin: 12px 0 0; }
+.wx-key .row input { flex: 1 1 200px; }
+@media (max-width: 640px) {
+  .wx-plot { min-width: 720px; } /* 48 hours: swipe for the second day */
+  .wx-now .wi { width: 46px; height: 46px; }
+  .wx-big { font-size: 30px; }
+  table.wx-days-table { font-size: 12px; }
+  table.wx-days-table td, table.wx-days-table th { padding: 5px 4px; }
+}
+
+/* Klimaat in Energieadvies (#181 K9, climate.js): zones, thermal profiles, comfort */
+.climate-card { margin-top: 12px; }
+.climate-card > h3 { margin: 4px 0 8px; font-size: 17px; }
+details.climate-card > summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+.climate-card details > summary { cursor: pointer; color: var(--accent); font-weight: 500; margin-top: 8px; }
+.climate-tblwrap { overflow-x: auto; }
+.climate-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+.climate-table th, .climate-table td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: break-word; }
+.climate-table th { font-weight: 600; color: var(--text-2); font-size: 13px; border-top: 0; overflow-wrap: normal; }
+.climate-table .cand { font-size: 12px; color: var(--text-2); }
+.climate-table .appl-name { font-weight: 600; color: var(--text); text-decoration: none; }
+.climate-table .appl-name:hover { text-decoration: underline; }
+.climate-table .hint { display: block; margin-top: 2px; }
+.climate-acts { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.climate-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.kv dd .climate-plain { font-weight: 400; }
+.climate-check { align-items: flex-start; align-self: start; padding: 2px 0; }
+.climate-check small { display: block; font-weight: 400; }
+.climate-form fieldset > .hint { margin: 0; }
+.climate-sched { display: grid; gap: 6px; }
+.climate-sched-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.climate-unit { display: inline-flex; gap: 6px; align-items: center; }
+.climate-unit input[type="number"] { width: 90px; }
+.climate-comfort-list .hint { display: block; }
+@media (max-width: 640px) {
+  .climate-table, .climate-table tbody, .climate-table tr, .climate-table td { display: block; }
+  .climate-table thead { display: none; }
+  .climate-table tr { border-top: 1px solid var(--border); padding: 6px 0; }
+  .climate-table td { border: 0; padding: 2px 0; }
+  .climate-table td:first-child { font-weight: 600; }
+  .climate-table td:not(:first-child)[data-label]:not([data-label=""])::before { content: attr(data-label) ": "; color: var(--text-2); font-size: 13px; font-weight: 400; }
+}
+.climate-amount { font-weight: 600; margin: 4px 0 8px; }
+.climate-advice .appl-kpis { margin: 8px 0; }
+.climate-meta { gap: 4px 14px; align-items: center; margin-top: 8px; font-size: 14px; }
+.climate-sub { margin: 14px 0 4px; font-size: 14px; }
+.climate-chart { width: 100%; }
+.climate-panels { display: grid; gap: 4px; }
+.climate-panel-title { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.climate-panel-title b { color: var(--text); font-weight: 600; }
+.chart[tabindex]:focus-visible, .wx-scroll:focus-visible, .wx-hours:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.climate-legend { margin-top: 4px; }
+.climate-legend .key-box { opacity: .6; }
+.climate-proposal { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.climate-proposal p { margin: 0; }

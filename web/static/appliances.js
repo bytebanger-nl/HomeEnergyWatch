@@ -1298,7 +1298,7 @@ export function eventActions(ev, previous) {
 }
 
 /** A small menu of buttons behind "⋯". */
-function menu(label, items) {
+export function menu(label, items) {
   const list = h("div", { class: "auto-menu-list" });
   const box = h("details", { class: "auto-menu" }, h("summary", { class: "btn", "aria-label": label, title: label }, "⋯"), list);
   for (const [text, fn, danger] of items) {

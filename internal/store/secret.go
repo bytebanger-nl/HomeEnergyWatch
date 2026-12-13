@@ -103,6 +103,41 @@ func (s *Store) sealConfig(m map[string]string) string {
 	return sealPrefix + base64.StdEncoding.EncodeToString(sealed)
 }
 
+// SaveSecretSetting stores a secret setting (an API key), encrypted when a
+// key is set (UseKey); "" removes it.
+func (s *Store) SaveSecretSetting(ctx context.Context, key, value string) error {
+	if value == "" || s.aead == nil {
+		return s.SaveSetting(ctx, key, value)
+	}
+	nonce := make([]byte, s.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return err
+	}
+	return s.SaveSetting(ctx, key, sealPrefix+base64.StdEncoding.EncodeToString(s.aead.Seal(nonce, nonce, []byte(value), nil)))
+}
+
+// SecretSetting returns a secret setting; "" when it is not set or cannot
+// be opened (no key, another key: the user has to enter it again).
+func (s *Store) SecretSetting(ctx context.Context, key string) (string, error) {
+	v, err := s.Setting(ctx, key)
+	if err != nil || !strings.HasPrefix(v, sealPrefix) {
+		return v, err
+	}
+	if s.aead == nil {
+		return "", nil
+	}
+	b, err := base64.StdEncoding.DecodeString(v[len(sealPrefix):])
+	n := s.aead.NonceSize()
+	if err != nil || len(b) < n {
+		return "", nil
+	}
+	plain, err := s.aead.Open(nil, b[:n], b[n:], nil)
+	if err != nil {
+		return "", nil
+	}
+	return string(plain), nil
+}
+
 // openConfig decodes a stored config. An encrypted config that cannot be
 // opened (no key, another key) comes back empty: the user has to enter its
 // secrets again.

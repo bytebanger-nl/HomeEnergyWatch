@@ -88,6 +88,8 @@ func main() {
 	acOffset := flag.Float64("ac-offset", 1.3, "room simulation: the air conditioner heats the room to its setpoint minus this (°C)")
 	tadoSchedule := flag.Float64("tado-schedule", 18, "fake tado: temperature of the schedule (°C)")
 	istaStale := flag.Int("ista-stale", 0, "fake ista: days before the last reading that ista has not measured (estimates, like when the radiators' readings are late)")
+	alertLevel := flag.Int("alert", 0, "fake MeteoAlarm: one official warning for the whole country of this level (2 yellow, 3 orange, 4 red; 0 none)")
+	alertAtomDown := flag.Bool("alert-atom-down", false, "fake MeteoAlarm: the Atom feed answers HTTP 500, so the gateway falls back to the JSON feed")
 	mhiSched := flag.Bool("mhi-schedule", false, "MHI air conditioner: switch it by a fixed daily schedule on the room's clock (Europe/Amsterdam; weekdays heat 06:30-08:45 and 17:00-22:30, weekends heat 08:00-08:40 and cool 13:00-16:00); a write by the gateway stands until the next schedule boundary")
 	mailDir := flag.String("mail-dir", "data/hwsim-mail", "fake SMTP server: where received mail is written (.eml)")
 	flag.Parse()
@@ -136,6 +138,11 @@ func main() {
 	priceMux.HandleFunc("/api/DayAheadPrices", nordPoolHandler)
 	priceMux.HandleFunc("/v1/prices", energyZeroHandler)
 	priceMux.HandleFunc("/klimatologie/daggegevens", knmiHandler)
+	wx := &weatherSim{outdoor: *outdoor}
+	priceMux.HandleFunc("/v1/forecast", wx.forecastHandler)
+	priceMux.HandleFunc("/klimatologie/uurgegevens", wx.uurgegevensHandler)
+	priceMux.HandleFunc("GET /edr/v1/collections/{collection}/locations/{id}", wx.edrHandler)
+	newAlertSim(*alertLevel, *alertAtomDown).register(priceMux)
 	startTuyaRadiator(priceMux, *base+80)
 	priceURL := fmt.Sprintf("http://127.0.0.1:%d", *base+80)
 	newTadoSim(rm, *tadoSchedule).register(priceMux, priceURL)
@@ -159,6 +166,9 @@ func main() {
 	go rm.logEvery(15 * time.Second)
 	log.Printf("fake Nord Pool and EnergyZero prices  http://127.0.0.1:%d (set HWLOCAL_NORDPOOL_URL and HWLOCAL_ENERGYZERO_URL to this URL)", *base+80)
 	log.Printf("fake KNMI daily temperatures  http://127.0.0.1:%d (set HWLOCAL_KNMI_URL to this URL)", *base+80)
+	log.Printf("fake Open-Meteo forecast  http://127.0.0.1:%d (set HWLOCAL_OPENMETEO_URL to this URL)", *base+80)
+	log.Printf("fake MeteoAlarm warnings (level %d, Atom feed down: %v)  http://127.0.0.1:%d (HWLOCAL_METEOALARM_URL)", *alertLevel, *alertAtomDown, *base+80)
+	log.Printf("fake KNMI hours (script, and the Data Platform with any key)  http://127.0.0.1:%d (HWLOCAL_KNMI_URL, HWLOCAL_KDP_URL)", *base+80)
 	log.Printf("test CA written to %s (set HWLOCAL_DEVICE_CA to this file)", *caOut)
 	var hosts []string
 	for _, d := range devices {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -79,7 +80,7 @@ func (s *Service) activityStart(ctx context.Context, id string, now time.Time) (
 // detectActivity runs the activity detection of a step on the appliance's
 // activity source in [start, end) and reconciles it with the stored
 // activity moments (DetectActivity). It reads from the local midnight
-// before start, a period further back on a rewind, with ActivityLeadIn
+// before start, a period further back on a rewind, with plugin.OnLeadIn
 // before that; the energy comes from the quarter hours of its own meter
 // periods. A source that is not known (yet) analyses nothing: the
 // watermark stays.
@@ -106,7 +107,7 @@ func (s *Service) detectActivity(ctx context.Context, a Appliance, start, end ti
 		lookback = MaxCycle
 	}
 	from := localMidnight(keep.Add(-lookback), loc)
-	read := from.Add(-ActivityLeadIn)
+	read := from.Add(-plugin.OnLeadIn)
 	in := ActivityInput{From: from, To: end, Keep: keep, DeviceID: id, Loc: loc}
 	if in.On, err = s.activitySamples(ctx, id, src.OnMetric, read, end); err != nil {
 		return out, err
@@ -164,14 +165,14 @@ func (s *Service) detectActivity(ctx context.Context, a Appliance, start, end ti
 }
 
 // activitySamples reads one metric of an activity source.
-func (s *Service) activitySamples(ctx context.Context, id, metric string, from, to time.Time) ([]ActivitySample, error) {
+func (s *Service) activitySamples(ctx context.Context, id, metric string, from, to time.Time) ([]plugin.Sample, error) {
 	rows, err := s.Store.PluginSamples(ctx, id, metric, from, to)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ActivitySample, 0, len(rows))
+	out := make([]plugin.Sample, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, ActivitySample{T: r.T, V: r.Value})
+		out = append(out, plugin.Sample{T: r.T, V: r.Value})
 	}
 	return out, nil
 }

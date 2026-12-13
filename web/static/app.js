@@ -9,6 +9,7 @@ import { renderAutomations } from "./automations.js";
 import { renderSettings } from "./settings.js";
 import { renderKlimaat } from "./klimaat.js";
 import { renderAdvice } from "./advice.js";
+import { renderWeather } from "./weather.js";
 import { renderBerichten, inboxIcon } from "./berichten.js";
 import { api, orderKeys } from "./util.js";
 import { sharedAdviceFeed } from "./advicefeed.js";
@@ -27,6 +28,7 @@ export const state = {
   loaded: false,
   live: new Map(), // id -> [{t, v}] rolling window for sparklines
   controls: new Map(), // "device\u0000key" -> the latest command's status (see controlStatus)
+  weather: null, // the weather summary of the dashboard tile (snapshot and "weather" events), null until known
   listeners: new Set(),
 };
 
@@ -180,6 +182,7 @@ function connect() {
       state.pluginTabs = event.data.plugin_tabs || [];
       state.tabOrder = event.data.tab_order || [];
       state.dashboardLayout = event.data.dashboard_layout || null;
+      state.weather = event.data.weather || null;
       state.controls.clear();
       for (const c of event.data.controls || []) state.controls.set(controlKey(c.device, c.key), c);
       state.loaded = true;
@@ -214,6 +217,13 @@ function connect() {
       applyControl(event.data);
     } else if (event.type === "outages" || event.type === "notices") {
       emit({ type: event.type }); // an outage started or ended, a notice came or was read
+    } else if (event.type === "weather") {
+      // a new forecast revision, another state or new warnings (the same summary as the snapshot's)
+      state.weather = event.data || null;
+      emit({ type: "weather" });
+    } else if (event.type === "thermal") {
+      // a thermal zone changed or its profile was newly learned (#181): the climate screens load it again
+      emit({ type: "thermal", id: event.data?.id ?? null, revision: event.data?.revision ?? null });
     } else if (event.type === "ista") {
       emit({ type: "ista" }); // new heating data from mijn.ista.nl
     } else if (event.type === "appliances") {
@@ -303,8 +313,11 @@ const routes = {
   kosten: (v, sub) => renderUsage(v, routeChoice("kosten", sub)),
   meldingen: renderAlerts, automatisering: renderAutomations, apparaten: renderDevices, instellingen: renderSettings,
   // opened from the Energieadvies tile, not a tab: #/advies[/apparaten[/<id>[/bewerken]]|/instellingen]
-  advies: (v, sub, rest) => renderAdvice(v, sub, rest, { devices: () => state.devices, devicesLoaded: devicesReady() }),
+  advies: (v, sub, rest) => renderAdvice(v, sub, rest, { devices: () => state.devices, devicesLoaded: devicesReady(),
+    plugins: () => state.plugins, weather: () => state.weather, tz: () => state.info?.time_zone, subscribe }),
   berichten: renderBerichten, // opened from the icon in the header, not a tab
+  // opened from the weather tile, not a tab
+  weer: (v) => renderWeather(v, { subscribe, tz: () => state.info?.time_zone }),
 };
 let cleanup = null;
 

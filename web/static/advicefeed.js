@@ -14,6 +14,31 @@
 // api(method, path, body) makes requests; now() is the clock; schedule and
 // unschedule are the timers. All can be replaced in tests.
 
+import { clockOf } from "./util.js";
+
+/**
+ * Whether the advice may be acted on now: it was answered, it is not stale
+ * (its validity runs to the next quarter hour), and the last refresh succeeded.
+ * Shared by every screen of the advice (the tile, Adviezen, Klimaatadvies).
+ */
+export function isCurrent(res, now, refreshError) {
+  return !refreshError && !!res && now < Date.parse(res.valid_until);
+}
+
+/** Why a cost is a scenario (feed-in not known yet), the same words for appliances and climate. */
+export function conditionalWhy(importOnly) {
+  return importOnly
+    ? "De saldering van dit jaar is niet volledig gemeten en er is teruggeleverd, dus de kosten liggen nog niet vast"
+    : "De kosten hangen af van teruglevering die nog niet bekend is";
+}
+
+/** The notice of a failed refresh, the same on every advice screen; "" when the last refresh succeeded. */
+export function refreshNotice(st, tz) {
+  if (!st?.error) return "";
+  const at = st.fetchedAt ? `, laatste update ${clockOf(new Date(st.fetchedAt).toISOString(), tz)}` : "";
+  return `Energieadvies niet bijgewerkt (${st.error}). Het getoonde advies kan verouderd zijn${at}.`;
+}
+
 export const QUARTER_MS = 15 * 60 * 1000;
 const SETTLE_MS = 3000; // the server's prices for the quarter hour are in by then
 export const CHANGE_DEBOUNCE_MS = 400; // stream events closer together than this give one refresh

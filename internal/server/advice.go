@@ -30,6 +30,10 @@ func (s *Server) adviceEnv(set advice.Settings) (advice.Env, int, string) {
 		Appliances: s.applianceList,
 		Device:     s.deviceLookup(),
 		Feedback:   advice.FeedbackSince(s.Costs.Store),
+		Log:        s.Log,
+	}
+	if s.Thermal != nil {
+		env.Climate = s.Thermal // the climate advice of the thermal zones
 	}
 	if set.Meter != "" {
 		if d, ok := env.Device(set.Meter); ok && d.Kind == string(homewizard.KindP1) {

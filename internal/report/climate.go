@@ -2,7 +2,6 @@ package report
 
 import (
 	"context"
-	"math"
 	"sort"
 	"time"
 
@@ -71,13 +70,6 @@ var defaultRoles = map[string][]string{
 }
 
 const ownRoomMetric = "indoor"
-
-// a radiator heats while its meter draws more than this share of the most
-// it drew in the period, and at least meterMinW
-const (
-	meterHeatShare = 0.2
-	meterMinW      = 10
-)
 
 func (b *Builder) climate(ctx context.Context, r *Report) (*Climate, error) {
 	instances, err := b.Store.Plugins(ctx)
@@ -298,27 +290,26 @@ func (b *Builder) climateHistory(ctx context.Context, r *Report, id, meter strin
 }
 
 // meterHeating returns per hour the part of the minutes in which a meter
-// drew power to heat: more than meterHeatShare of the most it drew in the
-// period, and at least meterMinW. nil without minute data.
+// drew power to heat (plugin.MeterOn). nil without minute data.
 func (b *Builder) meterHeating(ctx context.Context, r *Report, meter string) (map[int64]float64, error) {
 	mins, err := b.Store.Minutes(ctx, meter, r.From, r.To)
 	if err != nil {
 		return nil, err
 	}
-	peak := 0.0
+	rates := make([]plugin.Sample, 0, len(mins))
 	for _, m := range mins {
 		if m.RateAvg != nil {
-			peak = math.Max(peak, *m.RateAvg)
+			rates = append(rates, plugin.Sample{T: m.Minute, V: *m.RateAvg})
 		}
 	}
-	if peak == 0 {
+	on := plugin.MeterOn(rates)
+	if on == nil {
 		return nil, nil
 	}
-	limit := math.Max(meterMinW, meterHeatShare*peak)
 	out := map[int64]float64{} // hour -> part of it heated
-	for _, m := range mins {
-		if m.RateAvg != nil && *m.RateAvg > limit {
-			h := r.From.Unix() + (m.Minute.Unix()-r.From.Unix())/3600*3600
+	for _, m := range on {
+		if m.V > 0 {
+			h := r.From.Unix() + (m.T.Unix()-r.From.Unix())/3600*3600
 			out[h] += 1.0 / 60
 		}
 	}

@@ -271,13 +271,16 @@ export const measuresGas = (d) => val(d, "gas_m3") != null;
  * in the default sequence, passing over keys with ownPrefix that were not
  * just added: a new own tab or tile goes to the default spot of own ones,
  * after other new ones, not after an own one the user moved elsewhere.
+ * Keys in atEnd that are missing from the order go to the end instead (a
+ * new standard tile that is shown at the end of an existing layout).
  */
-export function orderKeys(keys, order, ownPrefix) {
+export function orderKeys(keys, order, ownPrefix, atEnd = []) {
   if (!order || !order.length) return [...keys];
   const out = order.filter((k) => keys.includes(k));
   const added = new Set();
+  const last = keys.filter((k) => atEnd.includes(k) && !out.includes(k));
   keys.forEach((k, i) => {
-    if (out.includes(k)) return;
+    if (out.includes(k) || last.includes(k)) return;
     let at = 0;
     for (let j = i - 1; j >= 0; j--) {
       if (keys[j].startsWith(ownPrefix) && !added.has(keys[j])) continue;
@@ -287,6 +290,73 @@ export function orderKeys(keys, order, ownPrefix) {
     out.splice(at, 0, k);
     added.add(k);
   });
-  return out;
+  return [...out, ...last];
 }
 export const today = (device, key) => device?.today?.[key];
+
+/**
+ * patchSettings returns stored settings with patch applied: a key with a
+ * value is set, a key with undefined (or null) is removed (back to its
+ * default). For settings that are saved whole (PUT) from more than one form.
+ */
+export function patchSettings(stored, patch) {
+  const out = { ...(stored || {}) };
+  for (const [k, v] of Object.entries(patch || {})) {
+    if (v === undefined || v === null) delete out[k];
+    else out[k] = v;
+  }
+  return out;
+}
+
+// ---------- live redraws ----------
+
+/** Every element below root, depth first (children only, as in the DOM). */
+function descendants(root) {
+  const out = [];
+  const walk = (n) => { for (const c of n.children || []) { out.push(c); walk(c); } };
+  walk(root);
+  return out;
+}
+
+/**
+ * The key of an element across redraws: its data-key (or the element a
+ * toggle controls, aria-controls), else its kind with what it says (a
+ * <details> by its summary, a control by its label or text) and, among equal
+ * keys, its place. A toggle whose text changes when opened ("Als tabel" →
+ * "Tabel verbergen") needs a data-key or aria-controls.
+ */
+function uiKeys(root) {
+  const seen = new Map();
+  return descendants(root).map((el) => {
+    let k = el.dataset?.key || el.getAttribute?.("data-key") || (el.getAttribute?.("aria-controls") ? "controls|" + el.getAttribute("aria-controls") : "");
+    if (!k) {
+      const summary = el.tagName === "DETAILS" ? [...(el.children || [])].find((c) => c.tagName === "SUMMARY") : null;
+      const said = summary ? summary.textContent : el.getAttribute?.("aria-label") || (el.textContent || "").slice(0, 80);
+      k = el.tagName + "|" + said;
+    }
+    const n = seen.get(k) || 0;
+    seen.set(k, n + 1);
+    return [el, k + "#" + n];
+  });
+}
+
+/**
+ * keepUi(root, redraw) redraws root with what the user opened and where the
+ * focus was kept: open <details>, a toggle with aria-expanded="true" (clicked
+ * open again) and the focused element. Live data (the stream) redraws a
+ * screen often; this keeps a reader where they were.
+ */
+export function keepUi(root, redraw) {
+  const before = uiKeys(root);
+  const open = new Set(before.filter(([el]) => (el.tagName === "DETAILS" && el.open) || el.getAttribute?.("aria-expanded") === "true").map(([, k]) => k));
+  const active = globalThis.document?.activeElement;
+  const focused = before.find(([el]) => el === active)?.[1] || null;
+  redraw();
+  for (const [el, k] of uiKeys(root)) {
+    if (open.has(k)) {
+      if (el.tagName === "DETAILS") el.open = true;
+      else if (el.getAttribute?.("aria-expanded") === "false") el.click?.();
+    }
+    if (k === focused) el.focus?.();
+  }
+}

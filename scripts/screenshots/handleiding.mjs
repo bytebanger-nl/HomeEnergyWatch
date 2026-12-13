@@ -2,14 +2,20 @@
 const card = (t) => `has('.card', ${JSON.stringify(t)})`;
 // Automatisering: the editor with its regulate action open; the save bar does not stick in a shot
 const EDIT_REGULATE = "click('Bewerken'); await wait(400); q('.auto-step[data-type=regulate] .auto-step-toggle')?.click(); await wait(300); qa('.auto-form-actions').forEach((e) => e.style.position = 'static')";
+// the user's own Klimaat tiles on the dashboard board
+const OWN_TILES = "qa('.board-item').filter((e) => e.querySelector('.my-tile'))";
 export default [
   // ---- dashboard
-  { name: 'dash-live', hash: '#/dashboard', wait: 6000, sel: "[q('.hero'), q('.tiles')]" },
+  { name: 'dash-live', hash: '#/dashboard', wait: 6000, sel: "[q('.hero'), ...qa('.board-item.size-s').slice(0, 6)]" },
   { name: 'dash-kosten', hash: '#/dashboard', wait: 6000, sel: "qav('.today-costs').filter((e) => e.querySelector('.info-btn'))", pad: 12 },
-  { name: 'dash-tegels', hash: '#/dashboard', wait: 7000, sel: "q('.my-tiles-section')" },
+  { name: 'dash-tegels', hash: '#/dashboard', wait: 7000, sel: OWN_TILES },
   { name: 'dash-prijzen', hash: '#/dashboard', wait: 6000, sel: "q('.price-card')" },
   { name: 'dash-apparaten', hash: '#/dashboard', wait: 6000, sel: "[...qa('.grid')].filter(g => g.querySelector('.device'))[0].querySelectorAll('.device')[0].parentElement" , maxH: 700 },
-  { name: 'dash-aanpassen', hash: '#/dashboard', wait: 6000, steps: "click('Aanpassen')", sel: "[qa('.my-tiles .my-tile')[0], qa('.my-tiles .my-tile')[1]]" },
+  // ---- weer (the tile, #/weer and the card Weer en locatie; fresh forecast from the simulator)
+  { name: 'dash-weer', hash: '#/dashboard', wait: 6000, sel: "q('.wx-tile')" },
+  { name: 'weer-details', hash: '#/weer', wait: 4000, sel: "q('.wx-page')", maxH: 2600 },
+  { name: 'instellingen-weer', hash: '#/instellingen/prognose', wait: 4000, sel: "q('.wx-settings')", maxH: 1600 },
+  { name: 'dash-aanpassen', hash: '#/dashboard', wait: 6000, steps: "click('Aanpassen')", sel: `(${OWN_TILES}).slice(0, 2)` },
   // ---- verbruik en kosten
   { name: 'vk-keuzes', hash: '#/verbruik/energie', sel: "[q('.vk-nav'), q('.vk-period')]" },
   { name: 'vk-verbruik-dag', hash: '#/verbruik/energie', sel: "[qv('.usage-panel .summary'), ...qav('.usage-panel .chart-card').slice(0, 2)]" },
@@ -59,15 +65,25 @@ export default [
   { name: 'advies-bewerken', hash: '#/advies/apparaten', wait: 3000, steps: "qa('.appl-name').find((a) => a.textContent === 'Wasmachine').click(); await wait(2500); click('Aanpassen'); await wait(1500); qa('.form-actions').forEach((e) => e.style.position = 'static')", sel: "q('.appl-form')", maxH: 2400 },
   { name: 'advies-tegel', hash: '#/dashboard', wait: 6000, sel: "q('.advice-tile')" },
   { name: 'advies-instellingen', hash: '#/advies/instellingen', wait: 3000, sel: "q('.advice-settings')" },
+  // ---- klimaatadvies: needs a zone (Apparaten en profielen › Ruimtes en zones) with a comfort schedule and flexibility,
+  // fresh weather and prices; its own values pinned on the profile give a prognosis before it has learned
+  { name: 'advies-klimaat', hash: '#/advies/klimaat', wait: 5000, sel: "q('.settings-content')", maxH: 2600 },
+  { name: 'advies-zone-profiel', hash: '#/advies/apparaten', wait: 3000, steps: "qa('.climate-zones .appl-name')[0].click(); await wait(3000)", sel: "q('.settings-content')", maxH: 2200 },
+  { name: 'advies-comfort', hash: '#/advies/instellingen', wait: 3000, steps: "qa('.climate-comfort-list a')[0].click(); await wait(2500)", sel: "q('.climate-form')", maxH: 2000 },
   // ---- instellingen
   { name: 'inst-plugins', hash: '#/instellingen', wait: 6000, steps: "qa('details').forEach(d => d.open = true)", sel: "[q('.plugins .plugin-card')]" },
   { name: 'inst-toevoegen', hash: '#/instellingen', wait: 6000, steps: "const s = has('.card', 'Plugin toevoegen').querySelector('select'); s.value = [...s.options].find(o => o.textContent.includes('tado')).value; s.dispatchEvent(new Event('change', { bubbles: true }))", sel: "has('.card', 'Plugin toevoegen')" },
   { name: 'inst-rapporten', hash: '#/instellingen', wait: 6000, sel: "[byText('h2', 'Rapporten'), byText('h2', 'Rapporten').nextElementSibling]" },
   { name: 'inst-tabvolgorde', hash: '#/instellingen', wait: 6000, steps: "q('.tab-order-box').open = true", sel: "[byText('h2', 'Tabbladen'), byText('h2', 'Tabbladen').nextElementSibling]" },
   { name: 'inst-tabbladen', hash: '#/instellingen', wait: 6000, sel: "has('.card', 'Eigen tabbladen')" },
+  // ---- instellingen layout (scale 1, as placed in the guide)
+  { name: 'instellingen-desktop', hash: '#/instellingen/prognose', w: 1440, h: 900, scale: 1, wait: 5000 },
+  { name: 'instellingen-desktop-donker', hash: '#/instellingen/prognose', w: 1440, h: 900, scale: 1, dark: true, wait: 5000 },
+  { name: 'instellingen-telefoon-overzicht', hash: '#/instellingen', mobile: true, w: 375, h: 760, scale: 1, wait: 4000 },
+  { name: 'instellingen-telefoon-sectie', hash: '#/instellingen/prognose', mobile: true, w: 375, h: 760, scale: 1, wait: 4000 },
   // ---- phone (also the README phone shots)
   { name: 'tel-dashboard', hash: '#/dashboard', mobile: true, wait: 6000 },
-  { name: 'tel-tegels', hash: '#/dashboard', mobile: true, wait: 7000, steps: "scrollTo(0, q('.my-tiles-section').getBoundingClientRect().top + scrollY - 8)", sel: "q('.my-tiles-section')", maxH: 1500 },
+  { name: 'tel-tegels', hash: '#/dashboard', mobile: true, wait: 7000, steps: "scrollTo(0, q('.my-tile').getBoundingClientRect().top + scrollY - 8)", sel: OWN_TILES, maxH: 1500 },
   { name: 'tel-kosten', hash: '#/kosten', mobile: true },
   { name: 'tel-klimaat', hash: '#/klimaat', mobile: true, wait: 5000, sel: "has('.plugin-tile', 'Airco')", maxH: 1500 },
   { name: 'tel-instellingen', hash: '#/instellingen', mobile: true, wait: 6000, sel: "[q('.plugins .plugin-card'), qa('.plugins .plugin-card')[1]]" },

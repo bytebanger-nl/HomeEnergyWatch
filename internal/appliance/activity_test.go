@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/history"
+	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -13,13 +14,13 @@ const actStep = 4 * time.Minute
 
 // series samples v(t) every actStep in [from, to), skipping the times
 // skip reports (a gap in the history).
-func series(from, to time.Time, v func(t time.Time) float64, skip func(t time.Time) bool) []ActivitySample {
-	var out []ActivitySample
+func series(from, to time.Time, v func(t time.Time) float64, skip func(t time.Time) bool) []plugin.Sample {
+	var out []plugin.Sample
 	for t := from; t.Before(to); t = t.Add(actStep) {
 		if skip != nil && skip(t) {
 			continue
 		}
-		out = append(out, ActivitySample{T: t.UTC(), V: v(t)})
+		out = append(out, plugin.Sample{T: t.UTC(), V: v(t)})
 	}
 	return out
 }
@@ -39,7 +40,7 @@ func TestDetectActivityRunsSplitAtGaps(t *testing.T) {
 		return 0
 	}
 	gap := func(t time.Time) bool { return between(t, day, 10*time.Hour, 10*time.Hour+40*time.Minute) }
-	res := DetectActivity(ActivityInput{On: series(day.Add(-ActivityLeadIn), to, on, gap), From: day, To: to, Keep: day, Loc: ams})
+	res := DetectActivity(ActivityInput{On: series(day.Add(-plugin.OnLeadIn), to, on, gap), From: day, To: to, Keep: day, Loc: ams})
 	if len(res.Cycles) != 2 {
 		t.Fatalf("%d periods, want 2 (split at the gap): %+v", len(res.Cycles), res.Cycles)
 	}

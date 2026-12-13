@@ -33,6 +33,13 @@ type Settings struct {
 	// copying last year's weather; WeatherStation is the KNMI station.
 	Weather        *bool `json:"weather,omitempty"`
 	WeatherStation *int  `json:"weather_station,omitempty"`
+	// WeatherForecast: fetch the forecast (and the model value for now) of
+	// the station's location for the weather tile, the weather details and
+	// the climate advice. WeatherStation is the only location of HEW.
+	WeatherForecast *bool `json:"weather_forecast,omitempty"`
+	// WeatherAlerts: fetch the official warnings (KNMI via MeteoAlarm) for
+	// the station's region.
+	WeatherAlerts *bool `json:"weather_alerts,omitempty"`
 	// The uncertainty (±) of usage that follows the previous period, per
 	// kind; automatic: computed from how the months of this period differ
 	// from the same months of the previous period.
@@ -56,6 +63,8 @@ type Values struct {
 	Trend             bool    `json:"trend"`
 	Weather           bool    `json:"weather"`
 	WeatherStation    int     `json:"weather_station"`
+	WeatherForecast   bool    `json:"weather_forecast"`
+	WeatherAlerts     bool    `json:"weather_alerts"`
 	ElectricityPct    float64 `json:"electricity_pct"`
 	GasPct            float64 `json:"gas_pct"`
 	WaterPct          float64 `json:"water_pct"`
@@ -73,6 +82,8 @@ var Defaults = Values{
 	Trend:             true,
 	Weather:           true,
 	WeatherStation:    weather.DefaultStation,
+	WeatherForecast:   true,
+	WeatherAlerts:     true,
 	ElectricityPct:    8,
 	GasPct:            8,
 	WaterPct:          8,
@@ -161,6 +172,22 @@ func (s Settings) WeatherOn() bool {
 		return *s.Weather
 	}
 	return Defaults.Weather
+}
+
+// ForecastOn reports whether the weather forecast is fetched.
+func (s Settings) ForecastOn() bool {
+	if s.WeatherForecast != nil {
+		return *s.WeatherForecast
+	}
+	return Defaults.WeatherForecast
+}
+
+// AlertsOn reports whether the official weather warnings are fetched.
+func (s Settings) AlertsOn() bool {
+	if s.WeatherAlerts != nil {
+		return *s.WeatherAlerts
+	}
+	return Defaults.WeatherAlerts
 }
 
 // Station returns the KNMI station of the degree days.

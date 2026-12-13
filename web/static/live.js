@@ -1,8 +1,9 @@
 // Dashboard: the net power hero on top (fixed), and below it a board
 // (dashboard.js) the user arranges: the standard tiles defined here (today's
 // totals, the current tariff and peak, what today cost for energy,
-// electricity, gas and water, heating from ista this season, prices and one
-// card per device, sockets and kWh meters with what their usage cost today)
+// electricity, gas and water, heating from ista this season, prices, one
+// card per device, sockets and kWh meters with what their usage cost today,
+// and the weather)
 // and the user's own Klimaat tiles (tiles.js).
 import { state, subscribe, applyDevice, applyControl, controlStatus, controlBusy, controlNote, rateKey } from "./app.js";
 import { sparkline } from "./charts.js";
@@ -11,6 +12,7 @@ import { priceCard } from "./prices.js";
 import { dashboard } from "./dashboard.js";
 import { heatingCard } from "./heating.js";
 import { adviceTile } from "./advice.js";
+import { weatherTile } from "./weather.js";
 import { electricity, credit, gasCost, waterCost, fixedCost, partTotal, partMissing, shortMissingText, todayStatus, todayNotes, roundingGap } from "./costview.js";
 import { h, power, energy, gas, liters, flow, valueUnit, val, today, statusPill, onOffSwitch, api, ago, fmt, measuresGas, eur } from "./util.js";
 
@@ -85,6 +87,8 @@ function standardTiles() {
     },
     adviceTile({ device: (id) => state.devices.get(id) }),
     { key: "devices", label: "Apparaten", size: "full", make: devicesTile },
+    // last, so a layout saved before it existed shows it at the end (visible: not in defaultHidden)
+    weatherTile({ summary: () => state.weather, tz: () => state.info?.time_zone }),
   ];
 }
 

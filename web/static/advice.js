@@ -9,13 +9,15 @@
 // user reads is built by the pure functions below, so the tests check exactly
 // that text.
 import { h, api, clockOf, clockText, dayKey, onOffSwitch, sentences, zonedISO } from "./util.js";
-import { sharedAdviceFeed, createAdviceSettings } from "./advicefeed.js";
+import { sharedAdviceFeed, createAdviceSettings, isCurrent, refreshNotice, conditionalWhy } from "./advicefeed.js";
 import { track } from "./unsaved.js";
 import {
   renderAppliances, applianceApi, ROUTE as APPLIANCES, DEFAULT_TZ, typeInfo, chip, durationText,
   progressText, summaryLine, STATUS, WEEKDAYS, MAX_MIN_SAVING_EUR,
 } from "./appliances.js";
 import { iconSpan } from "./icons.js";
+import { renderZones, zonesCard, comfortCard, comfortView } from "./climate.js";
+import { climateSection, tileLines as climateTileLines } from "./climateadvice.js";
 
 export { offsetAt, dayKey, clockText } from "./util.js";
 
@@ -71,13 +73,7 @@ export function dayWord(day, today, tz) {
   return dayLabel(day, tz);
 }
 
-/**
- * Whether the advice may be acted on now: it was answered, it is not stale
- * (its validity runs to the next quarter hour), and the last refresh succeeded.
- */
-export function isCurrent(res, now, refreshError) {
-  return !refreshError && !!res && now < Date.parse(res.valid_until);
-}
+export { isCurrent }; // shared with Klimaatadvies (advicefeed.js)
 
 /**
  * One line of advice for one day of one profile. tone: good (a shift is advised,
@@ -91,11 +87,7 @@ export function isCurrent(res, now, refreshError) {
  * cost open: this year's netting position, when part of the year was not
  * measured and export was measured that could still be netted.
  */
-export function conditionalWhy(importOnly) {
-  return importOnly
-    ? "De saldering van dit jaar is niet volledig gemeten en er is teruggeleverd, dus de kosten liggen nog niet vast"
-    : "De kosten hangen af van teruglevering die nog niet bekend is";
-}
+export { conditionalWhy }; // shared with Klimaatadvies (advicefeed.js)
 
 export function dayLine(d, tz, today, ctx = { now: Date.now(), current: true }) {
   const label = dayLabel(d.day, tz);
@@ -390,6 +382,13 @@ export function tileContent(m) {
     if (m.sub) out.push(h("p", { class: "sub" }, m.sub));
   }
   for (const n of m.notes) out.push(h("p", { class: "advice-note" }, n));
+  // the climate zones (#181): an advice or prognosis per zone, a note while they learn or the forecast is stale
+  const climate = m.climate || { lines: [], notes: [] };
+  if (climate.lines.length) {
+    out.push(h("ul", { class: "advice-tile-lines" }, ...climate.lines.map((l) => h("li", {},
+      h("b", {}, l.name), ` · ${l.text}`, l.hint ? h("div", { class: "hint" }, l.hint) : null))));
+  }
+  for (const n of climate.notes) out.push(h("p", { class: "advice-note" }, n));
   out.push(h("div", { class: "advice-tile-acts" },
     m.add ? h("a", { class: "btn primary", href: `${APPLIANCES}/nieuw` }, "Apparaat toevoegen") : null,
     h("a", { class: "btn-link", href: ROUTE }, "Details en instellingen")));
@@ -404,7 +403,14 @@ export function adviceTile(opts = {}) {
       const node = h("div", { class: "card tile advice-tile" });
       const feed = sharedAdviceFeed(api);
       let last = null;
-      const draw = () => { if (last) node.replaceChildren(...tileContent(tileModel(last, Date.now(), opts.device))); };
+      const draw = () => {
+        if (!last) return;
+        const now = Date.now();
+        const m = tileModel(last, now, opts.device);
+        // a stale answer shows no climate lines either (the same rule as the appliances)
+        if (last.result && isCurrent(last.result, now, last.error)) m.climate = climateTileLines(last.result, now);
+        node.replaceChildren(...tileContent(m));
+      };
       const unsubscribe = feed.subscribe((st) => { last = st; draw(); });
       // a window that passed or an advice past its validity is not offered when the page is shown again
       const onVisible = () => { if (document.visibilityState === "visible") { draw(); feed.refresh(); } };
@@ -596,12 +602,8 @@ function adviceSection(body, ctx) {
     const st = last;
     if (!st) return;
     const res = st.result;
+    notice.textContent = refreshNotice(st, res?.timezone || DEFAULT_TZ);
     notice.hidden = !st.error;
-    if (st.error) {
-      const tzNow = res?.timezone || DEFAULT_TZ;
-      const at = st.fetchedAt ? `, laatste update ${clockOf(new Date(st.fetchedAt).toISOString(), tzNow)}` : "";
-      notice.textContent = `Energieadvies niet bijgewerkt (${st.error}). Het getoonde advies kan verouderd zijn${at}.`;
-    }
     if (!res) return;
     const tz = res.timezone || DEFAULT_TZ;
     const today = dayKey(res.now, tz);
@@ -828,7 +830,9 @@ function settingsSection(body, ctx) {
   const heating = heatingForm(commit);
   const learning = learningCards(commit);
   learnBox.append(...learning.nodes);
-  forms.append(meter.node, heating.node);
+  // the comfort of each thermal zone (#181): its own form per zone (climate.js)
+  const comfort = comfortCard(ctx);
+  forms.append(meter.node, heating.node, comfort.node);
   // the notification choice is part of each appliance's configuration: read again when an appliance changed
   const configs = new Map();
   let configsFor = "";
@@ -857,16 +861,19 @@ function settingsSection(body, ctx) {
       learning.showSettings(cfg.settings, cfg.limits);
     })
     .catch((e) => { if (!stopped) { notice.textContent = sentences(e.message); notice.hidden = false; } });
-  return () => { stopped = true; off(); meter.drop(); heating.drop(); learning.drop(); };
+  return () => { stopped = true; off(); comfort.stop(); meter.drop(); heating.drop(); learning.drop(); };
 }
 
 // ---------- the screen ----------
 
 const SECTIONS = [
   { key: "adviezen", title: "Adviezen", href: `${ROUTE}/adviezen` },
+  { key: "klimaat", title: "Klimaatadvies", href: `${ROUTE}/klimaat` },
   { key: "apparaten", title: "Apparaten en profielen", href: APPLIANCES },
   { key: "instellingen", title: "Instellingen", href: `${ROUTE}/instellingen` },
 ];
+// routes that belong to a section of the menu: a thermal zone (#/advies/zones/…) is part of Apparaten en profielen
+const PART_OF = { zones: "apparaten" };
 const NARROW = "(max-width: 640px)";
 let focusBack = null; // the section whose menu link gets the focus back after "‹ Energieadvies" (phone)
 
@@ -884,8 +891,11 @@ let focusBack = null; // the section whose menu link gets the focus back after "
  */
 export function renderAdvice(view, sub = "", rest = "", meters = {}) {
   const phone = globalThis.matchMedia?.(NARROW);
-  const chosen = SECTIONS.find((s) => s.key === sub) || null;
-  const shownKey = () => chosen?.key || (phone?.matches ? null : "adviezen");
+  const chosen = SECTIONS.find((s) => s.key === (PART_OF[sub] || sub)) || null;
+  const shownKey = () => {
+    if (!chosen) return phone?.matches ? null : "adviezen";
+    return PART_OF[sub] ? sub : chosen.key;
+  };
   const nav = h("nav", { class: "settings-nav", "aria-label": "Energieadvies" },
     h("div", { class: "settings-group" }, h("h3", {}, "Energieadvies"),
       h("ul", {}, ...SECTIONS.map((s) => h("li", {}, h("a", { href: s.href }, s.title))))));
@@ -899,6 +909,11 @@ export function renderAdvice(view, sub = "", rest = "", meters = {}) {
   const ctx = {
     devices: meters.devices || (() => noDevices),
     devicesLoaded: meters.devicesLoaded || Promise.resolve(),
+    // the stream (app.js) for the climate screens: plugin devices, the weather summary, the time zone and its events
+    plugins: meters.plugins || (() => new Map()),
+    weather: meters.weather || (() => null),
+    tz: meters.tz || (() => ""),
+    subscribe: meters.subscribe || (() => () => {}),
     // a chosen section moves the focus to its heading (screen readers announce it)
     titleFocus: (title) => { title.tabIndex = -1; if (chosen) title.focus(); },
   };
@@ -909,12 +924,19 @@ export function renderAdvice(view, sub = "", rest = "", meters = {}) {
     cleanup?.();
     body.replaceChildren();
     mounted = key;
-    if (key === "apparaten") cleanup = renderAppliances(body, rest, ctx);
-    else if (key === "instellingen") cleanup = settingsSection(body, ctx);
+    if (key === "apparaten") {
+      const stop = renderAppliances(body, rest, ctx);
+      // the thermal zones (#181) are listed below the appliances
+      const zones = rest ? null : zonesCard(ctx);
+      if (zones) body.append(zones.node);
+      cleanup = () => { stop?.(); zones?.stop(); };
+    } else if (key === "zones") cleanup = renderZones(body, rest, ctx);
+    else if (key === "klimaat") cleanup = climateSection(body, ctx);
+    else if (key === "instellingen") cleanup = rest.startsWith("comfort/") ? comfortView(body, decodeURIComponent(rest.slice("comfort/".length)), ctx) : settingsSection(body, ctx);
     else cleanup = adviceSection(body, ctx);
   };
   const mark = () => {
-    const key = shownKey();
+    const key = PART_OF[shownKey()] || shownKey();
     for (const a of nav.querySelectorAll("a")) {
       const s = SECTIONS.find((x) => x.href === a.getAttribute("href"));
       if (s && s.key === key) a.setAttribute("aria-current", "page");

@@ -20,7 +20,8 @@ const OWN = "tile:";
 /**
  * dashboard(defs, opts) makes the board. defs are the standard tiles in
  * their default order: {key, label, size ("s" value tile, "m" card, "full"
- * a whole row), make() → {node, update?(change), stop?()}}. The user's own
+ * a whole row), atEnd (optional: at the end of a stored layout that does
+ * not list it yet), make() → {node, update?(change), stop?()}}. The user's own
  * tiles go after the standard tile opts.ownAfter by default. Returns
  * {node, start(), update(change), stop()}; update passes a stream change on
  * to every tile that is shown.
@@ -55,7 +56,10 @@ export function dashboard(defs, { ownAfter }) {
     keys.splice(at, 0, ...own.map((t) => OWN + t.id));
     return keys;
   };
-  const allKeys = () => orderKeys(sequence(), layout().order, OWN);
+  // a standard tile marked atEnd that a stored layout does not list yet (it
+  // is newer than the layout) goes to the end of it
+  const atEnd = defs.filter((d) => d.atEnd).map((d) => d.key);
+  const allKeys = () => orderKeys(sequence(), layout().order, OWN, atEnd);
   const hiddenKeys = () => new Set(layout().hidden || []);
 
   // save stores the layout. Hidden keys of tiles that no longer exist are

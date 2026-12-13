@@ -32,10 +32,17 @@ func knmiHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []row{}
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
-		season := 10.5 - 7*math.Cos(2*math.Pi*float64(d.YearDay()-20)/365.25)
-		n := float64(d.Unix()/86400) * 0.7
-		weather := 2.5*math.Sin(n) + 1.5*math.Sin(n*0.31+float64(d.Year()))
-		out = append(out, row{Station: station, Date: d.Format("2006-01-02") + "T00:00:00.000Z", TG: int(math.Round((season + weather) * 10))})
+		out = append(out, row{Station: station, Date: d.Format("2006-01-02") + "T00:00:00.000Z", TG: dayTG(d)})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// dayTG is the simulated daily mean (0.1 °C) of a day (UTC midnight): a
+// seasonal curve with a few degrees of weather that differs per day. The
+// fake script endpoint and the fake Data Platform serve the same values.
+func dayTG(d time.Time) int {
+	season := 10.5 - 7*math.Cos(2*math.Pi*float64(d.YearDay()-20)/365.25)
+	n := float64(d.Unix()/86400) * 0.7
+	weather := 2.5*math.Sin(n) + 1.5*math.Sin(n*0.31+float64(d.Year()))
+	return int(math.Round((season + weather) * 10))
 }

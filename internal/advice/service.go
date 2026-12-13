@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"sync"
 	"time"
@@ -32,6 +33,18 @@ type Env struct {
 	// Feedback returns the user's verdicts by appliance id and day from day
 	// on (nil: none).
 	Feedback func(ctx context.Context, day string) (map[string]string, error)
+	// Climate is the thermal zones of the climate advice (nil: none).
+	Climate Climate
+	// Log receives what degrades the advice without failing it (nil:
+	// slog.Default).
+	Log *slog.Logger
+}
+
+func (e Env) log() *slog.Logger {
+	if e.Log == nil {
+		return slog.Default()
+	}
+	return e.Log
 }
 
 // saveMu makes the check of the revision and the write one step.
@@ -153,7 +166,21 @@ type Result struct {
 	// built; StatusCounts counts the appliances per status.
 	AppliancesLearning int            `json:"appliances_learning"`
 	StatusCounts       map[string]int `json:"status_counts"`
+	// Climate is the climate advice per thermal zone (#181): the prognosis
+	// with the own schedule, and a saving advice where the gate allows.
+	Climate []ClimateAdvice `json:"climate"`
+	// ClimateStatus is "ok", or "error" when the climate advice failed: then
+	// Climate is empty, ClimateReason says so and the rest of the advice
+	// stands.
+	ClimateStatus string `json:"climate_status"`
+	ClimateReason string `json:"climate_reason,omitempty"`
 }
+
+// Climate status of a Result.
+const (
+	ClimateStatusOK    = "ok"
+	ClimateStatusError = "error"
+)
 
 // BatteryStatus says battery and solar advice is not available, and what is missing.
 type BatteryStatus struct {
@@ -292,6 +319,20 @@ func Build(ctx context.Context, env Env, set Settings, now time.Time, loc *time.
 	res.HeatingStatus = "no_assumptions"
 	if set.Heating != nil {
 		res.Heating, res.HeatingStatus = heating(prices, *set.Heating, gasFrom, gasTo)
+	}
+	res.Climate, res.ClimateStatus = []ClimateAdvice{}, ClimateStatusOK
+	if env.Climate != nil {
+		climate, err := climateAdvice(ctx, env, set, prices, now, loc)
+		switch {
+		case ctx.Err() != nil:
+			return nil, ctx.Err()
+		case err != nil:
+			// the climate advice fails alone: the appliances keep theirs
+			env.log().Warn("klimaatadvies niet berekend", "err", err)
+			res.ClimateStatus, res.ClimateReason = ClimateStatusError, "Het klimaatadvies kon niet worden berekend."
+		default:
+			res.Climate = climate
+		}
 	}
 	return res, nil
 }

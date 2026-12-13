@@ -58,6 +58,11 @@ export HWLOCAL_DEVICES=127.0.0.1:18001,127.0.0.1:18002,127.0.0.1:18003,127.0.0.1
 export HWLOCAL_NORDPOOL_URL=http://127.0.0.1:18080
 export HWLOCAL_ENERGYZERO_URL=http://127.0.0.1:18080
 export HWLOCAL_KNMI_URL=http://127.0.0.1:18080
+# the fake weather forecast (around the room simulation's outdoor temperature)
+export HWLOCAL_OPENMETEO_URL=http://127.0.0.1:18080
+# the fake KNMI Data Platform (any key but "weiger" is accepted)
+export HWLOCAL_KDP_URL=http://127.0.0.1:18080
+export HWLOCAL_METEOALARM_URL=http://127.0.0.1:18080
 # the fake tado of the room simulation (docs/KAMERSIMULATIE.md)
 export HWLOCAL_TADO_URL=http://127.0.0.1:18080/tado
 # the fake mijn.ista.nl (add an ista plugin with sim@example.org / sim)

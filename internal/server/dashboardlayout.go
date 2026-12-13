@@ -25,7 +25,7 @@ type DashboardLayout struct {
 var dashboardTiles = []string{
 	"import", "export", "gas", "water", "tariff", "peak",
 	"costs-energy", "costs-electricity", "costs-gas", "costs-water", "heating",
-	"prices", "advice", "devices",
+	"prices", "advice", "devices", "weather",
 }
 
 // defaultHidden are the standard tiles that start hidden: the energy advice

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/history"
+	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -31,9 +32,9 @@ type acWorld struct {
 }
 
 // acOn is how long the unit runs on day d.
-// It stays at least two samples long (MinActivitySamples).
+// It stays at least two samples long (plugin.MinOnSamples).
 func acOn(d int) time.Duration {
-	return max(6*time.Hour-time.Duration(d)*15*time.Minute, MinActivitySamples*acStep)
+	return max(6*time.Hour-time.Duration(d)*15*time.Minute, plugin.MinOnSamples*acStep)
 }
 
 // acMode is the mode metric of day d: heat, the last two days cool.
@@ -433,7 +434,7 @@ func TestNewAircoShowsItsMomentsSoon(t *testing.T) {
 // The running gateway (Service.Run with its ticker, a fake clock): an airco
 // created after the start, samples every 30 s as plugin.Manager.record
 // writes them. Without any kick or reanalysis the moments appear on their
-// own: a heat run; a single sample on is noise (MinActivitySamples); a cool
+// own: a heat run; a single sample on is noise (plugin.MinOnSamples); a cool
 // run that ended in the quarter hour of the latest sample appears once a
 // sample lies past that quarter (the horizon is the latest sample, rounded
 // down to the quarter hour). A few hours of observation give no frequency.

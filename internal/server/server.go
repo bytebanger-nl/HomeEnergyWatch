@@ -34,6 +34,7 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/report"
 	"github.com/bytebanger-nl/homeenergywatch/internal/rules"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
+	"github.com/bytebanger-nl/homeenergywatch/internal/thermal"
 	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 )
 
@@ -72,7 +73,8 @@ type Server struct {
 	Scenarios *costs.Scenarios // optional: what-if contracts
 	// Forecast: the settings of the forecasts (optional; nil is automatic)
 	Forecast *forecast.Service
-	// Weather: the degree days of the gas forecast (optional)
+	// Weather: the degree days of the gas forecast and the weather
+	// forecast (optional)
 	Weather *weather.Service
 	Entsoe  TokenSetting // optional: the ENTSO-E API token
 	// WaterContracts and WaterCosts: the water timeline (optional), priced
@@ -126,6 +128,9 @@ type Server struct {
 	// Appliances owns the appliances of the energy advice and their learned
 	// profiles (optional: without it there are no appliances).
 	Appliances *appliance.Service
+	// Thermal owns the thermal zones of the climate advice, their learned
+	// profiles and prognoses (optional: without it there are no zones).
+	Thermal *thermal.Service
 
 	clientErrorBudget clientErrorBudget
 }
@@ -160,6 +165,8 @@ func (s *Server) Handler() http.Handler {
 	s.routeCosts(mux, "/api/water", s.water)
 	s.routeAdvice(mux)
 	s.routeAppliances(mux)
+	s.routeWeather(mux)
+	s.routeThermal(mux)
 	mux.HandleFunc("GET /api/scenarios", s.listScenarios)
 	mux.HandleFunc("POST /api/scenarios", s.saveScenario)
 	mux.HandleFunc("PUT /api/scenarios/{id}", s.saveScenario)
@@ -464,6 +471,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 
 	snap := map[string]any{"devices": s.Manager.Views(), "info": s.Info, "tab_order": s.TabOrder.Order(), "dashboard_layout": s.DashboardLayout.layout(), "controls": s.control().List()}
+	if s.Weather != nil {
+		// the same revision as GET /api/weather; updates come as "weather"
+		if sum, err := s.Weather.Summary(r.Context()); err == nil {
+			snap["weather"] = sum
+		}
+	}
 	if s.Plugins != nil {
 		snap["plugins"] = s.Plugins.DeviceViews()
 		if tabs, err := s.Plugins.Tabs(r.Context()); err == nil {

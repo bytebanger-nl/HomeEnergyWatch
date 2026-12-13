@@ -368,3 +368,15 @@ func TestAdviceImportOnlyDynamicWithoutSolarIsFinal(t *testing.T) {
 		t.Fatalf("import-only today: %+v, want the cheap evening advised", days[0])
 	}
 }
+
+// Without thermal zones the advice has an empty climate list (never null).
+func TestAdviceClimateEmpty(t *testing.T) {
+	_, _, h := adviceServer(t)
+	w := do(h, "GET", "/api/advice", "127.0.0.1:1", "", nil)
+	var res struct {
+		Climate []json.RawMessage `json:"climate"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Climate == nil || len(res.Climate) != 0 {
+		t.Fatalf("advice: %d %s", w.Code, w.Body)
+	}
+}

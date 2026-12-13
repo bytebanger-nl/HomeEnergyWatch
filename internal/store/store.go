@@ -574,6 +574,186 @@ var migrations = []string{
 	// came from that meter)
 	`ALTER TABLE appliance_events ADD COLUMN mode TEXT NOT NULL DEFAULT '';
 	ALTER TABLE appliance_coverage ADD COLUMN metered TEXT NOT NULL DEFAULT '';`,
+
+	// 34: weather forecasts (#181): one revision per fetched forecast of a
+	// location (kept 30 days; AUTOINCREMENT so a revision number is never
+	// used twice), its hours (0-48 h per revision, the latest keeps all),
+	// and the requests per weather source and local day (the daily cap)
+	`CREATE TABLE weather_forecasts (
+		revision   INTEGER PRIMARY KEY AUTOINCREMENT,
+		location   TEXT NOT NULL,
+		source     TEXT NOT NULL,
+		model      TEXT NOT NULL DEFAULT '',
+		issued_at  INTEGER NOT NULL,
+		fetched_at INTEGER NOT NULL,
+		fields     TEXT NOT NULL DEFAULT '[]',
+		current    TEXT NOT NULL DEFAULT '',
+		days       TEXT NOT NULL DEFAULT '[]'
+	);
+	CREATE INDEX weather_forecasts_location ON weather_forecasts (location, fetched_at);
+	CREATE TABLE weather_forecast_hours (
+		revision    INTEGER NOT NULL REFERENCES weather_forecasts(revision) ON DELETE CASCADE,
+		valid_at    INTEGER NOT NULL,
+		temp_c      REAL,
+		feels_c     REAL,
+		precip_mm   REAL,
+		precip_prob REAL,
+		code        INTEGER,
+		cloud_pct   REAL,
+		wind_ms     REAL,
+		wind_dir    REAL,
+		gust_ms     REAL,
+		rh          REAL,
+		rad_wm2     REAL,
+		PRIMARY KEY (revision, valid_at)
+	) WITHOUT ROWID;
+	CREATE TABLE weather_requests (
+		source TEXT NOT NULL,
+		day    TEXT NOT NULL,
+		n      INTEGER NOT NULL,
+		PRIMARY KEY (source, day)
+	) WITHOUT ROWID;`,
+
+	// 35: the hourly weather history of a location (#181), kept forever:
+	// the hour ending at 'at' (UTC seconds), measured at a KNMI station or
+	// a model value (the first hours of a forecast run) where nothing is
+	// measured; a measurement replaces a model value, never the other way
+	// round
+	`CREATE TABLE weather_hours (
+		location   TEXT NOT NULL,
+		at         INTEGER NOT NULL,
+		temp_c     REAL,
+		rad_wm2    REAL,
+		wind_ms    REAL,
+		rh         REAL,
+		origin     TEXT NOT NULL,
+		source     TEXT NOT NULL,
+		fetched_at INTEGER NOT NULL,
+		PRIMARY KEY (location, at)
+	) WITHOUT ROWID;`,
+	// 36: where a stored day mean came from: the KNMI script endpoint (all
+	// days stored so far) or the KNMI Data Platform
+	`ALTER TABLE weather_days ADD COLUMN source TEXT NOT NULL DEFAULT 'knmi-script';`,
+	// 37: the official weather warnings (CAP messages via MeteoAlarm) per
+	// location, with when each was last seen and when the location was last
+	// checked successfully: "no warnings" only counts after a recent check
+	`CREATE TABLE weather_alerts (
+		location    TEXT NOT NULL,
+		identifier  TEXT NOT NULL,
+		source      TEXT NOT NULL,
+		sender      TEXT NOT NULL DEFAULT '',
+		sender_name TEXT NOT NULL DEFAULT '',
+		msg_type    TEXT NOT NULL,
+		sent        INTEGER NOT NULL,
+		onset       INTEGER,
+		expires     INTEGER NOT NULL,
+		level       INTEGER NOT NULL,
+		color       TEXT NOT NULL DEFAULT '',
+		type        TEXT NOT NULL DEFAULT '',
+		event       TEXT NOT NULL DEFAULT '',
+		headline    TEXT NOT NULL DEFAULT '',
+		description TEXT NOT NULL DEFAULT '',
+		instruction TEXT NOT NULL DEFAULT '',
+		area_desc   TEXT NOT NULL DEFAULT '',
+		web         TEXT NOT NULL DEFAULT '',
+		refs        TEXT NOT NULL DEFAULT '',
+		last_seen   INTEGER NOT NULL,
+		cancelled   INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (location, identifier)
+	) WITHOUT ROWID;
+	CREATE TABLE weather_alert_checks (
+		location   TEXT PRIMARY KEY,
+		checked_at INTEGER NOT NULL
+	) WITHOUT ROWID;`,
+	// 38: thermal zones of the climate advice (#181, see package thermal):
+	// the user's configuration (sources, comfort, manual and pinned values,
+	// coupling), which room sensor counted when (half-open periods), the
+	// episodes learned from (passive cooling, heating and cooling per
+	// source, with their figures in detail), and the published response
+	// profile with its learning state (revision, epoch, dirty range and
+	// watermark)
+	`CREATE TABLE thermal_zones (
+		id          TEXT PRIMARY KEY,
+		name        TEXT NOT NULL,
+		config      TEXT NOT NULL DEFAULT '{}',
+		learning    TEXT NOT NULL DEFAULT 'on',
+		learn_from  INTEGER NOT NULL,
+		learn_epoch INTEGER NOT NULL DEFAULT 0,
+		revision    INTEGER NOT NULL DEFAULT 1,
+		created_at  INTEGER NOT NULL,
+		updated_at  INTEGER NOT NULL
+	);
+	CREATE UNIQUE INDEX thermal_zones_name ON thermal_zones (name COLLATE NOCASE);
+	CREATE TABLE thermal_zone_sensors (
+		zone_id          TEXT NOT NULL REFERENCES thermal_zones(id) ON DELETE CASCADE,
+		plugin_device_id TEXT NOT NULL,
+		from_s           INTEGER NOT NULL,
+		to_s             INTEGER,
+		PRIMARY KEY (zone_id, from_s)
+	);
+	CREATE TABLE thermal_episodes (
+		zone_id TEXT NOT NULL REFERENCES thermal_zones(id) ON DELETE CASCADE,
+		kind    TEXT NOT NULL,
+		source  TEXT NOT NULL DEFAULT '',
+		start   INTEGER NOT NULL,
+		end_s   INTEGER NOT NULL,
+		t_start REAL NOT NULL,
+		t_end   REAL NOT NULL,
+		t_out   REAL,
+		kwh     REAL,
+		quality TEXT NOT NULL DEFAULT '',
+		epoch   INTEGER NOT NULL DEFAULT 0,
+		detail  TEXT NOT NULL DEFAULT '{}',
+		PRIMARY KEY (zone_id, kind, source, start)
+	) WITHOUT ROWID;
+	CREATE INDEX thermal_episodes_start ON thermal_episodes (zone_id, start);
+	CREATE TABLE thermal_profiles (
+		zone_id     TEXT PRIMARY KEY REFERENCES thermal_zones(id) ON DELETE CASCADE,
+		revision    INTEGER NOT NULL DEFAULT 0,
+		epoch       INTEGER NOT NULL DEFAULT 0,
+		dirty_from  INTEGER,
+		dirty_seq   INTEGER NOT NULL DEFAULT 0,
+		analysed_to INTEGER NOT NULL DEFAULT 0,
+		profile     TEXT NOT NULL DEFAULT '',
+		analysed_at INTEGER
+	);`,
+	// 39: the recorded climate prognoses and strategy forecasts of the
+	// thermal zones with the revisions of their inputs (weather, profile,
+	// prices), and their evaluation against what was measured afterwards
+	`CREATE TABLE climate_forecasts (
+		id                INTEGER PRIMARY KEY AUTOINCREMENT,
+		zone_id           TEXT NOT NULL REFERENCES thermal_zones(id) ON DELETE CASCADE,
+		issued_at         INTEGER NOT NULL,
+		kind              TEXT NOT NULL,
+		strategy          TEXT NOT NULL DEFAULT '',
+		weather_revision  INTEGER,
+		weather_issued_at INTEGER,
+		weather_source    TEXT NOT NULL DEFAULT '',
+		profile_revision  INTEGER NOT NULL DEFAULT 0,
+		price_revision    TEXT NOT NULL DEFAULT '',
+		plan              TEXT NOT NULL DEFAULT '[]',
+		series            TEXT NOT NULL DEFAULT '{}',
+		expected_kwh      REAL,
+		expected_cost     REAL,
+		gate              TEXT NOT NULL DEFAULT '',
+		gate_reason       TEXT NOT NULL DEFAULT '',
+		input_hash        TEXT NOT NULL,
+		horizon_end       INTEGER NOT NULL,
+		created_at        INTEGER NOT NULL
+	);
+	CREATE INDEX climate_forecasts_zone ON climate_forecasts (zone_id, issued_at);
+	CREATE INDEX climate_forecasts_hash ON climate_forecasts (zone_id, input_hash);
+	CREATE TABLE climate_outcomes (
+		forecast_id     INTEGER PRIMARY KEY REFERENCES climate_forecasts(id) ON DELETE CASCADE,
+		evaluated_at    INTEGER NOT NULL,
+		executed        TEXT NOT NULL,
+		temp_err        TEXT NOT NULL DEFAULT '{}',
+		band_hits       TEXT NOT NULL DEFAULT '{}',
+		target_hit      INTEGER,
+		energy_measured REAL,
+		cost_measured   REAL,
+		coverage        REAL
+	);`,
 }
 
 // migrate brings the schema up to date. Before changing an existing

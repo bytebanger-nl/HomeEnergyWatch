@@ -63,7 +63,9 @@ Een paar aandachtspunten:
 |---|---|---|
 | `-speed` | 1 | zoveel keer sneller loopt de tijd in de kamer |
 | `-room-start` | 17 | begintemperatuur van de kamer (°C) |
-| `-outdoor` | 5 | buitentemperatuur (°C) |
+| `-alert` | 0 | nep-weerwaarschuwing (MeteoAlarm) voor heel Nederland: 2 geel (mist), 3 oranje of 4 rood (windstoten); 0 geen |
+| `-alert-atom-down` | uit | de Atom-feed van de nep-MeteoAlarm geeft HTTP 500, zodat de gateway de JSON-feed gebruikt |
+| `-outdoor` | 5 | buitentemperatuur (°C); ook het daggemiddelde van de nep-weersverwachting (Open-Meteo) en van de nep-uurmetingen van het KNMI (een dag later beschikbaar, zoals bij het KNMI), met een dagelijkse gang |
 | `-room-tau` | 4h | hoe snel de kamer afkoelt (tijdconstante, kamertijd) |
 | `-heat-tau` | 45m | hoe snel CV en airco opwarmen (tijdconstante, kamertijd) |
 | `-ac-offset` | 1,3 | de kamer wordt zoveel kouder dan de ingestelde temperatuur van de airco (°C) |

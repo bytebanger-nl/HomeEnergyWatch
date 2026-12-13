@@ -2,6 +2,7 @@ package weather
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -17,13 +18,13 @@ const NormalYears = 20
 // minNormalYears: with fewer years stored there are no normals (yet).
 const minNormalYears = 10
 
-// Source fetches days of a station (KNMI).
-type Source interface {
-	Days(ctx context.Context, station int, from, to string) ([]Day, error)
-}
-
-// Service keeps the days of the chosen station in the store and serves
-// degree days from them. Run fetches what is missing.
+// Service is the one owner of the weather in HEW. It keeps the days of the
+// chosen station in the store and serves degree days from them, and it
+// fetches the forecast for the station's location, its measured hours and
+// the official warnings on one schedule with backoff and a daily cap per
+// source. Screens, the advice and the thermal model
+// only read what it stored (View, Summary, Latest, the Reader port); none
+// of them asks a source.
 type Service struct {
 	Store  *store.Store
 	Source Source
@@ -37,13 +38,47 @@ type Service struct {
 	// Pause between requests while fetching the years before (default 2 s).
 	Pause time.Duration
 
+	// Forecasts is the forecast source (Open-Meteo), with its daily cap;
+	// nil: no forecast.
+	Forecasts      ForecastSource
+	ForecastBudget *Budget
+	// ForecastOn reports whether the forecast is fetched (the forecast
+	// setting weather_forecast; nil: always).
+	ForecastOn func(ctx context.Context) bool
+	// Hours is the source of the measured hours (KNMI: the Data Platform
+	// with a key, else the script), with its daily cap; nil: no hours.
+	Hours       HourSource
+	HoursBudget *Budget
+	// HoursOn reports whether the hours are fetched (nil: when the forecast
+	// is on; the thermal model adds "or a thermal zone exists").
+	HoursOn func(ctx context.Context) bool
+	// OnHours is called after a measured hour of a location was stored for
+	// the first time or corrected (from: the first such hour), so a learner
+	// can analyse again from there.
+	OnHours func(location string, from time.Time)
+	// Alerts is the source of the official warnings (MeteoAlarm), with its
+	// daily cap; nil: no warnings. AlertsOn reports whether they are fetched
+	// (the forecast setting weather_alerts; nil: always).
+	Alerts       AlertSource
+	AlertsBudget *Budget
+	AlertsOn     func(ctx context.Context) bool
+	// OnChange is called when what the dashboard tile shows changed: a new
+	// revision, another state (SSE event "weather").
+	OnChange func()
+	// Now is the clock of the refresh and the states (nil: time.Now).
+	Now func() time.Time
+
+	live liveState
+
 	kick chan struct{}
 	once sync.Once
 
-	mu    sync.Mutex
-	cache *Degrees // normals of the last computation, per station and year
-	gen   int      // bumped when days were saved
-	cgen  int
+	mu     sync.Mutex
+	dayErr error     // the last Sync's error
+	dayAt  time.Time // when the last Sync ended
+	cache  *Degrees  // normals of the last computation, per station and year
+	gen    int       // bumped when days were saved
+	cgen   int
 }
 
 func (s *Service) station(ctx context.Context) int {
@@ -67,23 +102,36 @@ func (s *Service) kickCh() chan struct{} {
 	return s.kick
 }
 
-// Kick makes Run fetch now, e.g. after the station changed.
+// Kick makes Run check now, e.g. after the station or a setting changed:
+// the days are fetched, and a source whose location changed is asked
+// again.
 func (s *Service) Kick() {
 	select {
 	case s.kickCh() <- struct{}{}:
 	default:
 	}
+	select {
+	case s.liveKick() <- struct{}{}:
+	default:
+	}
 }
 
-// Run fetches the missing days at start, every 6 hours and after Kick.
+// Run fetches the missing days at start, every 6 hours and after Kick, and
+// keeps the forecast up to date beside it (runLive).
 func (s *Service) Run(ctx context.Context) {
+	go s.runLive(ctx)
 	tick := time.NewTicker(6 * time.Hour)
 	defer tick.Stop()
 	for {
 		if s.Enabled != nil && !s.Enabled(ctx) {
 			// switched off: nothing to fetch
-		} else if err := s.Sync(ctx, time.Now()); err != nil && ctx.Err() == nil {
-			s.Log.Warn("weergegevens KNMI niet opgehaald", "err", err)
+		} else if err := s.Sync(ctx, time.Now()); ctx.Err() == nil {
+			s.mu.Lock()
+			s.dayErr, s.dayAt = err, time.Now()
+			s.mu.Unlock()
+			if err != nil {
+				s.Log.Warn("weergegevens KNMI niet opgehaald", "err", errText(err))
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -114,7 +162,14 @@ func (s *Service) Sync(ctx context.Context, now time.Time) error {
 	}
 	saved := 0
 	save := func(f, t string) error {
-		days, err := s.Source.Days(ctx, station, f, t)
+		var days []Day
+		src := SourceKNMIScript
+		var err error
+		if ds, ok := s.Source.(daysFrom); ok {
+			days, src, err = ds.DaysFrom(ctx, station, f, t)
+		} else {
+			days, err = s.Source.Days(ctx, station, f, t)
+		}
 		if err != nil {
 			return err
 		}
@@ -123,7 +178,7 @@ func (s *Service) Sync(ctx context.Context, now time.Time) error {
 			out[i] = store.WeatherDay{Day: d.Date, TempC: d.TempC}
 		}
 		saved += len(out)
-		return s.Store.SaveWeatherDays(ctx, station, out)
+		return s.Store.SaveWeatherDaysFrom(ctx, station, src, out)
 	}
 	// the recent days: KNMI publishes a day a day or two later, and may
 	// still correct the last ones
@@ -175,6 +230,11 @@ func (s *Service) Sync(ctx context.Context, now time.Time) error {
 		s.Log.Info("weergegevens KNMI bijgewerkt", "station", station, "dagen", saved)
 	}
 	return nil
+}
+
+// daysFrom is a day source that tells which source served the days.
+type daysFrom interface {
+	DaysFrom(ctx context.Context, station int, from, to string) ([]Day, string, error)
 }
 
 func daysBetween(from, to string) int {
@@ -247,7 +307,8 @@ func degreeDaysOf(d store.WeatherDay) float64 {
 	return DegreeDays(t.Month(), d.TempC)
 }
 
-// Status tells what is stored of the chosen station.
+// Status tells what is stored of the chosen station and how the weather
+// sources are doing (Instellingen › Prognose).
 type Status struct {
 	Station     int    `json:"station"`
 	StationName string `json:"station_name"`
@@ -255,9 +316,64 @@ type Status struct {
 	Last        string `json:"last,omitempty"`
 	// Ready: enough years for normal degree days.
 	Ready bool `json:"ready"`
+	// Location: where the forecast is asked for (the station, rounded).
+	Location Location `json:"location"`
+	// Forecast: the refresh status of the forecast; Hours: of the measured
+	// hours.
+	Forecast FeedStatus `json:"forecast"`
+	Hours    FeedStatus `json:"hours"`
+	DayData  DayStatus  `json:"day_data"`
+	// Alerts: the refresh status of the warnings.
+	Alerts      FeedStatus    `json:"alerts"`
+	Attribution []Attribution `json:"attribution"`
 }
 
-// Status returns what is stored of the chosen station.
+// DayStatus tells how fetching the daily means goes: State ok, needs_key
+// (the KNMI script stopped and no key is set), error or off; Source of the
+// last stored day; KeyError: why the KNMI Data Platform failed with the
+// key while the script served instead.
+type DayStatus struct {
+	State     string     `json:"state"`
+	Source    string     `json:"source,omitempty"`
+	Last      string     `json:"last,omitempty"`
+	Error     string     `json:"error,omitempty"`
+	KeyError  string     `json:"key_error,omitempty"`
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+}
+
+// dayStatus returns the status of the daily means.
+func (s *Service) dayStatus(ctx context.Context, station int, last string) (DayStatus, error) {
+	st := DayStatus{State: "ok", Last: last}
+	if s.Enabled != nil && !s.Enabled(ctx) {
+		st.State = StateOff
+	}
+	if last != "" {
+		src, err := s.Store.WeatherDaySource(ctx, station, last)
+		if err != nil {
+			return st, err
+		}
+		st.Source = src
+	}
+	s.mu.Lock()
+	err, at := s.dayErr, s.dayAt
+	s.mu.Unlock()
+	if !at.IsZero() {
+		st.CheckedAt = tptr(at)
+	}
+	if st.State != StateOff && err != nil {
+		st.State, st.Error = StateError, errText(err)
+		if errors.Is(err, ErrNoKey) {
+			st.State = "needs_key"
+		}
+	}
+	if m, ok := s.Source.(interface{ KeyError() string }); ok {
+		st.KeyError = m.KeyError()
+	}
+	return st, nil
+}
+
+// Status returns what is stored of the chosen station and the status of
+// the sources. It only reads the store.
 func (s *Service) Status(ctx context.Context) (Status, error) {
 	station := s.station(ctx)
 	from, to := s.span(time.Now())
@@ -266,7 +382,22 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	d, err := s.DegreeDays(ctx, time.Now(), time.Now())
-	return Status{Station: station, StationName: StationName(station), Days: n, Last: last, Ready: d != nil}, err
+	if err != nil {
+		return Status{}, err
+	}
+	st := Status{Station: station, StationName: StationName(station), Days: n, Last: last, Ready: d != nil, Location: s.Location(ctx), Attribution: s.Attribution()}
+	if st.Forecast, err = s.ForecastStatus(ctx); err != nil {
+		return st, err
+	}
+	if st.Hours, err = s.HoursStatus(ctx); err != nil {
+		return st, err
+	}
+	if st.DayData, err = s.dayStatus(ctx, station, last); err != nil {
+		return st, err
+	}
+	a, err := s.AlertsView(ctx)
+	st.Alerts = a.Refresh
+	return st, err
 }
 
 // DailyMeans returns the daily mean temperature of the chosen station per

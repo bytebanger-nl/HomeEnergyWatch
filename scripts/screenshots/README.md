@@ -41,6 +41,14 @@ they can be made again after a UI change.
    - the tile *Energieadvies* switched on in the dashboard (Aanpassen; it
      starts hidden).
 
+   The `advies-klimaat`, `advies-zone-profiel` and `advies-comfort` shots
+   need a climate zone: under Energieadvies → Apparaten en profielen →
+   *Ruimtes en zones*, take over the suggestion *Radiator badkamer* as
+   *Badkamer*, give it a comfort schedule with *Max. eerder starten* (under
+   Instellingen → Comfort per zone) and pin a few own values on its profile
+   (passive cooling, the rise after 1 hour, the energy per hour), so it gives a
+   prognosis before it has learned.
+
    Take `advies-tegel` (and `advies-adviezen`) after 13:00, when
    tomorrow's prices are known, so the tile shows a real advice instead of
    "no prices for tomorrow yet".

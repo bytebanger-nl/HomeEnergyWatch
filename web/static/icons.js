@@ -55,3 +55,74 @@ export function iconSpan(name, cls = "settings-icon") {
   span.innerHTML = ICONS[name] ?? "";
   return span;
 }
+
+// ---------- weather (WMO weather codes) ----------
+// Coloured pictograms (sun, cloud, rain) for the weather tile and #/weer;
+// their colours are classes in app.css (.wi), so they follow dark mode.
+const wsvg = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${body}</svg>`;
+const SUN = '<circle cx="12" cy="12" r="4.2" class="sunf"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M5.5 18.5l1.4-1.4M17.1 6.9l1.4-1.4" class="sunl"/>';
+const SMALL_SUN = '<circle cx="8.5" cy="8.5" r="3.3" class="sunf"/><path d="M8.5 2.6v1.4M2.6 8.5h1.4M4.4 4.4l1 1M12.6 4.4l-1 1" class="sunl"/>';
+const MOON = '<path d="M15.5 3.5a8 8 0 1 0 5 12.6A7 7 0 0 1 15.5 3.5z" class="moon"/>';
+const SMALL_MOON = '<path d="M10.5 2.5a5.3 5.3 0 1 0 3.6 8.6 4.6 4.6 0 0 1-3.6-8.6z" class="moon"/>';
+const CLOUD_LOW = '<path d="M9 19h8.5a3.6 3.6 0 0 0 .3-7.2 5 5 0 0 0-9.6 1.4A2.9 2.9 0 0 0 9 19z" class="cl"/>';
+const CLOUD = '<path d="M7 18h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.6A3.3 3.3 0 0 0 7 18z" class="cl"/>';
+const CLOUD_HIGH = '<path d="M7 15h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.6A3.3 3.3 0 0 0 7 15z" class="cl"/>';
+const RAIN = '<path d="M8.5 17.5l-1 2.5M12.5 17.5l-1 2.5M16.5 17.5l-1 2.5" class="rn"/>';
+const DRIZZLE = '<path d="M8.5 18v.8M12.5 19v.8M16.5 18v.8" class="rn"/>';
+const SNOW = '<circle cx="8.5" cy="18.5" r="1.1" class="sn"/><circle cx="12.5" cy="20.5" r="1.1" class="sn"/><circle cx="16.5" cy="18.5" r="1.1" class="sn"/>';
+const SLEET = '<path d="M8.5 17.5l-1 2.5M16.5 17.5l-1 2.5" class="rn"/><circle cx="12.5" cy="19.5" r="1.1" class="sn"/>';
+const BOLT = '<path d="M12.8 15.5 10.6 19h3l-2 3.5" class="th"/>';
+const FOG = '<path d="M4 18h16M6 21h12" class="fg"/>';
+export const WEATHER_ICONS = {
+  clear: wsvg(SUN),
+  "clear-night": wsvg(MOON),
+  partly: wsvg(SMALL_SUN + CLOUD_LOW),
+  "partly-night": wsvg(SMALL_MOON + CLOUD_LOW),
+  cloudy: wsvg(CLOUD),
+  fog: wsvg(CLOUD_HIGH + FOG),
+  drizzle: wsvg(CLOUD_HIGH + DRIZZLE),
+  rain: wsvg(CLOUD_HIGH + RAIN),
+  showers: wsvg(SMALL_SUN + '<path d="M9 17h8.5a3.6 3.6 0 0 0 .3-7.2 5 5 0 0 0-9.6 1.4A2.9 2.9 0 0 0 9 17z" class="cl"/><path d="M10.5 19l-.8 2.2M14.5 19l-.8 2.2M18.3 19l-.8 2.2" class="rn"/>'),
+  sleet: wsvg(CLOUD_HIGH + SLEET),
+  snow: wsvg(CLOUD_HIGH + SNOW),
+  thunder: wsvg(CLOUD_HIGH + BOLT),
+  unknown: wsvg('<circle cx="12" cy="12" r="8.5" class="cl" stroke-dasharray="2 2.5"/><path d="M10 9.5a2.2 2.2 0 1 1 3 2c-.7.3-1 .8-1 1.5M12 16.2v.1" class="q"/>'),
+};
+
+// WMO weather code -> pictogram and Dutch condition (Open-Meteo's codes)
+const WMO = {
+  0: ["clear", "Onbewolkt", "Helder"], 1: ["partly", "Overwegend helder"], 2: ["partly", "Half bewolkt"], 3: ["cloudy", "Bewolkt"],
+  45: ["fog", "Mist"], 48: ["fog", "Mist met rijp"],
+  51: ["drizzle", "Lichte motregen"], 53: ["drizzle", "Motregen"], 55: ["drizzle", "Dichte motregen"],
+  56: ["sleet", "Lichte ijzel"], 57: ["sleet", "IJzel"],
+  61: ["rain", "Lichte regen"], 63: ["rain", "Regen"], 65: ["rain", "Zware regen"], 66: ["sleet", "Lichte ijzelregen"], 67: ["sleet", "IJzelregen"],
+  71: ["snow", "Lichte sneeuw"], 73: ["snow", "Sneeuw"], 75: ["snow", "Zware sneeuw"], 77: ["snow", "Motsneeuw"],
+  80: ["showers", "Lichte buien"], 81: ["showers", "Buien"], 82: ["showers", "Zware buien"], 85: ["snow", "Sneeuwbuien"], 86: ["snow", "Zware sneeuwbuien"],
+  95: ["thunder", "Onweer"], 96: ["thunder", "Onweer met hagel"], 99: ["thunder", "Zwaar onweer met hagel"],
+};
+
+/** The pictogram key and Dutch text of a WMO weather code; night swaps sun for moon. Unknown: {icon: "unknown", text: "onbekend"}. */
+export function weatherCode(code, night = false) {
+  const w = code == null ? null : WMO[code];
+  if (!w) return { icon: "unknown", text: "onbekend" };
+  const [icon, text, nightText] = w;
+  const moon = night && (icon === "clear" || icon === "partly");
+  return { icon: moon ? `${icon}-night` : icon, text: night && nightText ? nightText : text };
+}
+
+/** A weather pictogram (span.wi, its text as the label) for a WMO code. */
+export function weatherIcon(code, { night = false, cls = "wi" } = {}) {
+  const w = weatherCode(code, night);
+  const span = h("span", { class: cls, role: "img", "aria-label": w.text, title: w.text });
+  span.innerHTML = WEATHER_ICONS[w.icon];
+  return span;
+}
+
+/** An arrow along which the wind blows (dir: degrees it comes from); span.wa. Null without a direction: no arrow that points nowhere. */
+export function windArrow(dir) {
+  if (dir == null || !Number.isFinite(Number(dir))) return null;
+  const span = h("span", { class: "wa", "aria-hidden": "true" });
+  span.innerHTML = '<svg viewBox="0 0 16 16" focusable="false"><path d="M8 2v11M4.5 9.5L8 13l3.5-3.5"/></svg>';
+  span.style.transform = `rotate(${Math.round(dir)}deg)`;
+  return span;
+}

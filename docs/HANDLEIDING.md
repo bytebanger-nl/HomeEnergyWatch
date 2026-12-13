@@ -490,7 +490,18 @@ september 0,8). De temperaturen komen van een KNMI-weerstation (standaard De
 Bilt; kies onder *Prognose (geavanceerd)* het station het dichtst bij je
 huis). De gateway haalt ze op bij het KNMI (daggegevens.knmi.nl, geen
 account nodig): bij de eerste start de laatste 21 jaar, daarna elke 6 uur
-de nieuwe dagen. Uit de gemeten dagen van de vorige periode volgt hoeveel gas
+de nieuwe dagen. Het KNMI stapt over op zijn Data Platform, dat een gratis
+sleutel vraagt (aan te vragen op dataplatform.knmi.nl). Is er een sleutel ingesteld, dan haalt de gateway de
+dagen en de uurmetingen daar op; zonder sleutel, of als het platform faalt,
+gebruikt hij daggegevens.knmi.nl zolang dat werkt. De sleutel vul je in op de
+kaart *Weer en locatie* onder **Instellingen → Prognose (geavanceerd)**. Daar
+staat bij *Daggegevens (graaddagen)* waar de dagen vandaan komen en de
+laatste dag; het label *sleutel nodig* verschijnt als nieuwe dagen ontbreken
+omdat er geen (werkende) sleutel is, en ook al zolang het script nog werkt
+(het stopt in 2027). De bestaande historie blijft altijd staan. De sleutel
+wordt versleuteld bewaard (met `secret.key`) en nooit getoond. Elke
+opgeslagen dag houdt bij waar hij vandaan kwam; een dag die het platform met
+dezelfde waarde levert, blijft zoals hij was. Uit de gemeten dagen van de vorige periode volgt hoeveel gas
 je huis per dag gebruikt zonder verwarming en hoeveel per graaddag erbij komt.
 Daarmee:
 
@@ -508,7 +519,28 @@ dezelfde dagen vorig jaar, en onder de percentages het effect (*weer gas
 niet bereikbaar), met minder dan 60 gemeten dagen in de vorige periode, of
 als gas niet met de kou oploopt (geen gasverwarming), rekent de prognose
 zoals voorheen. Je zet de weercorrectie uit onder *Prognose (geavanceerd)*;
-dan haalt de gateway ook niets meer op bij het KNMI.
+dan haalt de gateway geen daggegevens meer op bij het KNMI (de
+weersverwachting en de waarschuwingen hebben hun eigen schakelaar, zie
+*Weer* hieronder).
+
+**Weer.** De tegel *Weer* (standaard zichtbaar, te verbergen via *Aanpassen*)
+toont de verwachting van het gekozen KNMI-station: temperatuur, conditie,
+gevoelstemperatuur, min/max vandaag, regen (kans en mm), wind (richting,
+km/u, stoten) en vocht, 6 uurblokken en 3 dagen, met de bron en hoe oud de
+verwachting is. Een actieve officiële waarschuwing staat bovenaan; zijn de
+waarschuwingen niet op te halen, dan staat er *Waarschuwingen onbekend*.
+*Details* opent `#/weer`: de komende 48 uur (temperatuur, neerslag per uur en
+neerslagkans, wind met stoten, ook als tabel), 7 dagen, zon op en onder en het
+waarschuwingsblok (actief, *Geen waarschuwingen* na een geslaagde controle,
+of *onbekend* met de leeftijd). Een verouderde verwachting staat er grijs bij
+met *Weersverwachting niet actueel*; nooit een 0 of een zon als invulling. De
+verwachting komt elke 15 minuten van Open-Meteo (KNMI HARMONIE, daarna
+ECMWF), de waarschuwingen van het KNMI via MeteoAlarm. Op de kaart *Weer en
+locatie* zet je de weersverwachting en de waarschuwingen aan of uit, zie je
+de laatste verversing en haal je met **Nu verversen** meteen een nieuwe
+verwachting op (hoogstens eens per 10 minuten en 6 keer per dag, binnen het
+dagplafond; anders staat erbij wanneer het weer kan). HEW stuurt alleen de
+afgeronde locatie van het station naar de weerbron.
 
 **De airco volgt het weer ook.** Heb je een airco (of een ander
 klimaatapparaat van een plugin, niet de thuisbatterij) aan een HomeWizard-meter
@@ -898,8 +930,10 @@ heeft een nep-mijn.ista.nl op :18081 (`HWLOCAL_ISTA_URL`, account
 Het energieadvies laat per huishoudelijk apparaat zien wanneer het het
 goedkoopst draait, en of verwarmen met gas of met een warmtepomp (of airco)
 lager uitkomt. Het stuurt niets aan: er wordt geen apparaat geschakeld en geen
-regel geactiveerd. Het scherm (`#/advies`) heeft drie onderdelen: *Adviezen*,
-*Apparaten en profielen* en *Instellingen*.
+regel geactiveerd. Het scherm (`#/advies`) heeft vier onderdelen: *Adviezen*,
+*Klimaatadvies* (per ruimte: prognose en eerder of later verwarmen of koelen),
+*Apparaten en profielen* (ook de klimaatzones en hun thermisch profiel) en
+*Instellingen* (ook het comfort per zone).
 
 ### Apparaten en profielen
 
@@ -1200,13 +1234,115 @@ prijzen over dezelfde periode; dat wordt vermeld. Dat vereist prijzen voor het
 hele tijdvak. Je ziet de omslagprijs en de uitkomst bij een COP en
 ketelrendement iets lager en hoger. Bij een gasprijs of stroomprijs van nul is
 er geen omslagpunt-COP. Het is een rekenvergelijking, geen comfortgarantie.
-Eerder of later verwarmen of koelen adviseert de app niet: daarvoor ontbreken
-comfortgrenzen en het warmteverlies van de woning. Het temperatuurverband van
-een airco is alleen informatie.
+Eerder of later verwarmen of koelen staat per ruimte onder
+[Klimaatadvies](#klimaatadvies); het temperatuurverband van een airco onder
+*Apparaten en profielen* is alleen informatie.
 
 **Batterij en zon.** Hiervoor is geen advies: er ontbreken een laadtoestand,
 rendementen, vermogensgrenzen, slijtagekosten en de salderings- of
 exportregels. Die worden niet verzonnen; het scherm zegt wat er ontbreekt.
+
+### Klimaatadvies
+
+Het klimaatadvies werkt per **zone**: een ruimte met één temperatuursensor en
+de bronnen die haar verwarmen of koelen (airco, elektrische radiator, CV).
+
+**Zones** (`#/advies/apparaten`, onder de apparaten). De app stelt zones voor
+uit de bestaande koppelingen; *Overnemen* opent het formulier met dat voorstel.
+De sensor is de kamertemperatuur zoals de gateway die bewaart: een gekoppelde
+externe sensor (tado, HomeKit) gaat voor de eigen sensor van het apparaat. Een
+sensor in het apparaat geeft hoogstens *redelijk*; de retourlucht van een
+airco is niet representatief en geeft geen stellig advies. De CV is één
+woningbrede bron; *CV zonder meting* (geen apparaat) telt alleen als
+achtergrondwarmte, zonder kosten. Een andere sensor of andere bronnen laten de
+zone opnieuw leren; de periode van de oude sensor blijft bewaard. *Gekoppeld
+met een andere zone* (open verbinding) maakt het advies hoogstens indicatief.
+Hoogstens 20 zones en 6 bronnen per zone.
+
+**Thermisch profiel** (`#/advies/zones/<id>`). Per waarde de herkomst
+(gemeten, handmatig, standaard, onbekend), de betrouwbaarheid, de spreiding
+(p10–p90) met het aantal waarnemingen en, als een andere waarde verliest, die
+waarde als kandidaat. Een vastgezette eigen waarde wint altijd; daarna een
+geleerde waarde met betrouwbaarheid redelijk of hoog, dan een eigen waarde.
+Een waarde telt vanaf vijf bruikbare momenten. Een bron die per zone niet
+meetbaar is (de energie van de CV), staat er als *niet meetbaar per zone*.
+*Modelkwaliteit* toont per horizon (1, 3, 6, 12 en 24 uur) de fout tegen
+"gelijk blijven" en "zelfde uur gisteren"; pas vanaf 24 toetsmomenten en
+alleen waar het model niet slechter is, toont de app een prognoselijn.
+*Leerkwaliteit* toont de vastgelegde prognoses van de laatste 7 dagen en hoe ze
+uitkwamen: de fout per horizon, of het doel gehaald werd en de gemeten energie
+tegen de verwachte. *Gerealiseerd* staat er alleen bij een advies dat
+uitgevoerd en gemeten is; een niet uitgevoerd alternatief blijft *verwacht*.
+Percentages pas na 30 nagerekende prognoses (*gekalibreerd*).
+
+**Comfort** (`#/advies/instellingen/comfort/<id>`). Tijdvakken (dagen, vanaf,
+temperatuur 5–30 °C, hoogstens 28), bandbreedte (0–3 °C, standaard 0,5),
+nachtminimum (5–25 °C), maximum bij koelen (18–35 °C), hoogstens 8 perioden
+afwezig (zonder comfortdoel) en hoeveel eerder of later een bron mag starten
+(0–240 minuten, in stappen van 15). Een tijdvak geldt tot het volgende. De stand
+van de airco of thermostaat is geen voorkeur en wordt nooit vanzelf
+overgenomen. **Voorstel uit mijn apparaten** haalt
+`GET /api/thermal/zones/{id}/comfort/suggest` op en toont het voorgestelde
+schema (per tijdvak dagen, vanaf, temperatuur of *uit*, en op hoeveel van de
+dagen met gegevens het zo was) of de reden dat er geen is. *Overnemen* zet het
+in het formulier in plaats van de bestaande tijdvakken (*uit* wordt het
+nachtminimum, zonder nachtminimum 5 °C); pas *Opslaan* bewaart het. Een
+melding bij een klimaatadvies is per zone optioneel (hoogstens één per dag).
+
+**Het advies** (`#/advies/klimaat`). Per zone de temperatuur binnen nu
+(`indoor` van de zone: externe kamersensor, sensor in het apparaat of
+retourlucht, met de leeftijd van de meting; opnieuw gelezen bij nieuwe
+plugin-metingen, hoogstens eens per minuut), de volgende gewenste temperatuur, buiten nu (dezelfde
+verwachting als de weertegel) en de stand van het profiel. Daaronder, uit
+`climate` van `GET /api/advice`:
+
+- **Advies** (stellig of *indicatief*): wat je doet (*Airco morgen 02:45
+  aanzetten in plaats van 04:15*), het verwachte voordeel en het voordeel in
+  het conservatieve scenario (trage opwarming, kouder weer). Stellig alleen als
+  het conservatieve scenario het doel haalt en minstens max(€ 0,10, je
+  drempel) en 10 % voordeel houdt; indicatief als alleen het middenscenario
+  dat doet, of bij een gekoppelde zone. Het risico (laag, middel, hoog) volgt
+  uit de scenario's, nooit uit een kans.
+- **Geen besparingsadvies, wel prognose**: de verwachte temperatuur op het
+  doel (mediaan en conservatief), de opwarmtijd, de energie en de verwachte
+  kosten met je eigen schema, met de reden waarom er geen advies is. Wat niet
+  betrouwbaar te zeggen is, staat er als *onbekend* met de reden.
+- De strategieën in een tabel: je eigen schema (referentie), het advies en per
+  soort (eerder, later, pauze, voorkoelen, CV) het alternatief met het meeste
+  verwachte voordeel, met start, energie, verwachte kosten en de temperatuur
+  op het doel; *Alle vergeleken startmomenten* toont elk vergeleken moment.
+  Een strategie die niet vergeleken kon worden, staat er met de reden (de CV
+  zolang zijn gas niet per graad gemeten is). Is de temperatuur op het doel
+  verborgen (het model is daar niet beter dan "gelijk blijven"), dan is de
+  kolom *Comfort op het doel* *onbekend* en is er geen grafiek, alleen die
+  uitleg.
+- *Geldig tot*, de leeftijd van de verwachting, de betrouwbaarheid van het
+  profiel (zoals op de profielpagina: *redelijk*, *hoog* of *jouw aannames*),
+  *Waarom dit advies?* en drie gestapelde panelen op één tijdas: buiten (de
+  uurverwachting van `GET /api/weather`), de all-in stroomprijs per kwartier
+  met een eigen €-as (getekend met teken: negatief onder de nullijn, onbekend
+  leeg; gekleurd naar de strategie die in dat kwartier verwarmt; met een CV de
+  reden dat de gasprijs ontbreekt) en binnen (scenarioband, eigen schema en
+  advies gestreept, de comfortband rond het doel, het nachtminimum en de
+  gemeten waarde nu doorgetrokken). Verbergt de gateway de binnenwaarden
+  (`show` false, `at_target_c` null), dan blijven buiten en prijs staan en
+  staat in het binnenpaneel de reden (`at_target_reason`). Ook als tabel per
+  uur. De grafieken zijn met de pijltjestoetsen per tijdstip te lezen.
+- Energie en kosten met `energy_origin` `manual` of `pinned` heten *op
+  basis van jouw aanname*. Bij `reason_code` `conditional` (de kosten hangen
+  af van teruglevering) staat de gedeelde uitleg van het energieadvies en is
+  het advies nooit stellig. Een zone waarvan de sensor de retourlucht van een
+  airco is, toont *Geen klimaatadvies mogelijk* (*Sensor niet
+  representatief*); de temperatuur binnen nu krijgt hetzelfde label als bij
+  de zones. Bij `climate_status` `error` staat `climate_reason` als melding;
+  de andere adviezen blijven werken. Een verouderd antwoord (zie
+  *Dashboard en verversen*) toont geen klimaatadvies; de melding is dezelfde
+  als bij Adviezen.
+
+Bedragen komen uit de kostenberekening (all-in, per kwartier); vaste kosten
+tellen niet mee. Een verwacht voordeel is nooit een besparing. Zonder actuele
+weersverwachting is er geen klimaatadvies (*Weersverwachting niet actueel*);
+de andere adviezen blijven geldig. De app stuurt niets aan.
 
 ### Dashboard en verversen
 
@@ -1214,7 +1350,11 @@ De tegel *Energieadvies* staat standaard verborgen; zet hem aan via
 *Aanpassen*. Een dashboard dat je eerder hebt opgeslagen, toont de tegel daarna
 ook verborgen tot je hem zelf aanzet. De tegel toont het eerstvolgende zekere
 advies, of waarom er nu geen is (de app leert nog, met de voortgang, geen
-verschuiving nodig, of nog geen prijzen of metingen).
+verschuiving nodig, of nog geen prijzen of metingen). Per klimaatzone staat
+er een regel met het advies (wanneer, de verwachte temperatuur op het doel, het
+verwachte voordeel en het conservatieve scenario) of de prognose met je eigen
+schema; een zone die nog leert of een verouderde weersverwachting staat er als
+één opmerking.
 
 Het advies wordt ververst op elk kwartier van de klok, bij terugkeren naar het
 scherm en zodra een apparaatprofiel is bijgewerkt. Na een mislukte verversing
@@ -1550,7 +1690,7 @@ de app zijn het altijd eens.
 | Vergelijking eerdere jaren | dezelfde vergelijking als *Vergelijk* in de app, tot het eind van het rapport (of tot vandaag): per maand de lopende contractperiode naast dezelfde dagen vorig jaar en het gemiddelde van de jaren daarvoor, met het verschil in procenten. Voor stroom en gas, water en verwarming (ista) het verbruik per reeks en de totale kosten |
 | Per apparaat | *Stroom*: verbruik, aandeel en kosten van de stopcontacten en kWh-meters, en wat niet apart gemeten is. *Verwarming (ista)*: per radiator de eenheden, het aandeel en de kosten (eenheden × prijs per eenheid); de vaste kosten (vloeroppervlak) horen bij de woning en staan apart, net zoals de vaste kosten van stroom en gas niet over de apparaten worden verdeeld |
 | Thuisbatterij | per batterij geladen en ontladen kWh (per dag of maand), het rendement, de laadtoestand (laagste, gemiddelde en hoogste, zolang de minuutdata bewaard is), en de *opbrengst*: elke ontladen kWh tegen de kWh-prijs van zijn kwartier min elke geladen kWh tegen die van zijn kwartier, met de gemiddelde prijs bij laden en bij ontladen. Die prijs is de prijs van stroom kopen (tarief of marktprijs met opslag, energiebelasting en btw, zoals de automatisering die gebruikt), zonder vaste kosten en saldering |
-| Klimaat | de apparaten van de plugins (airco, tado, radiatoren; niet de thuisbatterij): de uren dat ze **verwarmden**, per soort apparaat anders geteld: bij een airco de uren dat hij aan stond in de stand verwarmen, met daarnaast **Gekoeld** (de uren in de stand koelen; drogen, ventileren en automatisch tellen bij geen van beide; uren van voordat de stand bewaard werd staan apart in een voetnoot); bij een radiator de uren dat zijn gekoppelde meter stroom trok om te verwarmen (boven 20% van het hoogste vermogen in de periode, minstens 10 W), want een radiator met thermostaat kan aan staan zonder te stoken en andersom (zonder meter blijft dit leeg); bij tado de uren met warmtevraag, met de gemiddelde warmtevraag erbij (*Vraag*). Verder de gemiddelde kamertemperatuur (de waarde *Kamer*: de gekoppelde temperatuursensor, anders de eigen sensor, dan met een voetnoot; bij tado zijn eigen meting), de gemiddelde ingestelde temperatuur over de uren dat ze verwarmden, de gemiddelde buitentemperatuur van het KNMI, en het verbruik en de kosten van de HomeWizard-meter die je eraan koppelde. De gegevens van de plugin worden bewaard als de minuutdata (`HWLOCAL_RETENTION_DAYS`); gaan ze niet tot het begin van de periode terug, dan zegt het rapport dat. Een meter die meer apparaten meet, telt voor allemaal samen |
+| Klimaat | de apparaten van de plugins (airco, tado, radiatoren; niet de thuisbatterij): de uren dat ze **verwarmden**, per soort apparaat anders geteld: bij een airco de uren dat hij aan stond in de stand verwarmen, met daarnaast **Gekoeld** (de uren in de stand koelen; drogen, ventileren en automatisch tellen bij geen van beide; uren van voordat de stand bewaard werd staan apart in een voetnoot); bij een radiator de uren dat zijn gekoppelde meter stroom trok om te verwarmen (een minuut met gemiddeld meer dan 50 W; een vaste grens, dus hetzelfde in elke periode), want een radiator met thermostaat kan aan staan zonder te stoken en andersom (zonder meter blijft dit leeg); bij tado de uren met warmtevraag, met de gemiddelde warmtevraag erbij (*Vraag*). Verder de gemiddelde kamertemperatuur (de waarde *Kamer*: de gekoppelde temperatuursensor, anders de eigen sensor, dan met een voetnoot; bij tado zijn eigen meting), de gemiddelde ingestelde temperatuur over de uren dat ze verwarmden, de gemiddelde buitentemperatuur van het KNMI, en het verbruik en de kosten van de HomeWizard-meter die je eraan koppelde. De gegevens van de plugin worden bewaard als de minuutdata (`HWLOCAL_RETENTION_DAYS`); gaan ze niet tot het begin van de periode terug, dan zegt het rapport dat. Een meter die meer apparaten meet, telt voor allemaal samen |
 | Wat-als | de opgeslagen scenario's over dezelfde periode |
 | Netkwaliteit | de laagste en hoogste spanning per fase en de dips, pieken en stroomuitval die de meter telde |
 | Voorschot en prognose | als laatste: de stand van nu, elk in dezelfde vorm: betaald, kosten tot nu, verwachte kosten (met het variabele en het vaste deel), verwachte eindafrekening met bandbreedte en advies. Alleen van wat je verder kiest: stroom en gas bij *Stroom*, *Gas*, *Kosten*, *Samenvatting* of *Wat-als* (alleen *Gas*: alleen het gascontract, of het contract voor stroom en gas samen), water bij *Water*, verwarming (ista) bij *Verwarming*, stroom en verwarming bij *Per apparaat*, stroom bij *Thuisbatterij* en *Klimaat*. Kies je naast dit onderdeel niets dat daarover gaat (alleen *Netkwaliteit*, of niets), dan staat alles erin |
@@ -1951,7 +2091,10 @@ Alles via omgevingsvariabelen (of dezelfde opties als vlag, zie
 | `HWLOCAL_DEVICE_CA` | | extra CA voor apparaten (alleen voor de simulator) |
 | `HWLOCAL_NORDPOOL_URL` | | ander adres voor Nord Pool (alleen voor de simulator) |
 | `HWLOCAL_ENERGYZERO_URL` | | ander adres voor EnergyZero (alleen voor de simulator) |
-| `HWLOCAL_KNMI_URL` | | ander adres voor de daggegevens van het KNMI (alleen voor de simulator) |
+| `HWLOCAL_KNMI_URL` | | ander adres voor de dag- en uurgegevens van het KNMI (alleen voor de simulator) |
+| `HWLOCAL_KDP_URL` | | ander adres voor het KNMI Data Platform (alleen voor de simulator) |
+| `HWLOCAL_METEOALARM_URL` | | ander adres voor de weerwaarschuwingen van MeteoAlarm (alleen voor de simulator) |
+| `HWLOCAL_OPENMETEO_URL` | | ander adres voor de weersverwachting van Open-Meteo (alleen voor de simulator) |
 | `HWLOCAL_TADO_URL` | | ander adres voor tado, inloggen en API (alleen voor de nep-tado van de simulator; tado wordt dan elke 10 s uitgelezen) |
 | `HWLOCAL_ISTA_URL` | | ander adres voor mijn.ista.nl (alleen voor de simulator) |
 | `HWLOCAL_ISTA_PACE` | `700ms` | pauze tussen verzoeken aan ista bij het ophalen van historie (`-1ns`: geen, alleen voor de simulator) |
@@ -2077,11 +2220,11 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 |---|---|
 | `GET /api/info` | versie, interval, TLS-stand |
 | `GET /api/devices` | alle apparaten met laatste meting en vandaag-totalen |
-| `GET /api/stream` | server-sent events: `snapshot` (met `controls`: de lopende en recente opdrachten), daarna onder meer `device` / `removed` / `plugin` / `control` (de voortgang van een opdracht) / `appliances` (`{"id","revision"}`: een apparaat van het energieadvies is gewijzigd of opnieuw geanalyseerd) |
+| `GET /api/stream` | server-sent events: `snapshot` (met `controls`: de lopende en recente opdrachten), daarna onder meer `device` / `removed` / `plugin` / `control` (de voortgang van een opdracht) / `appliances` (`{"id","revision"}`: een apparaat van het energieadvies is gewijzigd of opnieuw geanalyseerd) / `weather` (de compacte weersamenvatting van de weertegel met de waarschuwingen, bij een nieuwe verwachting, een andere toestand of andere waarschuwingen; ook in de `snapshot`) |
 | `POST /api/devices` `{"host"}` | apparaat toevoegen op IP |
 | `GET /api/outages?device&days=30` | wanneer een apparaat (HomeWizard of plugin; zonder `device` alle apparaten) niet bereikbaar was in de laatste `days` dagen, nieuwste eerst: `count`, `unread`, `total_s`, `to` en `outages` (`device_id`, `start`, `end` (leeg: nog steeds), `cut` (de gateway stopte tijdens de storing), `message`, `read`) |
 | `POST /api/outages/read` `{"device","until"}` | storingen (van één apparaat of alle) die vóór `until` begonnen als gelezen markeren |
-| `GET /api/advice` | energieadvies: per apparaat (`appliance`: `id`, `type`, `icon`; de naam staat in `profile.name`, de stand in `status`) het advies voor vandaag en morgen met `confidence`, `usual` (het gebruikelijke moment), per dag `saving_range`, `scenarios`, `decisive` (welke onzekerheid beslist), `reference_kind` (`usual` of `earliest`; ontbreekt op een dag zonder referentie) en `feedback`; daarnaast `appliances_learning`, `status_counts`, de verwarmingsvergelijking en tot wanneer de prijzen bekend zijn. Leest alleen gepubliceerde profielen, nooit kwartier- of minuutdata (alleen-lezen) |
+| `GET /api/advice` | energieadvies: per apparaat (`appliance`: `id`, `type`, `icon`; de naam staat in `profile.name`, de stand in `status`) het advies voor vandaag en morgen met `confidence`, `usual` (het gebruikelijke moment), per dag `saving_range`, `scenarios`, `decisive` (welke onzekerheid beslist), `reference_kind` (`usual` of `earliest`; ontbreekt op een dag zonder referentie) en `feedback`; daarnaast `appliances_learning`, `status_counts`, de verwarmingsvergelijking en tot wanneer de prijzen bekend zijn. Leest alleen gepubliceerde profielen, nooit kwartier- of minuutdata. `climate` (altijd een lijst; `climate_status` is `ok`, of `error` met `climate_reason` als het klimaatadvies niet berekend kon worden: dan is de lijst leeg en blijft de rest van het advies staan) geeft per klimaatzone de `prognosis` met het eigen schema (verwachte binnentemperatuur op het doel per scenario waar het model niet slechter is dan een eenvoudige voorspelling, `warm_up`, `expected_kwh`, `expected_cost`; wat niet betrouwbaar is staat op `null` met een `*_reason`; verwachte energie en kosten blijven ook staan waar de temperatuurcurve verborgen is), de `reference`, het `advice` en de `alternatives` (eerder of later starten binnen de flexibiliteit, tijdelijk niet verwarmen boven het nachtminimum, voorkoelen; CV alleen met gemeten CV-kosten, anders `compared: false` met de reden) met per scenario (`median`, `conservative`, `favourable`) de temperatuur op het doel en aan het eind, `expected_kwh` (inclusief vasthouden, naloop en een verrekend tekort aan het eind), `expected_cost` (via de kostenberekening) en `expected_advantage`; verder `gate` (`firm`: het conservatieve scenario haalt het doel en houdt minstens max(€ 0,10, je drempel) en 10 % voordeel; `indicative`: alleen de mediaan; `none`), `reason_code` en `reason` (`conditional`: de kosten hangen af van teruglevering die nog niet bekend is, dan hooguit `indicative` en `conditional: true` op het advies; `afterrun`: de naloop van een bron valt samen met een andere bron die aan staat, een combinatie die nooit zo gemeten is, dan hooguit `indicative` en `afterrun_overlap: true` op het pad), `sensor` (`class` en `representative`; een niet-representatieve sensor zoals de retourlucht van een airco geeft `reason_code` `sensor` en geen prognose), `energy_origin` op de prognose en de strategieën (`learned`, of `manual`/`pinned`: verbruik en bedrag rusten op je eigen waarde, een aanname), `valid_until`, `forecast_id` en de revisies van weer, profiel en prijzen. Geen percentages en nooit "bespaard" (alleen-lezen; legt de getoonde prognose en het advies vast) |
 | `GET /api/advice/settings`, `PUT /api/advice/settings` `{"revision","settings":{"meter","import_only","heating","learn_new","notify_default","min_saving_eur"}}` | meter, alleen-afname-verklaring, verwarmingsaannames en de standaarden voor apparaten opslaan: `learn_new` (nieuw apparaat leert meteen; standaard `true`; geldt als `learning` bij `POST /api/appliances` ontbreekt), `notify_default` (standaard `false`; geldt als `notify` ontbreekt) en `min_saving_eur` (drempel voor apparaten zonder eigen drempel, 0–10, standaard 0,05). GET geeft ze altijd met waarde; een PUT zonder deze velden laat ze staan (gevalideerd; `400` met de reden; `409` als de instellingen intussen zijn gewijzigd). **Verouderd:** `profiles`. GET geeft één release lang de uit de apparaten afgeleide `profiles` terug met `"profiles_deprecated": true`; een PUT met ongewijzigde `profiles` wordt geaccepteerd (de profielen worden genegeerd), met gewijzigde `profiles` volgt `409` ("Profielen worden nu beheerd onder Apparaten en profielen; herlaad de app."). Profielen beheer je onder `/api/appliances` |
 | `POST /api/advice/feedback` `{"appliance_id","day","verdict"}` | oordeel over een advies (`relevant`, `not_relevant`, `planned`, `done`; het laatste telt, bewaard 400 dagen); `204`, `400` bij een onbekend oordeel of een dag buiten de periode, `404` bij een onbekend apparaat |
 | `GET /api/appliances` | de apparaten van het energieadvies (`appliances`: `id`, `name`, `type`, `usage`, `revision`, `source`, `activity` (`{"plugin_device_id","name"}`: de bron van activiteit met de naam van het plugin-apparaat, leeg als dat nu niet bekend is; of `null`), `learning`, `status` (`auto`, `learning`, `manual`, `mixed` of `relearning`: opnieuw analyseren na een andere meter, een ander type of gebruik, of een heranalyse; een geregistreerd of beoordeeld gebruiksmoment doet dat niet; tot die analyse klaar is tellen de eerder geleerde waarden niet, handmatige en standaardwaarden wel; de registraties blijven bewaard), `attention` (altijd een lijst; `["migration"]` zolang een omgezet apparaat waarden heeft om te controleren, anders `[]`), `confidence`, `summary` (met `active_hours_day`: uren aan per dag, of `null`; en `per_week_bound`: `"min"` als `per_week` een ondergrens is uit alleen registraties, anders weggelaten; ook met `per_week` `null` als de registraties nog minder dan een dag beslaan), `shift_off_reason` (`"migration"` als de omzetting verschuiven heeft uitgezet; blijft na het wegklikken van de melding en verdwijnt pas als de gebruiker verschuiven aanzet; anders weggelaten), `progress`, `analysed_at`), de `types` met hun typische bandbreedte, de `activity_sources` (airco's die bron van activiteit kunnen zijn: `id`, `name`, `plugin`, `linked_meter_id`: de gekoppelde meter of `null`; altijd een lijst) en de `limits` (`max_appliances` 20, `max_windows` 4, `max_registrations_per_day` 48; `max_appliances` geldt voor toevoegen, de omzetting van oude profielen kan er meer brengen) |
@@ -2145,9 +2288,22 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/settings/mail` | de mailserver (`host`, `port`, `security`, `user`, `from`, `has_password`), nooit het wachtwoord |
 | `PUT /api/settings/mail` | `{"host","port","security":"starttls"\|"tls"\|"none","user","password","from"}`; zonder `password` blijft het opgeslagen wachtwoord (bij dezelfde server en gebruiker), `clear_password` wist het; `host` leeg zet e-mail uit |
 | `POST /api/settings/mail/test` `{"to"}` | testmail sturen |
+| `GET /api/weather` | de laatste weersverwachting van het gekozen KNMI-station, alleen uit de opslag (nooit een verzoek naar een weerbron): `status` (`fresh`, `stale`, `expired`, `error`, `off`), `location`, `forecast` (verversstatus: laatste en volgende poging, fout, verzoeken vandaag en dagplafond, wanneer handmatig verversen weer kan), `source`, `model`, `issued_at`, `fetched_at`, `age_s`, `current` (modelwaarde voor nu, alleen bij `fresh`), `expected_now` (het verwachte uur van nu bij `stale`), `today`, `hours` (48 uur), `days` (7 dagen), `alerts` (de officiële waarschuwingen van het KNMI via MeteoAlarm voor de regio van het station: `state` `active`, `none` (alleen na een geslaagde controle in het laatste uur, en alleen als ook de laatste poging lukte), `unknown` (een mislukte laatste poging, geen verbinding, geen waarschuwingsregio bekend voor de locatie, verouderd of nog nooit gelukt; nooit `none`) of `off`, `checked_at`, `age_s`, het hoogste `level` (2 geel, 3 oranje, 4 rood) en per waarschuwing `id`, `level`, `color`, `type`, `event`, `headline`, `description`, `instruction`, `area`, `onset`, `expires`, `web`, `sender_name` en `active` (al begonnen; anders aangekondigd binnen 48 uur); `refresh` is de verversstatus, elke 15 minuten, hoogstens 120 verzoeken per dag), `attribution` (bronvermelding). Een onbekende waarde is `null`, nooit 0. HEW maakt zelf nooit een waarschuwing |
+| `GET /api/weather/history?from=&to=` | de uurhistorie van het weerstation (RFC 3339, standaard de laatste 48 uur, hoogstens 400 dagen): per uur `at` (einde van het uur), `temp_c`, `rad_wm2`, `wind_ms`, `rh`, `origin` (`measured`: KNMI-meting, `model`: eerste uren van de weersverwachting waar nog niets gemeten is) en `source` |
+| `POST /api/weather/refresh` | de verwachting nu ophalen ("Nu verversen"); `429` met `retry_after` (seconden) binnen 10 minuten na de vorige keer, na 6 keer per dag, bij het dagplafond (36 verzoeken per dag) of zolang de weerbron na een fout wacht (ook na een herstart: de verversstatus wordt bewaard), `409` als de weersverwachting uit staat |
+| `GET /api/thermal/zones` | de klimaatzones (`zones`: per zone `config` (`id`, `name`, `sensor`, `sources` (`kind` `airco`, `radiator` of `cv` met `device_id`; een CV zonder `device_id` is "CV niet gemeten"), `comfort`, `coupled_with`, `manual`, `pinned`, `learning`, `location`), `revision`, `learn_from`, `sensors` (de sensorperioden), `status` (`learning`, `relearning`, `building`, `ready` of `paused`), `profile_revision`, `analysed_at`, `analysed_to`, `sensor` (klasse `room`, `in_device` of `return_air` en of die representatief is), `indoor` (de actuele kamertemperatuur volgens de voorrangsregel: externe sensor eerst, anders de eigen sensor van het apparaat; `value`, `at` (tijd van de laatste meting), `origin` (`external`: de gekoppelde kamersensor, `own`: de eigen sensor van het apparaat; de retourlucht van een airco is nooit `external`), `class`, `device` (het apparaat dat mat) en `representative` (telt mee voor de verwachting); `null` zonder meting in het laatste half uur), `counts` en `progress`), de `devices` die sensor of bron kunnen zijn en de `limits` (`max_zones` 20, `max_sources` 6). Alleen uit het gepubliceerde profiel, nooit een scan van de historie |
+| `GET /api/thermal/zones/suggest` | voorstellen voor zones uit de bestaande koppelingen (sensor met de bronnen die hem gebruiken) |
+| `POST /api/thermal/zones` `{"zone":{…}}`, `GET /api/thermal/zones/{id}`, `PUT /api/thermal/zones/{id}` `{"revision","zone"}`, `DELETE /api/thermal/zones/{id}?revision=N` | zone toevoegen (`201`; leert vanaf de oudste kamertemperatuur van de sensor, hoogstens de bewaartermijn terug, in stappen van 7 dagen), lezen, wijzigen of verwijderen (met wat geleerd is, nooit de metingen); `400` met de reden, `409` als de zone intussen is gewijzigd, `404` als ze niet bestaat. Een andere sensor telt vanaf nu (de oude periode blijft); een andere sensor of andere bronnen leren opnieuw. Een andere weerlocatie laat de zone opnieuw leren |
+| `GET /api/thermal/zones/{id}/profile` | het gepubliceerde responsprofiel met de waarden van de gebruiker toegepast (vastgezette handmatige waarde > geleerd met zekerheid redelijk of hoog > handmatig > onbekend, met het andere als `candidate`): `k` (passieve afkoeling per uur), per bron en modus de stijging na 30/60/120 min, nadraaien, kWh per uur, per °C en in het uur na het uitzetten (naloop; alleen met een eigen meter), per buitenklasse en per afstand tot het setpoint, `capability` (respons, energie: `metered`, `manual` voor je eigen waarde of `unknown`, kosten, prognose, `metered`: de bron heeft een eigen meter), `backtest` (fout van de stijging na 2 u en van passieve perioden; per horizon 1/3/6/12/24 u de MAE tegen persistentie en "zelfde uur gisteren", banddekking en `show`: alleen `true` als het model niet slechter is dan de beste baseline) en de laatste 50 episodes (nieuwste eerst) |
+| `POST /api/thermal/zones/{id}/learning` `{"action","clear_manual"}` | leren `pause`, `resume`, `reanalyse` of `reset` (episodes en geleerd profiel weg, nooit de metingen; `clear_manual`: ook de handmatige waarden); geeft de zone terug |
+| `GET /api/thermal/zones/{id}/comfort/suggest` | een voorstel voor het comfortschema uit de stand van de apparaten van de zone in de laatste 28 dagen ("Overnemen"), apart voor werkdagen en het weekend (samengevoegd als ze gelijk zijn): per kwartier wat meer dan de helft van de dagen gebeurde (aan op een setpoint, of uit; de CV volgt het doel van tado). `schedule` kan zo als `comfort.schedule` worden opgeslagen met `PUT /api/thermal/zones/{id}`; `details` geeft per tijdvak `off` (meestal uit: doel is het nachtminimum, zonder nachtminimum 5 °C), `seen` (dagen met gegevens) en `share`; verder `summary` (bijv. "Airco staat meestal op 20 °C vanaf 07:30."), `source`, `from`/`to` en `reason` als er geen voorstel is. Alleen-lezen: er wordt niets opgeslagen |
+| `GET /api/thermal/zones/{id}/forecasts?from=&to=` | de vastgelegde verwachtingen van een zone (RFC 3339, standaard de laatste 48 uur, hoogstens 31 dagen): per verwachting `issued_at`, `kind` (`prognosis`: met het referentieplan; `strategy`: een strategie van het advies), `strategy`, de revisies van de invoer (`weather` met `revision`, `issued_at` en `source`; `profile_revision`; `price_revision`), `plan`, `series` (mediaan, conservatief en gunstig scenario per kwartier, `show` per kwartier, de comfortdoelen), `expected_kwh`, `expected_cost`, `gate` en `horizon_end`, en na de horizon `outcome` (`executed`: `advised`, `reference`, `other` of `unknown`; `temp_err` (verwacht min gemeten, °C) en `band_hits` per horizon, `target_hit`, `measured_kwh`, `measured_cost`, `coverage`). Een verwachting wordt hoogstens één keer per uur per zone vastgelegd en 180 dagen bewaard; er staat nooit een "besparing" in |
+| `GET /api/thermal/zones/{id}/quality` | hoe de verwachtingen uitkwamen: per horizon (1/3/6/12/24 u) `n`, `mae`, `bias` en `coverage` (deel van de metingen binnen de band), `target_hit` (deel van de comfortdoelen gehaald waar het conservatieve scenario dat verwachtte), `calibrated` (pas bij minstens 30 beoordeelde verwachtingen, een banddekking van 75–90 % en minstens 95 % doelen gehaald; anders `reason`) en de `backtest` van het profiel |
 | `GET /api/settings/entsoe` | of er een ENTSO-E-token is ingesteld (het token zelf nooit) |
-| `GET /api/settings/forecast` | de percentages van de prognose: `settings` (eigen waarden; ontbrekend = automatisch), `defaults`, `stations` (de KNMI-weerstations), `weather` (het gekozen station, de opgehaalde dagen en of er genoeg zijn: `ready`), en per prognose (`used.electricity`, `.water`, `.heating`) de gebruikte percentages (`key`, `pct`, `source`: `computed`/`default`/`setting`, `auto` bij een eigen waarde, `months`) of waarom er geen prognose is (`error`) |
-| `PUT /api/settings/forecast` | eigen waarden opslaan, bijv. `{"period_min_pct": 85, "trend": false, "gas_pct": 6, "weather_station": 370}` (`"weather": false` zet de weercorrectie uit); `{}` zet alles terug op automatisch; geeft hetzelfde als `GET` |
+| `GET /api/settings/forecast` | de percentages van de prognose: `settings` (eigen waarden; ontbrekend = automatisch), `defaults`, `stations` (de KNMI-weerstations), `weather` (het gekozen station, de opgehaalde dagen en of er genoeg zijn: `ready`; `forecast` en `hours`: de verversstatus van de weersverwachting en van de KNMI-uurmetingen, met `state` `ok`, `needs_key` (het KNMI vraagt een sleutel), `error` of `off`, het laatst gemeten uur `last` en bij een geweigerde sleutel `key_error`; `day_data`: hetzelfde voor de daggegevens, zie `GET /api/settings/knmi`; `attribution`), en per prognose (`used.electricity`, `.water`, `.heating`) de gebruikte percentages (`key`, `pct`, `source`: `computed`/`default`/`setting`, `auto` bij een eigen waarde, `months`) of waarom er geen prognose is (`error`) |
+| `PUT /api/settings/forecast` | eigen waarden opslaan, bijv. `{"period_min_pct": 85, "trend": false, "gas_pct": 6, "weather_station": 370}` (`"weather": false` zet de weercorrectie uit, `"weather_forecast": false` de weersverwachting, `"weather_alerts": false` de weerwaarschuwingen); `{}` zet alles terug op automatisch; geeft hetzelfde als `GET` |
+| `GET /api/settings/knmi` | of er een sleutel voor het KNMI Data Platform is ingesteld (`configured`, de sleutel zelf nooit), `day_data` (de daggegevens: `state` `ok`, `needs_key`, `error` of `off`, `source` van de laatste dag (`knmi-script` of `kdp`), `last`, `error`, `key_error` als het platform de sleutel weigerde of faalde) en `hours` (de uurmetingen, zie `GET /api/settings/forecast`) |
+| `PUT /api/settings/knmi` | `{"key": "..."}` de sleutel van het KNMI Data Platform instellen (zonder spaties, hoogstens 1000 tekens); `""` verwijdert hem. Dagen en uren worden daarna opnieuw opgehaald |
 | `PUT /api/settings/entsoe` | `{"token": "..."}` instellen na controle bij ENTSO-E; `""` verwijdert het |
 | `GET /api/settings/access` | toegang op afstand: Tailscale aan/uit, extra hostnamen, Tailscale-adressen van deze computer |
 | `PUT /api/settings/access` | `{"tailscale": true, "hosts": ["pc.tail1234.ts.net"]}`; via Tailscale alleen beperken, niet uitbreiden |

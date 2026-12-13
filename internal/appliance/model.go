@@ -13,6 +13,8 @@ package appliance
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/bytebanger-nl/homeenergywatch/internal/plugin"
 )
 
 // Type is the kind of appliance; it decides how its use is learned.
@@ -103,11 +105,11 @@ const (
 func observed(origin string) bool { return origin == EventMeasured || origin == EventActivity }
 
 // Modes of an activity moment: the majority of its activity source's mode
-// while it was on.
+// while it was on (plugin.MajorityMode).
 const (
-	ModeHeat  = "heat"
-	ModeCool  = "cool"
-	ModeOther = "other"
+	ModeHeat  = plugin.ModeHeat
+	ModeCool  = plugin.ModeCool
+	ModeOther = plugin.ModeOther
 )
 
 // User judgements of an event.

@@ -75,3 +75,23 @@ func TestDashboardLayoutAdviceMigration(t *testing.T) {
 		t.Fatalf("default: %v", l.Hidden)
 	}
 }
+
+// The weather tile (#181) is visible by default: neither the default layout
+// nor a layout saved before the tile existed hides it, a stored choice to hide
+// it is kept, and the layout check accepts its key.
+func TestDashboardLayoutWeatherTile(t *testing.T) {
+	if l := effectiveLayout(keyLists{}); slices.Contains(l.Hidden, "weather") {
+		t.Fatalf("default hides weather: %v", l.Hidden)
+	}
+	old := keyLists{Order: []string{"import", "devices"}, Hidden: []string{"peak"}}
+	if l := effectiveLayout(old); slices.Contains(l.Hidden, "weather") {
+		t.Fatalf("old layout hides weather: %v", l.Hidden)
+	}
+	hid := keyLists{Order: []string{"import", "weather"}, Hidden: []string{"weather"}}
+	if err := checkDashboardLayout(hid); err != nil {
+		t.Fatalf("weather key refused: %v", err)
+	}
+	if l := effectiveLayout(hid); !slices.Contains(l.Hidden, "weather") {
+		t.Fatalf("hidden choice lost: %v", l.Hidden)
+	}
+}
