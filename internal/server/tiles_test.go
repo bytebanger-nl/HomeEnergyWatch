@@ -190,3 +190,45 @@ func TestDashboardTileStyleAndOptions(t *testing.T) {
 		}
 	}
 }
+
+// The vane view is an option of a device's status and control items (off by
+// default, so older tiles stay as they were); other items drop it.
+func TestTileShowVanes(t *testing.T) {
+	known := func(id string) bool { return id == "d1" }
+	manual := func(id int64) bool { return id == 7 }
+	b := tileBody{Name: "Flap", Items: []TileItem{
+		{Type: "control", Device: "d1", Control: "swing_ud", ShowVanes: true},
+		{Type: "status", Device: "d1", Metric: "swing_lr", ShowVanes: true},
+		{Type: "value", Device: "d1", Metric: "indoor", ShowVanes: true},
+		{Type: "chart", Series: []TileSeries{{Device: "d1", Metric: "indoor"}}, ShowVanes: true},
+		{Type: "control", Rule: 7, ShowVanes: true},
+		{Type: "control", Device: "d1", Control: "power"},
+		{Type: "status", Device: "d1", ShowVanes: true},
+		{Type: "control", Device: "d1", Control: "fan", ShowVanes: true},
+		{Type: "control", Device: "d1", ShowVanes: true},
+	}}
+	got, err := b.check(known, manual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"type":"control","device":"d1","control":"swing_ud","show_vanes":true},` +
+		`{"type":"status","device":"d1","metric":"swing_lr","show_vanes":true},` +
+		`{"type":"value","device":"d1","metric":"indoor"},` +
+		`{"type":"chart","series":[{"device":"d1","metric":"indoor"}],"hours":24},` +
+		`{"type":"control","rule":7},` +
+		`{"type":"control","device":"d1","control":"power"},` +
+		`{"type":"status","device":"d1","show_vanes":true},` +
+		`{"type":"control","device":"d1","control":"fan","show_vanes":true},` +
+		`{"type":"control","device":"d1","show_vanes":true}]`
+	if string(got.Items) != want {
+		t.Fatalf("items\n%s\nwant\n%s", got.Items, want)
+	}
+	// without the vanes a status still needs its metric
+	if _, err := (tileBody{Name: "x", Items: []TileItem{{Type: "status", Device: "d1"}}}).check(known, manual); err == nil || !strings.Contains(err.Error(), "status") {
+		t.Fatalf("status without metric: %v", err)
+	}
+	// and a control item its control
+	if _, err := (tileBody{Name: "x", Items: []TileItem{{Type: "control", Device: "d1"}}}).check(known, manual); err == nil || !strings.Contains(err.Error(), "bediening") {
+		t.Fatalf("control without control: %v", err)
+	}
+}

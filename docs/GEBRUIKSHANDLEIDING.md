@@ -1026,13 +1026,25 @@ afstand en de versie van de gateway staan onder
 Dit tabblad verschijnt zodra je een plugin-apparaat hebt (zie
 [Instellingen](#10-instellingen)): een kaart per tado-kamer,
 HomeKit-thermostaat, airco, Tuya-apparaat, thuisbatterij of ista-radiator.
-De kaarten staan in groepen per soort, net als de onderdelen bij
-Automatisering, met bij elke groep hoeveel apparaten er zijn en hoeveel
-daarvan offline zijn. Een kaart is zo hoog als wat erop staat.
 
-![Klimaat Plugins: groepen voor tado, de airco, Tuya en ista](img/handleiding/klimaat.png)
+Links staat hetzelfde menu als bij Instellingen en Automatisering: een
+zoekveld, **Alle apparaten** en per soort (tado, HomeKit, airco, Tuya, ista)
+de apparaten. Bij elk apparaat zie je met een bolletje en een korte tekst
+hoe het ervoor staat: groen *Online* met de kamertemperatuur, rood *Offline*
+met wanneer het laatst bijgewerkt is, of *Nog geen meting* en
+*Uitgeschakeld* met een open bolletje. Kies je een apparaat, dan staat rechts
+zijn kaart. **Alle apparaten** (op een computer ook als je nog niets koos)
+toont alle kaarten in groepen per soort, met bij elke groep hoeveel
+apparaten er zijn en hoeveel daarvan offline zijn. Een kaart is zo hoog als
+wat erop staat. Nieuwe metingen komen er vanzelf bij, zonder dat je keuze,
+wat je invult of waar je gescrold bent verandert.
 
-![Een airco-kaart met de kamertemperatuur, de ingestelde temperatuur, de bediening en het verbruik van de gekoppelde tussenstekker](img/handleiding/klimaat-airco.png)
+![Klimaat Plugins: links het menu per soort, rechts alle kaarten](img/handleiding/klimaat.png)
+
+![Een gekozen airco: de kamertemperatuur, de ingestelde temperatuur, de bediening, de flappen en het verbruik van de gekoppelde tussenstekker](img/handleiding/klimaat-airco.png)
+
+Op een telefoon zie je eerst het menu; tik een apparaat aan en met *‹ Alle
+klimaatapparaten* kom je terug (zie [Op je telefoon](#11-op-je-telefoon)).
 
 - **De kop**: de naam, *Online* of *Offline* en, als het apparaat aan en uit
   kan, de schakelaar.
@@ -1043,8 +1055,8 @@ daarvan offline zijn. Een kaart is zo hoog als wat erop staat.
 - **De standen** in kleur: oranje voor aan of verwarmen, blauw voor koelen.
   De overige waarden staan eronder in een lijst; wat al bij de bediening
   staat, zie je niet nog eens.
-- **De bediening** (alleen als bediening is toegestaan): modus, ventilator
-  en flappen. Een keuze uit een paar standen (zoals *Schema*, *Handmatig*,
+- **De bediening** (alleen als bediening is toegestaan): modus en ventilator.
+  Een keuze uit een paar standen (zoals *Schema*, *Handmatig*,
   *Uit* bij tado) is een rij knoppen, een langere lijst is een keuzelijst.
   Een kaart krijgt alleen de bediening die het apparaat kent. Is een waarde
   onbekend, dan staat er *–*; is het apparaat offline, dan is de bediening
@@ -1054,6 +1066,8 @@ daarvan offline zijn. Een kaart is zo hoog als wat erop staat.
   van 3)…*, en in rood als het niet lukte. Dat geldt ook voor de schakelaar
   van een tussenstekker en voor wat een automatisering bedient; geef je zelf
   een nieuwe opdracht, dan gaat die voor.
+- **De flappen** van een airco staan als tekening op de kaart (zie
+  [Flapstand](#flapstand)).
 - **Meter koppelen**: meet een tussenstekker of kWh-meter dit apparaat, koppel
   hem dan. De tegel toont dan het vermogen, het verbruik en de kosten van
   vandaag. Zitten meerdere apparaten op één groep, kies dan bij elk dezelfde
@@ -1067,6 +1081,46 @@ daarvan offline zijn. Een kaart is zo hoog als wat erop staat.
   de gekoppelde meter.
 
 ![Historie van de ingestelde temperatuur en het vermogen van de gekoppelde meter](img/handleiding/klimaat-historie.png)
+
+### Flapstand
+
+De flappen van een airco zie je als tekening in plaats van als tekst. Links
+de flap **boven/onder**, van opzij gezien: de airco aan de muur, de flap en
+de stippellijn van de lucht. Rechts de flap **links/rechts**, van bovenaf
+gezien: de muur bovenaan, de airco eronder en de lucht de kamer in.
+Bovenaan elke tekening staat de stand in woorden.
+
+![De flap boven/onder op Hoog en de flap links/rechts die zwenkt](img/handleiding/klimaat-flap.png)
+
+- **Zwaaien**: de flap beweegt heen en weer en het vlak laat zien hoe ver.
+  Heb je in je systeem *Beweging beperken* aan, dan staat alleen het vlak er.
+- **Breed** blaast naar beide kanten, **Smal** naar het midden.
+- **3D auto**: staat dit aan, dan richt de airco de luchtstroom zelf. De
+  tekening toont dan geen vaste flap maar het hele bereik met *auto*, en
+  bovenaan *Automatisch*; de stand die de airco het laatst meldde staat er
+  apart onder (*laatst gemeld: …*).
+- Meldt de airco een stand niet, dan staat er *onbekend* en een vraagteken,
+  nooit een stand die hij niet meldde.
+- Is de airco **offline** (of komt er geen meting meer), dan staat boven de
+  tekening *Offline: laatst bekende flapstand, bijgewerkt …*: wat je ziet is
+  de laatste stand die hij meldde, met hoe oud die is. Is er nog nooit een
+  meting geweest, dan staat er *Nog geen meting*. Kiezen kan dan niet.
+
+![Met 3D auto aan: het hele bereik als auto, de laatst gemelde stand apart](img/handleiding/klimaat-flap-auto.png)
+
+Mag je bedienen (zie [Instellingen](#10-instellingen)), dan kies je een vaste
+stand door op een rondje in de tekening te klikken of te tikken; het gevulde
+rondje is de stand van nu. Met het toetsenbord ga je met de pijltjes naar een
+rondje en kies je met Enter of de spatiebalk. *Zwaaien*, *Breed* en *Smal*
+zijn knoppen onder de tekening; 3D auto is een schakelaar. Tot de airco de
+nieuwe stand meldt, blijft de gemelde stand staan en staat de gevraagde
+stand gestippeld ernaast, met *gevraagd: …* en *Bezig…* eronder; lukt het
+niet, dan zie je dat in rood. Een vaste stand kiezen zet 3D auto uit (Zwaaien
+niet); met 3D auto aan kun je daarvoor ook de vaste stand kiezen die de airco
+het laatst meldde. Per airco loopt één opdracht tegelijk: tot die klaar is,
+wacht de rest van de flapbediening.
+Zonder bediening kijk je alleen, en een tegel die alleen kijkt toont nooit
+een gevraagde stand, alleen wat de airco meldde.
 
 ### Thuisbatterij
 
@@ -1119,6 +1173,19 @@ maak je een eigen tegel voor het [dashboard](#eigen-tegels-klimaattegels).
   krijgt een schakelaar of de knop *Uitvoeren*, met eronder wat hij doet
   (bijvoorbeeld *Regelt: …*) en, als hij regelt, het doel met − en +. De
   marge stel je in bij Automatisering.
+- **Ook de flapstand als tekening** (bij een status of bediening van een
+  airco, standaard uit): het onderdeel toont dan ook de
+  [flaptekening](#flapstand), onder de status of bediening die je koos
+  (bijvoorbeeld de ventilator). De flappen en 3D auto staan dan alleen in de
+  tekening, niet nog eens als keuzelijst. Wil je alleen de flappen, kies dan
+  bij de status of bediening *Geen (alleen de flapstand)*. Bij een bediening
+  kies je de stand in de tekening (als je mag bedienen; anders staat eronder
+  dat de bediening uit staat), bij een status kijk je alleen. Kies je daarna
+  een apparaat zonder flappen of een actie, dan gaat de optie uit en kies je
+  weer een status of bediening. Bestaande tegels blijven zoals ze waren.
+
+![Een dashboardtegel met de ventilator en de flapstand als tekening](img/handleiding/dash-flap.png)
+
 - **+ CV-ketel**: de grafiek van [CV-ketel](#cv-ketel) (gas naast de
   warmtevraag van tado) over vandaag (vanaf middernacht), 6 uur, 24 uur of 7
   dagen, met een eigen naam als je wilt. Alleen met een slimme meter met gas en tado.
@@ -1297,6 +1364,7 @@ huis heb je https nodig; zie
   <img src="img/handleiding/tel-dashboard.png" alt="Het dashboard op een telefoon" width="240">
   <img src="img/handleiding/tel-kosten.png" alt="Verbruik en Kosten op een telefoon" width="240">
   <img src="img/handleiding/tel-klimaat.png" alt="Een airco op een telefoon" width="240">
+  <img src="img/handleiding/tel-klimaat-menu.png" alt="Het menu van Klimaat Plugins op een telefoon" width="240">
 </p>
 
 - De tabbladen lopen door over meerdere regels; op de telefoon scrollen ze mee

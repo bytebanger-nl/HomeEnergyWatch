@@ -19,9 +19,17 @@
 //           manual action (an automation started by hand, actions.js): its
 //           switch or button, what it is doing and, when it regulates, its
 //           target
+//
+// A status or control item of a device with vanes (an air conditioner) may
+// also show them as drawings (show_vanes, off by default; the vane view of
+// vaneview.js, the same as on Klimaat): settable on a control item (only
+// with control allowed), only shown on a status item. It is an addition:
+// the item's own status or control stays, without the vane controls the
+// drawing already shows; an item without one shows only the vanes.
 import { state } from "./app.js";
 import { lineChart, sparkline } from "./charts.js";
-import { controlPanel, fmtMetric } from "./klimaat.js";
+import { controlPanel, vaneView, fmtMetric } from "./klimaat.js";
+import { hasVanes, tileVanes, setTileVanes, retargetTileItem, tileItemEmpty } from "./vaneview.js";
 import { actionControl, manualActions, refreshRules, watchRules } from "./actions.js";
 import { boilerView, gasMeter, hasBoiler } from "./boiler.js";
 import { runStatus, tuneRow } from "./rules.js";
@@ -221,10 +229,15 @@ function statusItem(it) {
   const label = h("span", { class: "my-tile-status-name" });
   const chip = h("span", { class: "tone-chip" });
   const missing = absent();
-  const row = h("div", { class: "my-tile-status" }, label, chip);
-  const node = h("div", { class: "my-tile-item" }, missing.node, row);
+  const row = h("div", { class: "my-tile-status", hidden: !it.metric });
+  const vanes = vanePart(it, !it.metric);
+  row.append(label, chip);
+  const node = h("div", { class: "my-tile-item" }, missing.node, row, vanes?.node);
   const draw = () => {
-    if (!missing.check(!!device(it.device), [row])) return;
+    if (!missing.check(!!device(it.device), [row, vanes?.node].filter(Boolean))) return;
+    vanes?.draw(device(it.device));
+    row.hidden = !it.metric;
+    if (!it.metric) return;
     label.textContent = it.label || deviceName(it.device);
     const m = metricOf(it.device, it.metric);
     const m2 = it.metric2 ? metricOf(it.device, it.metric2) : null;
@@ -361,20 +374,49 @@ function actionItem(it) {
   return { node, update: () => {}, stop };
 }
 
+/**
+ * The vanes of an item's device as drawings (vaneview.js), or null when the
+ * item does not show them (tileVanes). titled: the item shows nothing else,
+ * so the drawing gets the item's name.
+ */
+function vanePart(it, titled) {
+  const tv = tileVanes(it);
+  if (!tv.vanes) return null;
+  const view = vaneView({ readOnly: tv.readOnly });
+  const label = h("div", { class: "my-tile-label", hidden: !titled });
+  const hint = h("div", { class: "muted small", hidden: true });
+  const node = h("div", { class: "my-tile-vanes" }, label, view.node, hint);
+  return {
+    node,
+    draw(d) {
+      label.textContent = (it.label || "Flapstand") + (it.show_device ? ` · ${deviceName(it.device)}` : "");
+      view.draw(d);
+      hint.hidden = !view.node.hidden;
+      hint.textContent = `${deviceName(it.device)} meldt geen flapstand.`;
+    },
+  };
+}
+
 function controlItem(it) {
   if (it.rule) return actionItem(it);
-  // the tile's own name, else the control's; "Modus · Airco" with the device name
-  const panel = controlPanel(it.control, {
+  // the tile's own name, else the control's; "Modus · Airco" with the device name;
+  // the vane controls are left to the drawing when the item shows it
+  const tv = tileVanes(it);
+  const panel = it.control ? controlPanel(it.control, {
     label: (c) => (it.label || c.label) + (it.show_device ? ` · ${deviceName(it.device)}` : ""),
-  });
+    omit: tv.omit,
+  }) : null;
+  const vanes = vanePart(it, !panel || !!tv.omit({ key: it.control }));
   const hint = h("div", { class: "muted small", hidden: true });
   const missing = absent();
-  const node = h("div", { class: "my-tile-item" }, missing.node, panel.node, hint);
+  const node = h("div", { class: "my-tile-item" }, missing.node, panel?.node, vanes?.node, hint);
   const draw = () => {
     const d = device(it.device);
-    if (!missing.check(!!d, [hint])) { panel.node.hidden = true; return; }
-    panel.draw(d);
-    hint.hidden = !panel.node.hidden;
+    if (!missing.check(!!d, [hint, vanes?.node].filter(Boolean))) { if (panel) panel.node.hidden = true; return; }
+    panel?.draw(d);
+    vanes?.draw(d);
+    // "bediening staat uit": for the item's own control, and for the drawing when it can only show
+    hint.hidden = !tv.controlOff(d);
     hint.replaceChildren(`${deviceName(it.device)}: bediening staat uit of is er niet (`,
       h("a", { href: "#/instellingen" }, "Instellingen → Plugins"), ").");
   };
@@ -435,11 +477,19 @@ export function tileEditor(tile, opts = {}) {
         smallBtn("↓", "Omlaag", () => move(1), i === n - 1),
         smallBtn("✕", "Verwijderen", () => { draft.items.splice(i, 1); draw(); })));
     const fields = [];
-    const check = (key, text) => {
+    const check = (key, text, after) => {
       const box = h("input", { type: "checkbox", checked: !!it[key] });
-      box.addEventListener("change", () => { it[key] = box.checked; });
+      box.addEventListener("change", () => { it[key] = box.checked; after?.(); });
       return h("label", { class: "check" }, box, text);
     };
+    // a device with vanes: also show them as drawings (off by default); a vane
+    // control chosen for the item is then left to the drawing
+    const vaneOption = (x) => (hasVanes(device(x.device)) || x.show_vanes
+      ? h("div", { class: "my-tile-options" }, check("show_vanes", x.type === "control" ? "Ook de flapstand als tekening (kiezen in de tekening)" : "Ook de flapstand als tekening", () => {
+        setTileVanes(x, x.show_vanes);
+        draw();
+      }))
+      : null);
     if (it.type === "value") {
       // what the device is set to, next to the value: "18,2 °C → 20,0 °C"
       const target = metricSelect(it.device, it.target, (v) => { it.target = v; }, true);
@@ -457,12 +507,16 @@ export function tileEditor(tile, opts = {}) {
     } else if (it.type === "status") {
       const second = metricSelect(it.device, it.metric2, (v) => { it.metric2 = v; }, true);
       second.options[0].textContent = "Geen";
+      // with the vanes drawn the status itself is optional
+      const first = metricSelect(it.device, it.metric, (v) => { it.metric = v; });
+      if (it.show_vanes) first.options[0].textContent = "Geen (alleen de flapstand)";
       fields.push(
         h("div", { class: "row" },
-          deviceSelect(it.device, (v) => { it.device = v; it.metric = ""; it.metric2 = ""; draw(); }),
-          metricSelect(it.device, it.metric, (v) => { it.metric = v; })),
+          deviceSelect(it.device, (v) => { retargetTileItem(it, { id: v, d: device(v) }); draw(); }),
+          first),
         h("label", { class: "field" }, "Met waarde (optioneel)", second),
-        labelInput(it, "standaard de naam van het apparaat"));
+        labelInput(it, "standaard de naam van het apparaat"),
+        vaneOption(it));
     } else if (it.type === "chart") {
       it.series = it.series?.length ? it.series : [{ device: "", metric: "" }];
       it.series.forEach((s, k) => {
@@ -506,7 +560,7 @@ export function tileEditor(tile, opts = {}) {
         !it.rule && it.device && !device(it.device) ? h("option", { value: it.device, selected: true }, "(bestaat niet meer)") : null);
       pick.addEventListener("change", () => {
         const v = pick.value;
-        if (v.startsWith("rule:")) { it.rule = Number(v.slice(5)); it.device = ""; it.control = ""; } else { delete it.rule; it.device = v; it.control = ""; }
+        retargetTileItem(it, v.startsWith("rule:") ? { rule: Number(v.slice(5)) } : { id: v, d: device(v) });
         draw();
       });
       if (it.rule) {
@@ -516,15 +570,16 @@ export function tileEditor(tile, opts = {}) {
         return h("div", { class: "my-tile-item editing" }, head, ...fields);
       }
       const d = device(it.device);
-      const controls = (d?.controls || []).filter((c) => !c.hidden);
+      const controls = tileVanes(it).controls(d);
       const sel = h("select", { class: "select", "aria-label": "Bediening", disabled: !it.device },
-        h("option", { value: "" }, controls.length || !it.device ? "Kies een bediening" : "Bediening staat uit"),
+        h("option", { value: "" }, it.show_vanes ? "Geen (alleen de flapstand)" : controls.length || !it.device ? "Kies een bediening" : "Bediening staat uit"),
         ...controls.map((c) => h("option", { value: c.key, selected: c.key === it.control }, c.label)),
         it.control && !controls.some((c) => c.key === it.control) ? h("option", { value: it.control, selected: true }, it.control) : null);
       sel.addEventListener("change", () => { it.control = sel.value; });
       fields.push(h("div", { class: "row" }, pick, sel),
         labelInput(it, "bijv. Airco woonkamer"),
-        h("div", { class: "my-tile-options" }, check("show_device", "Apparaatnaam tonen")));
+        h("div", { class: "my-tile-options" }, check("show_device", "Apparaatnaam tonen")),
+        vaneOption(it));
       if (!plugins().some((x) => (x.controls || []).length) && !actions.length) {
         fields.push(h("div", { class: "muted small" }, "Geen enkel apparaat heeft bediening aan. Zet die aan onder ", h("a", { href: "#/instellingen" }, "Instellingen → Plugins"), ", of maak een handmatige actie onder Automatisering."));
       }
@@ -533,6 +588,13 @@ export function tileEditor(tile, opts = {}) {
   }
 
   async function save() {
+    // the gateway refuses these too; said here before sending
+    const empty = draft.items.findIndex(tileItemEmpty);
+    if (empty >= 0) {
+      msg = `Onderdeel ${empty + 1}: ${draft.items[empty].type === "status" ? "kies wat de status laat zien" : "kies een bediening"}`;
+      draw();
+      return;
+    }
     busy = true; msg = ""; draw();
     try {
       const saved = await tilesApi.save(draft);

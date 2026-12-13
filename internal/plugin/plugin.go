@@ -141,6 +141,11 @@ type Metric struct {
 	// Mode: for a RoleMode value, whether that mode heats (ModeHeat) or
 	// cools (ModeCool); "" for other modes (fan, dry, auto).
 	Mode string `json:"-"`
+	// Choice: for a text value that is one of the options of the control
+	// on this metric, that option's value (the metric shows its label).
+	// The PWA reads it to place a value without the controls (control
+	// not allowed), e.g. a vane position.
+	Choice string `json:"choice,omitempty"`
 }
 
 // What a mode does (Metric.Mode).

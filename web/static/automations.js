@@ -11,6 +11,7 @@
 import { state, subscribe } from "./app.js";
 import { h, api, ago, onOffSwitch } from "./util.js";
 import { iconSpan } from "./icons.js";
+import { navRow, placeRows, filterRows } from "./sidenav.js";
 import { actionControl } from "./actions.js";
 import { ruleState, copyOf, ruleKey } from "./ruleview.js";
 import {
@@ -71,21 +72,10 @@ function automationNav() {
   const auto = group("bolt", "Automatische regels");
   const manual = group("hand", "Handmatige acties");
   const node = h("nav", { class: "settings-nav auto-nav", "aria-label": "Automatiseringen" }, newLink, search, stale, status, none, auto.box, manual.box);
-  const rows = new Map(); // id -> {li, a, dot, name, text, words}
+  const rows = new Map(); // id -> navRow
 
   const filter = () => {
-    const q = query.trim().toLowerCase();
-    let any = false;
-    for (const g of [auto, manual]) {
-      let shown = 0;
-      for (const li of g.ul.children) {
-        const match = !q || li.dataset.words.includes(q);
-        li.hidden = !match;
-        if (match) shown++;
-      }
-      g.box.hidden = shown === 0;
-      any ||= shown > 0;
-    }
+    const any = filterRows([auto, manual], query);
     none.hidden = any || !rows.size;
   };
   search.addEventListener("input", () => { query = search.value; filter(); });
@@ -98,28 +88,16 @@ function automationNav() {
       seen.add(r.id);
       let row = rows.get(r.id);
       if (!row) {
-        const dot = h("span", { class: "auto-dot" });
-        const name = h("span", { class: "auto-row-name" });
-        const text = h("small", { class: "auto-row-status" });
-        const a = h("a", { href: `${ROUTE}/${r.id}` }, dot, h("span", { class: "auto-row-text" }, name, text));
-        a.addEventListener("click", () => { focusBack = null; });
-        row = { li: h("li", {}, a), a, dot, name, text };
+        row = navRow(`${ROUTE}/${r.id}`);
+        row.a.addEventListener("click", () => { focusBack = null; });
         rows.set(r.id, row);
       }
       const st = rowStatus(r);
-      row.dot.dataset.tone = st.tone;
-      if (row.name.textContent !== r.name) row.name.textContent = r.name;
-      if (row.text.textContent !== st.text) row.text.textContent = st.text;
-      row.li.dataset.words = `${r.name} ${st.text}`.toLowerCase();
-      if (r.id === selected) row.a.setAttribute("aria-current", "page");
-      else row.a.removeAttribute("aria-current");
+      row.set({ tone: st.tone, title: r.name, status: st.text, current: r.id === selected });
       (r.manual ? order.manual : order.auto).push(row.li);
     }
     for (const [id, row] of rows) if (!seen.has(id)) { row.li.remove(); rows.delete(id); }
-    for (const [g, lis] of [[auto, order.auto], [manual, order.manual]]) {
-      // only move what is out of place: moving a focused row would take its focus
-      lis.forEach((li, i) => { if (g.ul.children[i] !== li) g.ul.insertBefore(li, g.ul.children[i] || null); });
-    }
+    for (const [g, lis] of [[auto, order.auto], [manual, order.manual]]) placeRows(g.ul, lis);
     status.textContent = list.length ? "" : "Nog geen automatiseringen. Begin met een voorbeeld of maak een nieuwe automatisering.";
     filter();
   };

@@ -22,7 +22,11 @@ they can be made again after a UI change.
    `sim@example.org` / `sim`, all radiators added, contracts for 2025/26 with
    a settlement and 2026/27 with an advance), control allowed for the living
    room air conditioner, the alerts and automations, and a few own dashboard
-   tiles. Pair the battery after every restart of the simulator (Apparaten →
+   tiles. `dash-flap` needs a tile *Flapstand airco* with one item: Bediening
+   of the living room air conditioner, *Ventilator*, with *Ook de flapstand
+   als tekening* ticked; `klimaat-flap` is taken with that unit's flap
+   boven/onder on *Hoog*, links/rechts on *Zwaaien* and 3D auto off, and
+   `klimaat-flap-auto` the same with 3D auto on (switch it off again after). Pair the battery after every restart of the simulator (Apparaten →
    Koppelen). `bat-automatisering` also needs the plugin *Thuisbatterij (via
    P1-meter)* with control allowed (add the P1's API v2 on port 18443 by hand
    and pair it first); it opens the example from *Nieuwe automatisering*.

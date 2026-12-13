@@ -1,8 +1,13 @@
-// Klimaat view: one card per plugin device (tado, HomeKit, MHI, Tuya, ista,
-// ...), grouped by plugin type, in the design of Automatisering (a head with
-// the name, a state pill and the on/off switch; boxes for what is measured,
-// what is set and the energy). The tab is only shown in the nav when there is
-// at least one plugin device.
+// Klimaat view: the side menu of Instellingen and Automatisering (#189) with
+// the plugin devices (tado, HomeKit, MHI, Tuya, ista, ...) grouped by plugin
+// type, each with its state, and on the right the chosen device's card, or
+// all cards by type ("Alle apparaten", a desktop's default). A phone shows
+// the menu first and a device with "‹ Alle klimaatapparaten" back, like
+// Instellingen. A card is in the design of Automatisering (a head with the
+// name, a state pill and the on/off switch; boxes for what is measured, what
+// is set and the energy). Live updates change the menu and the cards in
+// place. The tab is only shown in the nav when there is at least one plugin
+// device.
 //
 // A card draws what the device reports, by its metrics and controls, so a new
 // type needs nothing here: the room temperature, the setpoint (with − and +
@@ -28,43 +33,71 @@
 // "Dashboardtegel maken" and "Op dashboard" (per device) open the editor of
 // the user's own dashboard tiles (tiles.js), the only place to make the
 // first one.
+//
+// An air conditioner's vanes (and 3D auto) are drawn by the vane view
+// (vaneview.js), where they can also be chosen; they are not repeated as
+// text or as controls on the card.
 import { state, subscribe, controlStatus, controlBusy, controlNote, applyControl } from "./app.js";
 import { lineChart } from "./charts.js";
 import { eur } from "./costs.js";
 import { tileEditor, tilesApi } from "./tiles.js";
 import { h, ago, fmt, power, energy, join, api, dates, metricTone, toneChip } from "./util.js";
-import { fmtMetric, typeRank, TYPE_ICON, cardValues, chipText, createControlPanel } from "./klimaatview.js";
+import { fmtMetric, typeRank, TYPE_ICON, cardValues, chipText, createControlPanel, deviceState, sendControl } from "./klimaatview.js";
+import { createVaneView, isVaneControl } from "./vaneview.js";
+import { navRow, placeRows, filterRows } from "./sidenav.js";
 import { iconSpan } from "./icons.js";
 import { outageLine } from "./outages.js";
 
 const COST_REFRESH_MS = 60e3;
 
-// sub is the id of one of the user's own tabs; without it the view shows
-// the devices on no own tab (all of them when there are no own tabs).
-export function renderKlimaat(view, sub) {
+const phone = window.matchMedia("(max-width: 640px)");
+
+// kept between two drawings of the route (the router draws the view anew on every hash change)
+let query = "";       // the search text of the menu
+let focusBack = null; // the device whose row gets the focus after "‹ Alle klimaatapparaten"
+
+// The route is #/klimaat/<tab>/<device>: tab is the id of one of the
+// user's own tabs, 0 (or nothing) for Klimaat itself, which shows the
+// devices on no own tab; device is the id of the device shown, or "alle"
+// for all of them. Without a device a desktop shows all of them and a
+// phone only the menu.
+export function renderKlimaat(view, sub, rest) {
   const tabId = Number(sub) || 0;
+  const base = `#/klimaat/${tabId}`;
+  const all = rest === "alle";
+  const chosen = rest && !all ? decodeURIComponent(rest) : null;
+  // all devices on the right: chosen, or a desktop's default
+  const showAll = () => all || (!chosen && !phone.matches);
+
   const groupsBox = h("div", { class: "klimaat-groups" });
   const empty = h("div", { class: "notice", hidden: true },
     tabId ? "Dit tabblad heeft geen apparaten. Kies het tabblad van een apparaat onder " : "Er zijn hier geen plugin-apparaten. Voeg ze toe onder ",
-    h("a", { href: "#/instellingen" }, "Instellingen → Plugins"), ".");
+    h("a", { href: "#/instellingen/plugins" }, "Instellingen → Plugins"), ".");
+  const missing = h("div", { class: "notice", hidden: true }, "Dit apparaat staat niet (meer) op dit tabblad. ", h("a", { href: base }, "Naar de lijst"));
   const dashBox = h("div", { class: "dash-editor", hidden: true });
   const bar = h("div", { class: "row klimaat-bar", hidden: true },
     h("button", { class: "btn-ghost", type: "button", onclick: () => openDashboardEditor(dashBox, []) }, "Dashboardtegel maken"),
     h("span", { class: "muted small" }, "Zet meetwaarden, grafieken of bediening op het dashboard."));
-  view.append(bar, dashBox, groupsBox, empty);
+  const nav = klimaatNav(base);
+  const back = h("a", { class: "settings-back", href: base }, "‹ Alle klimaatapparaten");
+  back.addEventListener("click", () => { focusBack = chosen; });
+  const root = h("div", { class: "settings klimaat-page", "data-open": rest ? "true" : null, hidden: true },
+    nav.node, h("div", { class: "settings-content" }, back, missing, groupsBox));
+  view.append(bar, dashBox, empty, root);
 
   const tiles = new Map(); // plugin device id -> tile
   const groups = new Map(); // plugin type -> group
   let types = []; // the plugin types of the gateway, in its order: {type, name}
   let gone = false;
+  let focused = false; // the chosen device's title got the focus once
   api("GET", "/api/plugins").then((res) => { if (gone) return; types = res.types || []; render(); }).catch(() => { /* the type itself as the name */ });
 
+  const typeName = (type) => types.find((t) => t.type === type)?.name || type;
   const render = () => {
     const devices = [...state.plugins.values()].filter((d) => (d.tab_id || 0) === tabId);
     empty.hidden = !state.loaded || devices.length > 0;
+    root.hidden = devices.length === 0;
     bar.hidden = state.plugins.size === 0;
-    const ids = devices.map((d) => d.id);
-    for (const [id, t] of tiles) if (!ids.includes(id)) { t.stop(); t.node.remove(); tiles.delete(id); }
     // one group per plugin type, in the gateway's order of types (unknown ones last)
     const byType = new Map();
     for (const d of devices) {
@@ -74,34 +107,141 @@ export function renderKlimaat(view, sub) {
     }
     const rank = (type) => typeRank(type, types);
     const order = [...byType.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-    for (const [type, g] of groups) if (!byType.has(type)) { g.node.remove(); groups.delete(type); }
+    const many = showAll();
+    nav.render(order.map((type) => ({ type, name: typeName(type), devices: byType.get(type) })),
+      many && !chosen ? "alle" : chosen, { allCurrent: all || (!chosen && !phone.matches) });
+    // on the right: all devices, the chosen one, or nothing (a phone's menu)
+    const shown = many ? devices : devices.filter((d) => d.id === chosen);
+    missing.hidden = !chosen || !state.loaded || shown.length > 0;
+    groupsBox.dataset.single = String(!many);
+    const ids = shown.map((d) => d.id);
+    for (const [id, t] of tiles) if (!ids.includes(id)) { t.stop(); t.node.remove(); tiles.delete(id); }
+    for (const [type, g] of groups) if (!shown.some((d) => (d.plugin_type || "") === type)) { g.node.remove(); groups.delete(type); }
     for (const type of order) {
+      const list = byType.get(type).filter((d) => ids.includes(d.id));
+      if (!list.length) continue;
       let g = groups.get(type);
       if (!g) { g = typeGroup(type); groups.set(type, g); }
-      const list = byType.get(type);
-      g.update(types.find((t) => t.type === type)?.name || type, list);
+      g.update(typeName(type), list);
       for (const d of list) {
         let t = tiles.get(d.id);
         if (!t) { t = pluginTile(d); tiles.set(d.id, t); }
         t.update(d);
-        g.grid.appendChild(t.node); // moves existing nodes into order
       }
-      groupsBox.appendChild(g.node);
+      // only what is out of place moves: moving a card would take its focus
+      placeRows(g.grid, list.map((d) => tiles.get(d.id).node));
     }
+    placeRows(groupsBox, order.filter((type) => groups.has(type)).map((type) => groups.get(type).node));
+    // a chosen device: its title gets the focus (screen readers announce it); back on the menu: its row
+    if (chosen && !focused && tiles.has(chosen)) { focused = true; tiles.get(chosen).focus(); }
   };
   const unsubscribe = subscribe((change) => {
-    if (change.type === "plugin" && tiles.has(change.id)) {
+    if (change.type === "plugin") {
       const d = state.plugins.get(change.id);
-      if (d && (d.tab_id || 0) === tabId && groups.has(d.plugin_type || "")) {
+      const here = d && (d.tab_id || 0) === tabId;
+      // a change of a device shown: in place; of another one in the menu: only its row
+      if (here && tiles.has(change.id)) {
         tiles.get(change.id).update(d);
-        groups.get(d.plugin_type || "").count();
-      } else render(); // moved to another tab or removed
+        groups.get(d.plugin_type || "")?.count();
+        nav.update(d);
+      } else if (here && nav.has(d.id) && !showAll()) nav.update(d);
+      else render(); // moved to another tab, added or removed
     }
     else if (change.type === "device") { for (const t of tiles.values()) t.meterChanged(change.id); }
-    else if (change.type === "plugin" || change.type === "plugins" || change.type === "snapshot" || change.type === "removed") render();
+    else if (change.type === "plugins" || change.type === "snapshot" || change.type === "removed") render();
   });
   render();
-  return () => { gone = true; unsubscribe(); for (const t of tiles.values()) t.stop(); };
+  if (!rest && focusBack != null) {
+    nav.rowLink(focusBack)?.focus();
+    focusBack = null;
+  }
+  // crossing the phone width: a desktop shows all devices when none is chosen
+  const onWidth = () => render();
+  phone.addEventListener("change", onWidth);
+  return () => { gone = true; unsubscribe(); phone.removeEventListener("change", onWidth); for (const t of tiles.values()) t.stop(); };
+}
+
+/**
+ * The menu of Klimaat (the side menu of Instellingen and Automatisering):
+ * "Alle apparaten", then a group per plugin type with its devices, each with
+ * its state (deviceState: online, offline with when it was last seen, not
+ * measured yet, switched off). Updated in place.
+ */
+function klimaatNav(base) {
+  const search = h("input", { type: "search", class: "settings-search", placeholder: "Zoeken in klimaat", "aria-label": "Zoeken in klimaatapparaten", value: query });
+  const none = h("p", { class: "muted auto-none", hidden: true }, "Geen apparaat gevonden.");
+  const allLink = h("a", { href: `${base}/alle` }, iconSpan("layout"), "Alle apparaten");
+  allLink.addEventListener("click", () => { focusBack = null; });
+  const groupsBox = h("div", { class: "klimaat-nav-groups" });
+  const node = h("nav", { class: "settings-nav auto-nav klimaat-nav", "aria-label": "Klimaatapparaten" },
+    search, none, h("div", { class: "settings-group" }, h("ul", {}, h("li", {}, allLink))), groupsBox);
+  const rows = new Map(); // device id -> navRow
+  const groups = new Map(); // plugin type -> {box, ul, title, count}
+  let current = null;
+
+  const filter = () => { none.hidden = filterRows([...groups.values()], query) || !rows.size; };
+  search.addEventListener("input", () => { query = search.value; filter(); });
+
+  const setRow = (row, d, name) => {
+    const st = deviceState(d);
+    const status = st.detail ? `${st.text} · ${st.detail}` : st.text;
+    row.set({ tone: st.tone, title: d.name || d.address, status, current: d.id === current,
+      words: `${d.name || d.address} ${d.plugin_name || ""} ${name} ${status}` });
+  };
+  const countText = (list) => {
+    const offline = list.filter((d) => d.reading && !d.reading.online).length;
+    return offline ? `${offline} offline` : "";
+  };
+
+  /** Draws the groups [{type, name, devices}] in this order; selected: the chosen device id, or "alle". */
+  const render = (list, selected, { allCurrent }) => {
+    current = selected;
+    if (allCurrent) allLink.setAttribute("aria-current", "page"); else allLink.removeAttribute("aria-current");
+    const seen = new Set();
+    const boxes = [];
+    for (const { type, name, devices } of list) {
+      let g = groups.get(type);
+      if (!g) {
+        const title = h("span", {});
+        const count = h("span", { class: "klimaat-nav-count" });
+        const ul = h("ul", {});
+        g = { ul, title, count, devices: [], box: h("div", { class: "settings-group" }, h("h3", {}, iconSpan(TYPE_ICON[type] || "puzzle"), title, count), ul) };
+        groups.set(type, g);
+      }
+      g.name = name;
+      g.devices = devices;
+      if (g.title.textContent !== name) g.title.textContent = name;
+      g.count.textContent = countText(devices);
+      const lis = devices.map((d) => {
+        seen.add(d.id);
+        let row = rows.get(d.id);
+        if (!row) {
+          row = navRow(`${base}/${encodeURIComponent(d.id)}`);
+          row.a.addEventListener("click", () => { focusBack = null; });
+          rows.set(d.id, row);
+        }
+        setRow(row, d, name);
+        return row.li;
+      });
+      placeRows(g.ul, lis);
+      boxes.push(g.box);
+    }
+    for (const [id, row] of rows) if (!seen.has(id)) { row.li.remove(); rows.delete(id); }
+    for (const [type, g] of groups) if (!list.some((x) => x.type === type)) { g.box.remove(); groups.delete(type); }
+    placeRows(groupsBox, boxes);
+    filter();
+  };
+  /** One device changed: its row and its group's count. */
+  const update = (d) => {
+    const row = rows.get(d.id);
+    const g = groups.get(d.plugin_type || "");
+    if (!row || !g) return;
+    g.devices = g.devices.map((x) => (x.id === d.id ? d : x));
+    g.count.textContent = countText(g.devices);
+    setRow(row, d, g.name);
+    filter();
+  };
+  return { node, render, update, has: (id) => rows.has(id), rowLink: (id) => rows.get(id)?.a };
 }
 
 /** A group of the cards of one plugin type: its name, how many devices and how many are offline. */
@@ -187,7 +327,7 @@ function stat(label) {
 function pluginTile(initial) {
   let d = initial;
   // the head, as on Automatisering: name, state and the on/off switch
-  const title = h("h3", { class: "klimaat-card-title" });
+  const title = h("h3", { class: "klimaat-card-title", tabindex: "-1" });
   const sub = h("div", { class: "muted small" });
   const dot = h("span", { class: "auto-dot" });
   const pillText = h("span", {});
@@ -215,8 +355,13 @@ function pluginTile(initial) {
     onclick: () => { if (dashBox.hidden) openDashboardEditor(dashBox, dashboardPreset(d)); else { dashBox.hidden = true; dashBox.replaceChildren(); } } }, "Op dashboard");
   const actions = h("div", { class: "plugin-tile-actions" }, meterBtn, sensorBtn, historyBtn, dashBtn);
   // the on/off switch in the head and the setpoint on top; the other controls below the states
+  // the vanes as drawings (vaneview.js); their controls are chosen in it
+  // the card's pill already says offline and since when
+  const vanes = vaneView({ freshness: false });
+  let hasVaneView = false;
   const controls = controlPanel(null, {
     segmented: true,
+    omit: (c) => hasVaneView && isVaneControl(c),
     slots: { head: headSwitch, hero: setSlot },
     slotOf: (c) => (c.kind === "switch" && c.key === onKey ? "head" : c.kind === "setpoint" && c.key === setKey ? "hero" : ""),
   });
@@ -224,7 +369,7 @@ function pluginTile(initial) {
   // how often it did not respond (shared with Apparaten); loaded again when it goes offline or comes back
   const outages = outageLine(initial.id);
   let wasOnline = !!(initial.reading && initial.reading.online);
-  const node = h("article", { class: "card plugin-tile klimaat-card" }, head, hero, chips, controls.node, details, usage,
+  const node = h("article", { class: "card plugin-tile klimaat-card" }, head, hero, chips, controls.node, vanes.node, details, usage,
     h("div", { class: "klimaat-card-foot" }, seen, outages.node), actions, editor, historyBox, dashBox);
 
   let meterKey = "";
@@ -242,12 +387,13 @@ function pluginTile(initial) {
     title.textContent = d.name || d.address;
     sub.textContent = d.plugin_name || "";
     // reachable, not reachable, or not measured yet; never a state it did not report
-    const st = !d.enabled ? ["off", "Uitgeschakeld"] : !d.reading ? ["off", "Nog geen meting"] : online ? ["ready", "Online"] : ["offline", "Offline"];
-    dot.dataset.tone = st[0];
-    pillText.textContent = st[1];
+    const st = deviceState(d);
+    dot.dataset.tone = st.tone;
+    pillText.textContent = st.text;
     node.dataset.online = String(online);
     drawValues();
     controls.draw(d);
+    vanes.draw(d);
     sensorBtn.textContent = d.sensor ? "Temperatuursensor wijzigen" : "Temperatuursensor koppelen";
     sensorBtn.hidden = !d.can_link_sensor || (sensorCandidates(d.id).length === 0 && !d.sensor);
     seen.textContent = d.last_seen ? "bijgewerkt " + ago(d.last_seen) : "";
@@ -268,6 +414,7 @@ function pluginTile(initial) {
     const v = cardValues(d);
     onKey = v.onKey;
     setKey = v.setKey;
+    hasVaneView = v.vanes;
     roomStat.set(v.roomM ? fmtMetric(v.roomM) : null, { label: v.roomLabel });
     setStat.set(v.setM ? fmtMetric(v.setM) : null, { hideValue: !!v.setKey });
     humStat.set(v.humM ? fmtMetric(v.humM) : null);
@@ -460,9 +607,11 @@ function pluginTile(initial) {
   function stop() { clearTimeout(costTimer); costSeq++; }
 
   update(d);
-  return { node, update, meterChanged, stop };
+  return { node, update, meterChanged, stop, focus: () => title.focus() };
 }
 
 /** The controls of a plugin device (klimaatview.js), on the command state of app.js; also used by the dashboard tiles. */
 export const controlPanel = createControlPanel({ controlStatus, controlBusy, controlNote, applyControl });
+/** The vanes of a plugin device as drawings (vaneview.js), on the same command state; also used by the dashboard tiles. */
+export const vaneView = createVaneView({ controlStatus, controlBusy, controlNote, send: (id, key, value) => sendControl(id, key, value, applyControl) });
 export { fmtMetric };

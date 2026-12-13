@@ -37,6 +37,11 @@ const (
 //     action (Rule, the id of an automation that starts by hand), shown as
 //     a switch or a button
 //
+// ShowVanes (status and control of a device, off by default) also shows the
+// device's vanes as a drawing (the PWA's vane view), next to the status or
+// the control, which are then optional (an item with only the vanes); the
+// drawing can set them on a control item when control is allowed.
+//
 // Label optionally replaces the metric's or control's own label.
 type TileItem struct {
 	Type       string       `json:"type"`
@@ -53,6 +58,7 @@ type TileItem struct {
 	ShowDevice bool         `json:"show_device,omitempty"`
 	ShowTrend  bool         `json:"show_trend,omitempty"`
 	ShowRange  bool         `json:"show_range,omitempty"`
+	ShowVanes  bool         `json:"show_vanes,omitempty"`
 }
 
 // TileSeries is one line in a chart item.
@@ -138,11 +144,13 @@ func (b tileBody) check(known func(string) bool, manual func(int64) bool) (store
 				return t, fmt.Errorf("onderdeel %d: kies een meetwaarde", n)
 			}
 			it.Control, it.Series, it.Hours, it.Metric2 = "", nil, 0, ""
+			it.ShowVanes = false
 		case "status":
 			if err := device(it.Device); err != nil {
 				return t, err
 			}
-			if it.Metric == "" {
+			// with the vanes drawn the metric is optional
+			if it.Metric == "" && !it.ShowVanes {
 				return t, fmt.Errorf("onderdeel %d: kies wat de status laat zien", n)
 			}
 			it.Control, it.Series, it.Hours, it.Target = "", nil, 0, ""
@@ -153,13 +161,14 @@ func (b tileBody) check(known func(string) bool, manual func(int64) bool) (store
 					return t, fmt.Errorf("onderdeel %d: onbekende actie", n)
 				}
 				it.Device, it.Control, it.Metric, it.Series, it.Hours, it.Metric2, it.Target = "", "", "", nil, 0, "", ""
-				it.ShowTrend, it.ShowRange = false, false
+				it.ShowTrend, it.ShowRange, it.ShowVanes = false, false, false
 				break
 			}
 			if err := device(it.Device); err != nil {
 				return t, err
 			}
-			if it.Control == "" {
+			// with the vanes drawn the control is optional (only the vanes)
+			if it.Control == "" && !it.ShowVanes {
 				return t, fmt.Errorf("onderdeel %d: kies een bediening", n)
 			}
 			it.Metric, it.Series, it.Hours, it.Metric2, it.Target = "", nil, 0, "", ""
@@ -183,7 +192,7 @@ func (b tileBody) check(known func(string) bool, manual func(int64) bool) (store
 				return t, fmt.Errorf("onderdeel %d: een periode van %d uur kan niet (6, 24 of 168)", n, it.Hours)
 			}
 			it.Device, it.Metric, it.Control, it.Metric2, it.Target = "", "", "", "", ""
-			it.ShowDevice, it.ShowTrend, it.ShowRange = false, false, false
+			it.ShowDevice, it.ShowTrend, it.ShowRange, it.ShowVanes = false, false, false, false
 		case "boiler":
 			switch {
 			case period == "today":
@@ -195,7 +204,7 @@ func (b tileBody) check(known func(string) bool, manual func(int64) bool) (store
 				return t, fmt.Errorf("onderdeel %d: een periode van %d uur kan niet (6, 24 of 168)", n, it.Hours)
 			}
 			it.Device, it.Metric, it.Control, it.Metric2, it.Target, it.Series = "", "", "", "", "", nil
-			it.ShowDevice, it.ShowTrend, it.ShowRange = false, false, false
+			it.ShowDevice, it.ShowTrend, it.ShowRange, it.ShowVanes = false, false, false, false
 		default:
 			return t, fmt.Errorf("onderdeel %d: onbekende soort %q (value, status, chart, control, boiler)", n, it.Type)
 		}

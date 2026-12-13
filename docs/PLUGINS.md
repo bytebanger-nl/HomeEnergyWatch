@@ -158,6 +158,13 @@ internal/plugin/
   zet ze op zijn meetwaarden (Tuya per datapuntcode: `switch`, `temp_set`,
   `temp_current`); `Manager.Roles(id)` geeft per rol de sleutel uit de
   laatste meting, waarmee het rapport de historie leest.
+- `Metric.Choice` (API `choice`): bij een tekstwaarde die een optie van de
+  bediening op die meetwaarde is, de waarde van die optie (de meetwaarde
+  toont het label). Zo kan de PWA een stand plaatsen ook zonder bediening
+  (bediening niet toegestaan). MHI zet het op `swing_ud` en `swing_lr`
+  (0 zwenken, dan de vaste standen; links/rechts 6 breed en 7 smal); de
+  flaptekening op *Klimaat Plugins* en het dashboard (`web/static/vaneview.js`)
+  leest de sleutels `swing_ud`, `swing_lr` en `entrust`, niet de plugin.
   `ProviderInfo.HeatHours` zegt hoe de verwarmde uren tellen: `on` (MHI: aan
   is aan), `meter` (Tuya: een minuut waarin de gekoppelde meter gemiddeld
   meer dan 50 W trok, `plugin.MeterOnW`) of `demand` (tado: warmtevraag > 0). Bij

@@ -39,6 +39,15 @@ export class Element extends Node {
   appendChild(c) { const n = toNode(c); n.parentNode = this; this.childNodes.push(n); return n; }
   append(...cs) { for (const c of cs) this.appendChild(c); }
   replaceChildren(...cs) { this.childNodes = []; this.append(...cs); }
+  /** Moves (or adds) c before ref, or to the end without ref. */
+  insertBefore(c, ref) {
+    const n = toNode(c);
+    if (n.parentNode) n.parentNode.childNodes = n.parentNode.childNodes.filter((x) => x !== n);
+    n.parentNode = this;
+    const i = ref ? this.childNodes.indexOf(ref) : -1;
+    if (i < 0) this.childNodes.push(n); else this.childNodes.splice(i, 0, n);
+    return n;
+  }
   remove() { if (this.parentNode) this.parentNode.childNodes = this.parentNode.childNodes.filter((c) => c !== this); }
   /** Whether n is this element or below it. */
   contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; }
@@ -50,6 +59,17 @@ export class Element extends Node {
     return this.all().find((e) => e.getAttribute(m[1]) === want || (m[1].startsWith("data-") && e.dataset[m[1].slice(5)] === want)) || null;
   }
   focus() { globalThis.document.activeElement = this; }
+  /** The nearest element up from this one with class c (".c", all a test needs). */
+  closest(sel) {
+    const c = sel.replace(/^\./, "");
+    for (let x = this; x instanceof Element; x = x.parentNode) if ((x.className || "").split(" ").includes(c)) return x;
+    return null;
+  }
+  /** Every element below this one with class c (".c"). */
+  querySelectorAll(sel) {
+    const c = sel.replace(/^\./, "");
+    return this.all().filter((e) => (e.className || "").split(" ").includes(c));
+  }
   /** Every element below this one, depth first. */
   all() { return this.children.flatMap((c) => [c, ...c.all()]); }
   set innerHTML(v) { this.childNodes = []; this.rawHTML = v; }

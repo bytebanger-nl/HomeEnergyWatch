@@ -100,11 +100,11 @@ func metrics(st State) []plugin.Metric {
 	}
 	if st.SwingUD >= 0 {
 		m = append(m, plugin.Metric{Key: "swing_ud", Label: "Flap boven/onder", Kind: plugin.MetricText,
-			Value: optionLabel(swingUDOptions, strconv.Itoa(st.SwingUD))})
+			Value: optionLabel(swingUDOptions, strconv.Itoa(st.SwingUD)), Choice: strconv.Itoa(st.SwingUD)})
 	}
 	if st.SwingLR >= 0 {
 		m = append(m, plugin.Metric{Key: "swing_lr", Label: "Flap links/rechts", Kind: plugin.MetricText,
-			Value: optionLabel(swingLROptions, strconv.Itoa(st.SwingLR))})
+			Value: optionLabel(swingLROptions, strconv.Itoa(st.SwingLR)), Choice: strconv.Itoa(st.SwingLR)})
 	}
 	m = append(m, plugin.Metric{Key: "entrust", Label: "3D auto", Kind: plugin.MetricBool, Value: st.Entrust})
 	m = append(m, plugin.Metric{Key: "compressor", Label: "Compressor", Kind: plugin.MetricBool, Value: st.CompressorRunning})

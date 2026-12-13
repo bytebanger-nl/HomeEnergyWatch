@@ -735,16 +735,42 @@ Beheer ze onder **Instellingen → Plugins**:
    bij dat type past.
 2. Voeg binnen de plugin apparaten toe: handmatig op IP-adres, of laat het
    netwerk **scannen**.
-3. Op het tabblad **Klimaat Plugins** (na Apparaten) verschijnt een kaart per apparaat
-   met de waarden die eruit komen, gegroepeerd per soort plugin (tado,
-   HomeKit, airco, Tuya, thuisbatterij, ista), met per groep het aantal
-   apparaten en hoeveel er offline zijn. Bovenaan een kaart staan de naam,
+3. Op het tabblad **Klimaat Plugins** (na Apparaten) staat links hetzelfde
+   menu als bij Instellingen en Automatisering: een zoekveld, *Alle
+   apparaten* en per soort plugin (tado, HomeKit, airco, Tuya, thuisbatterij,
+   ista) de apparaten met hun stand (*Online* met de kamertemperatuur,
+   *Offline* met wanneer het laatst bijgewerkt, *Nog geen meting* of
+   *Uitgeschakeld*; een soort met offline apparaten zegt hoeveel). Rechts
+   staat de kaart van het gekozen apparaat (`#/klimaat/<tabblad>/<apparaat>`,
+   tabblad 0 is *Klimaat Plugins* zelf), of bij *Alle apparaten*
+   (`#/klimaat/<tabblad>/alle`, op een computer ook als je niets kiest) alle
+   kaarten in groepen per soort, met per groep het aantal apparaten en
+   hoeveel er offline zijn. Op een telefoon zie je eerst het menu en met
+   *‹ Alle klimaatapparaten* ga je terug. Nieuwe metingen werken het menu en
+   de kaart bij zonder je keuze, invoer of scrollpositie te verstoren.
+   Bovenaan een kaart staan de naam,
    *Online*/*Offline* en de aan/uit-schakelaar; daaronder de
    kamertemperatuur, de ingestelde temperatuur (met − en + als je mag
    bedienen) en de luchtvochtigheid; de standen als gekleurde labels; de
    overige bediening en waarden. Een waarde die al bij de bediening staat,
-   wordt niet nog eens getoond. Dat tabblad is alleen zichtbaar als er
-   minstens één plugin-apparaat is.
+   wordt niet nog eens getoond. De flappen van een airco worden getekend in
+   plaats van als tekst: de flap boven/onder van opzij, de flap links/rechts
+   van bovenaf, met de luchtstroom. Bij zwenken beweegt de flap tussen zijn
+   uiterste standen (met *Beweging beperken* in je systeem alleen het bereik);
+   *Breed* blaast naar beide kanten, *Smal* naar het midden. Met 3D auto aan
+   richt de airco de luchtstroom zelf: de tekening toont dan het hele bereik
+   als *auto* zonder vaste flap, met de laatst gemelde stand apart
+   (*laatst gemeld: …*). Een stand die de airco niet meldt heet *onbekend*;
+   offline of zonder meting staat erboven dat het de laatst bekende stand is
+   (met de leeftijd) of dat er nog geen meting is. Mag je bedienen, dan kies
+   je een stand door op een rondje in de tekening te klikken (of met de
+   pijltjes en Enter), en *Zwaaien*, *Breed* en *Smal* met de knoppen eronder;
+   een vaste stand zet 3D auto uit (Zwaaien niet), en met 3D auto aan kan
+   dat ook de laatst gemelde vaste stand zijn; per airco loopt één opdracht
+   tegelijk. Tot de airco de stand meldt, blijft de gemelde flap staan en staat
+   de gevraagde gestippeld ernaast (*gevraagd: …*, *Bezig…*); een tegel die
+   alleen kijkt toont alleen wat de airco meldde. Dat tabblad is
+   alleen zichtbaar als er minstens één plugin-apparaat is.
 4. Meet een tussenstekker of kWh-meter het apparaat (een airco, een
    elektrische radiator)? Koppel hem op de tegel met **Meter koppelen**: één
    meter per apparaat. Zitten meerdere apparaten op één groep (bijvoorbeeld
@@ -810,6 +836,13 @@ Beheer ze onder **Instellingen → Plugins**:
    - een **grafiek** van 1 tot 4 meetwaarden, ook van verschillende apparaten
      (binnen naast buiten), over 6 uur, 24 uur of 7 dagen;
    - een **bediening** van het apparaat (alleen als bediening aan staat);
+   - bij een status of bediening van een airco kun je **Ook de flapstand als
+     tekening** aanzetten (standaard uit): dan toont het onderdeel ook de
+     flaptekening van *Klimaat Plugins*, naast de gekozen status of
+     bediening; de flappen en 3D auto staan dan alleen in de tekening. Met
+     *Geen (alleen de flapstand)* toont het onderdeel alleen de tekening. Bij
+     een bediening kies je de stand in de tekening (alleen met bediening
+     aan), bij een status kijk je alleen;
    - **CV-ketel**: de grafiek van *CV-ketel* bij *Verbruik en Kosten* (gas
      naast de warmtevraag) over vandaag (vanaf middernacht), 6 uur, 24 uur
      of 7 dagen, met een eigen naam als je wilt; alleen met een P1-meter met
@@ -2381,7 +2414,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `POST /api/rules/{id}/start`, `POST /api/rules/{id}/stop` | handmatige actie aan- of uitzetten; de gateway voert hem uit bij de volgende evaluatie (binnen `HWLOCAL_INTERVAL`) |
 | `GET /api/rules/{id}/periods?from&to` | wanneer de automatisering regelde (`periods`: `start`, `end`; zonder `end` regelt ze nog), standaard de laatste 24 uur |
 | `GET /api/dashboard/tiles` | de eigen dashboardtegels (`tiles`, met `max`); alleen met plugins |
-| `POST /api/dashboard/tiles`, `PUT /api/dashboard/tiles/{id}` | tegel toevoegen of wijzigen: `{"name","size":"small"\|"wide","style":"value"\|"list"\|"grid"\|"big"\|"spark","items":[…]}`; onderdelen `{"type":"value","device","metric","label","target","show_device","show_trend","show_range"}`, `{"type":"status","device","metric","metric2","label"}`, `{"type":"chart","series":[{"device","metric"}],"hours":6\|24\|168,"label"}` of `{"type":"control","device","control"}`, of `{"type":"boiler","hours":6\|24\|168,"label"}` of `{"type":"boiler","period":"today","label"}` (*CV-ketel*, zonder `device`; `today` is vanaf middernacht); `device` is een plugin-apparaat. Een handmatige actie: `{"type":"control","rule","label"}` met het id van de regel |
+| `POST /api/dashboard/tiles`, `PUT /api/dashboard/tiles/{id}` | tegel toevoegen of wijzigen: `{"name","size":"small"\|"wide","style":"value"\|"list"\|"grid"\|"big"\|"spark","items":[…]}`; onderdelen `{"type":"value","device","metric","label","target","show_device","show_trend","show_range"}`, `{"type":"status","device","metric","metric2","label","show_vanes"}`, `{"type":"chart","series":[{"device","metric"}],"hours":6\|24\|168,"label"}` of `{"type":"control","device","control","show_vanes"}` (`show_vanes`: ook de flaptekening, naast de status of bediening, die dan mag ontbreken (`metric` of `control` leeg: alleen de tekening); standaard uit, bij andere onderdelen genegeerd), of `{"type":"boiler","hours":6\|24\|168,"label"}` of `{"type":"boiler","period":"today","label"}` (*CV-ketel*, zonder `device`; `today` is vanaf middernacht); `device` is een plugin-apparaat. Een handmatige actie: `{"type":"control","rule","label"}` met het id van de regel |
 | `GET /api/dashboard/layout`, `PUT /api/dashboard/layout` `{"order","hidden"}` | indeling van het dashboard: volgorde en verborgen tegels, sleutels als `import`, `costs-gas`, `devices` en `tile:<id>`; lege lijsten zetten de standaard terug; een wijziging komt als event `dashboard_layout` |
 | `DELETE /api/dashboard/tiles/{id}` | tegel verwijderen |
 | `GET /api/push` | publieke VAPID-sleutel en de apps met meldingen aan |

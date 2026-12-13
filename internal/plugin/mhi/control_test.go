@@ -172,6 +172,12 @@ func TestMHIVanes(t *testing.T) {
 		l["swing_lr"] != "Breed (links en rechts)" || l["entrust"] != false || l["mode"] != "Verwarmen" || l["fan"] != "Laag" {
 		t.Fatalf("metrics %v", l)
 	}
+	// the option value behind each vane label, so the PWA can draw it without the controls
+	for _, x := range metrics(State{SwingUD: 2, SwingLR: 6}) {
+		if want := map[string]string{"swing_ud": "2", "swing_lr": "6"}[x.Key]; x.Choice != want {
+			t.Fatalf("%s choice %q, want %q", x.Key, x.Choice, want)
+		}
+	}
 
 	// With 3D auto on, swinging keeps it on; a fixed position turns it off.
 	unit.stat = patchStat(t, sampleStat, func(c []byte) { c[12] = c[12]&^12 | 4 })

@@ -335,8 +335,8 @@ function markCurrentTab() {
   // the old Historie and Kosten links open Verbruik en Kosten
   const name = route.name === "historie" || route.name === "kosten" ? "verbruik" : route.name;
   for (const a of document.querySelectorAll(".tabs a")) {
-    // plugin tabs differ by their sub route
-    const match = a.dataset.route === name && (name !== "klimaat" || (a.dataset.sub || "") === sub);
+    // plugin tabs differ by their sub route (#/klimaat/0/<device> is Klimaat itself)
+    const match = a.dataset.route === name && (name !== "klimaat" || Number(a.dataset.sub || 0) === (Number(sub) || 0));
     if (match) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }

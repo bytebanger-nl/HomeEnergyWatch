@@ -4,6 +4,8 @@ const card = (t) => `has('.card', ${JSON.stringify(t)})`;
 const EDIT_REGULATE = "click('Bewerken'); await wait(400); q('.auto-step[data-type=regulate] .auto-step-toggle')?.click(); await wait(300); qa('.auto-form-actions').forEach((e) => e.style.position = 'static')";
 // the user's own Klimaat tiles on the dashboard board
 const OWN_TILES = "qa('.board-item').filter((e) => e.querySelector('.my-tile'))";
+// Klimaat: choose the living room air conditioner in the menu
+const KLIMAAT_AIRCO = "const r = has('.klimaat-nav li', 'Woonkamer').querySelector('a'); r.click(); await wait(1500)";
 export default [
   // ---- dashboard
   { name: 'dash-live', hash: '#/dashboard', wait: 6000, sel: "[q('.hero'), ...qa('.board-item.size-s').slice(0, 6)]" },
@@ -13,6 +15,7 @@ export default [
   { name: 'dash-apparaten', hash: '#/dashboard', wait: 6000, sel: "[...qa('.grid')].filter(g => g.querySelector('.device'))[0].querySelectorAll('.device')[0].parentElement" , maxH: 700 },
   // ---- weer (the tile, #/weer and the card Weer en locatie; fresh forecast from the simulator)
   { name: 'dash-weer', hash: '#/dashboard', wait: 6000, sel: "q('.wx-tile')" },
+  { name: 'dash-flap', hash: '#/dashboard', wait: 7000, sel: "qa('.board-item').find((e) => e.textContent.includes('Flapstand airco'))" },
   { name: 'weer-details', hash: '#/weer', wait: 4000, sel: "q('.wx-page')", maxH: 2600 },
   { name: 'instellingen-weer', hash: '#/instellingen/prognose', wait: 4000, sel: "q('.wx-settings')", maxH: 1600 },
   { name: 'dash-aanpassen', hash: '#/dashboard', wait: 6000, steps: "click('Aanpassen')", sel: `(${OWN_TILES}).slice(0, 2)` },
@@ -49,7 +52,11 @@ export default [
   { name: 'app-prijsbronnen', hash: '#/instellingen', wait: 3000, steps: "for (const p of qa('p')) if (p.textContent.includes('computernaam: ')) p.textContent = p.textContent.replace(/computernaam: .*$/, 'computernaam: thuis-pc.')", sel: "[byText('h2', 'Prijsbronnen'), byText('h2', 'Toegang op afstand').nextElementSibling]" },
   // ---- klimaat
   { name: 'klimaat', hash: '#/klimaat', wait: 5000, full: true, maxH: 1600 },
-  { name: 'klimaat-airco', hash: '#/klimaat', wait: 5000, sel: "has('.plugin-tile', 'Airco')" },
+  // a device chosen in the menu (the first Woonkamer is the air conditioner); its vanes as drawings
+  { name: 'klimaat-airco', hash: '#/klimaat', wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card')" },
+  { name: 'klimaat-flap', hash: '#/klimaat', wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card .vane-view')" },
+  // only with 3D auto on (README); taken on its own: shoot.mjs … handleiding.mjs klimaat-flap-auto
+  { name: 'klimaat-flap-auto', hash: '#/klimaat', wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card .vane-view')" },
   { name: 'klimaat-historie', hash: '#/klimaat', wait: 5000, steps: "const t = has('.plugin-tile', 'Airco'); [...t.querySelectorAll('button')].find(b => b.textContent === 'Historie').click()", sel: "has('.plugin-tile', 'Airco')", maxH: 1800 },
   { name: 'klimaat-tegel-maken', hash: '#/klimaat', wait: 5000, steps: "click('Dashboardtegel maken'); await wait(500); has('button', 'Waarde').click()", sel: "q('.my-tile-editor')" },
   // ---- thuisbatterij (the plugin "Thuisbatterij (via P1-meter)", control allowed, the example automation)
@@ -85,6 +92,7 @@ export default [
   { name: 'tel-dashboard', hash: '#/dashboard', mobile: true, wait: 6000 },
   { name: 'tel-tegels', hash: '#/dashboard', mobile: true, wait: 7000, steps: "scrollTo(0, q('.my-tile').getBoundingClientRect().top + scrollY - 8)", sel: OWN_TILES, maxH: 1500 },
   { name: 'tel-kosten', hash: '#/kosten', mobile: true },
-  { name: 'tel-klimaat', hash: '#/klimaat', mobile: true, wait: 5000, sel: "has('.plugin-tile', 'Airco')", maxH: 1500 },
+  { name: 'tel-klimaat', hash: '#/klimaat', mobile: true, wait: 5000, steps: KLIMAAT_AIRCO, sel: "q('.klimaat-card')", maxH: 1500 },
+  { name: 'tel-klimaat-menu', hash: '#/klimaat', mobile: true, wait: 5000, sel: "q('.klimaat-nav')", maxH: 1500 },
   { name: 'tel-instellingen', hash: '#/instellingen', mobile: true, wait: 6000, sel: "[q('.plugins .plugin-card'), qa('.plugins .plugin-card')[1]]" },
 ];

@@ -8,7 +8,8 @@
 // The gateway gives each metric its role (role: on, setpoint, room, demand,
 // mode); the page uses that and only guesses by key or label for a metric
 // without a role (a type that does not set one).
-import { h, fmt, api, onOffSwitch, metricText, metricTone } from "./util.js";
+import { h, fmt, api, ago, onOffSwitch, metricText, metricTone } from "./util.js";
+import { hasVanes, VANE_KEYS, AUTO } from "./vaneview.js";
 
 /** A metric's value as text, with its unit. */
 export function fmtMetric(m) {
@@ -32,6 +33,26 @@ export function typeRank(type, types = []) {
   if (type === TYPE_LAST) return Number.MAX_SAFE_INTEGER;
   const j = types.findIndex((t) => t.type === type);
   return TYPE_ORDER.length + (j < 0 ? types.length : j);
+}
+
+// ---------- the state of a device ----------
+
+/**
+ * A device's state for the pill on its card and its row in the menu:
+ * {tone, text, detail}. tone is the dot (ready, offline, off); never a
+ * state the device did not report. detail: the room temperature while
+ * online, else when it was last seen (a reading that stopped is offline
+ * with the time, so an old state is never shown as current).
+ */
+export function deviceState(d) {
+  const r = d?.reading;
+  if (!d?.enabled) return { tone: "off", text: "Uitgeschakeld", detail: "" };
+  if (!r) return { tone: "off", text: "Nog geen meting", detail: "" };
+  if (r.online) {
+    const room = roomMetric(r.metrics || []);
+    return { tone: "ready", text: "Online", detail: room && typeof room.value === "number" ? fmtMetric(room) : "" };
+  }
+  return { tone: "offline", text: "Offline", detail: d.last_seen ? `bijgewerkt ${ago(d.last_seen)}` : "" };
 }
 
 // ---------- which metric is what ----------
@@ -86,6 +107,9 @@ export function cardValues(d) {
   const roomM = roomMetric(metrics);
   const humM = metrics.find(isHumidity);
   for (const m of [setM, roomM, humM]) if (m) used.add(m.key);
+  // the vanes and 3D auto are drawn (vaneview.js), not repeated as text
+  const vanes = hasVanes(d);
+  if (vanes) for (const k of [...VANE_KEYS, AUTO]) used.add(k);
   // the own sensor is the device's measurement under another name: once
   if (roomM?.key === ROOM_KEY) {
     const own = roomMetric(metrics.filter((m) => m.key !== ROOM_KEY));
@@ -99,6 +123,7 @@ export function cardValues(d) {
     roomM: roomM || null,
     roomLabel: roomM?.key === ROOM_KEY ? roomM.label : "Kamer",
     humM: humM || null,
+    vanes,
     chips: rest.filter((m) => metricTone(m)),
     rows: rest.filter((m) => !metricTone(m)),
   };
@@ -123,6 +148,7 @@ export function cardValues(d) {
  * an unknown choice shows "–" (a list) or nothing pressed (buttons). An
  * offline device's controls are disabled. A redraw that would change
  * nothing is skipped, and the focus stays on the control it was on.
+ * opts.omit(c): a control drawn elsewhere (the vanes on a Klimaat card).
  */
 export function createControlPanel({ controlStatus, controlBusy, controlNote, applyControl }) {
   return function controlPanel(only, opts = {}) {
@@ -138,7 +164,7 @@ export function createControlPanel({ controlStatus, controlBusy, controlNote, ap
 
     function draw(next) {
       if (next) d = next;
-      const list = (d?.controls || []).filter((c) => !c.hidden && (!only || c.key === only));
+      const list = (d?.controls || []).filter((c) => !c.hidden && (!only || c.key === only) && !opts.omit?.(c));
       // while a command is being sent, its control shows the value it sends
       const status = (c) => controlStatus(`plugin:${d.id}`, c.key);
       const current = (c) => {
@@ -228,10 +254,8 @@ export function createControlPanel({ controlStatus, controlBusy, controlNote, ap
       controlMsg = "";
       draw();
       try {
-        // the gateway sends it in the background, checks it and tries again
-        const st = await api("POST", `/api/plugins/devices/${encodeURIComponent(d.id)}/control`, { key: c.key, value });
+        await sendControl(d.id, c.key, value, applyControl);
         pending.delete(c.key);
-        if (st) applyControl(st);
       } catch (e) {
         controlMsg = e.message;
       } finally {
@@ -242,4 +266,15 @@ export function createControlPanel({ controlStatus, controlBusy, controlNote, ap
 
     return { node, draw };
   };
+}
+
+/**
+ * Sends a value to a plugin device's control, the one way every control
+ * (panel, vane view) goes: the gateway sends it in the background, checks
+ * that the device took it and tries again; its first status is applied at
+ * once (applyControl), the rest arrive as "control" events.
+ */
+export async function sendControl(id, key, value, applyControl) {
+  const st = await api("POST", `/api/plugins/devices/${encodeURIComponent(id)}/control`, { key, value });
+  if (st) applyControl(st);
 }
