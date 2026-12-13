@@ -124,7 +124,9 @@ type View struct {
 	Days   []DayForecast `json:"days"`
 	Fields []string      `json:"fields"`
 	// Alerts: the official warnings (KNMI via MeteoAlarm) and their state.
-	Alerts      AlertFeed     `json:"alerts"`
+	Alerts AlertFeed `json:"alerts"`
+	// Rain: the rain nowcast per 5 minutes for the next 2 hours.
+	Rain        RainView      `json:"rain"`
 	Attribution []Attribution `json:"attribution"`
 }
 
@@ -134,7 +136,7 @@ func (s *Service) View(ctx context.Context) (*View, error) {
 	now := s.now()
 	loc := s.Location(ctx)
 	h := now.UTC().Truncate(time.Hour)
-	f, err := s.forecastAsOf(ctx, loc.Key, time.Time{}, h, h.Add(48*time.Hour))
+	f, err := s.forecastAsOf(ctx, loc.Key, false, time.Time{}, h, h.Add(48*time.Hour))
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +146,9 @@ func (s *Service) View(ctx context.Context) (*View, error) {
 	}
 	v := &View{Status: st.State, Location: loc, Forecast: st, Hours: []Hour{}, Days: []DayForecast{}, Fields: []string{}, Attribution: s.Attribution()}
 	if v.Alerts, err = s.AlertsView(ctx); err != nil {
+		return nil, err
+	}
+	if v.Rain, err = s.RainView(ctx); err != nil {
 		return nil, err
 	}
 	if f == nil || st.State == StateOff {
@@ -183,7 +188,7 @@ func (s *Service) View(ctx context.Context) (*View, error) {
 // Attribution returns the credits of the sources in use.
 func (s *Service) Attribution() []Attribution {
 	out := []Attribution{}
-	for _, src := range []any{s.Forecasts, s.Hours, s.Alerts} {
+	for _, src := range []any{s.Forecasts, s.Hours, s.Alerts, s.Rain} {
 		if a, ok := src.(attributed); ok && src != nil {
 			out = append(out, a.Attribution()...)
 		}
@@ -221,6 +226,7 @@ type Summary struct {
 	Blocks      []Block       `json:"blocks"`
 	Days        []DayForecast `json:"days"`
 	Alerts      AlertFeed     `json:"alerts"`
+	Rain        RainView      `json:"rain"`
 	Attribution []Attribution `json:"attribution"`
 }
 
@@ -232,7 +238,7 @@ func (s *Service) Summary(ctx context.Context) (*Summary, error) {
 	}
 	sum := &Summary{Status: v.Status, Location: v.Location, Loading: v.Forecast.Loading, Error: v.Forecast.Error, Source: v.Source, Model: v.Model,
 		Revision: v.Revision, FetchedAt: v.FetchedAt, LastAttempt: v.Forecast.LastAttempt, NextAttempt: v.Forecast.NextAttempt,
-		Current: v.Current, ExpectedNow: v.ExpectedNow, Today: v.Today, Blocks: blocks(v.Hours, s.now(), s.loc(), 6), Days: v.Days, Alerts: v.Alerts, Attribution: v.Attribution}
+		Current: v.Current, ExpectedNow: v.ExpectedNow, Today: v.Today, Blocks: blocks(v.Hours, s.now(), s.loc(), 6), Days: v.Days, Alerts: v.Alerts, Rain: v.Rain, Attribution: v.Attribution}
 	if len(sum.Days) > 3 {
 		sum.Days = sum.Days[:3]
 	}
@@ -286,5 +292,15 @@ func blocks(hours []Hour, now time.Time, loc *time.Location, n int) []Block {
 
 // fingerprint is what decides whether the tile changed.
 func (s *Summary) fingerprint() string {
-	return fmt.Sprintf("%s|%s|%d|%v|%s|%s", s.Status, s.Location.Key, s.Revision, s.Loading, s.Error, s.Alerts.print())
+	return fmt.Sprintf("%s|%s|%d|%v|%s|%s|%s", s.Status, s.Location.Key, s.Revision, s.Loading, s.Error, s.Alerts.print(), s.Rain.print())
+}
+
+// print is the part of the nowcast that decides whether the tile changed:
+// its state, its fetch and whether the last attempt failed.
+func (r *RainView) print() string {
+	at := ""
+	if r.FetchedAt != nil {
+		at = r.FetchedAt.Format(time.RFC3339)
+	}
+	return r.State + ":" + at + ":" + r.Refresh.Error
 }

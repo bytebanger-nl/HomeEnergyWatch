@@ -1,6 +1,9 @@
 package weather
 
-import "sort"
+import (
+	"math"
+	"sort"
+)
 
 // DefaultStation is De Bilt, in the middle of the country.
 const DefaultStation = 260
@@ -55,4 +58,35 @@ var coords = map[int]struct{ lat, lon float64 }{
 	344: {51.962, 4.447}, 348: {51.970, 4.926}, 350: {51.566, 4.936}, 356: {51.859, 5.146},
 	370: {51.451, 5.377}, 375: {51.659, 5.707}, 377: {51.198, 5.763}, 380: {50.906, 5.762},
 	391: {51.498, 6.197},
+}
+
+// Nearest is the station closest to a point, with the distance.
+type Nearest struct {
+	ID   int     `json:"id"`
+	Name string  `json:"name"`
+	KM   float64 `json:"km"` // rounded to whole km
+}
+
+// NearestStation returns the station closest to a point (great-circle
+// distance), the one HEW suggests for a looked-up place.
+func NearestStation(p Point) Nearest {
+	var best Nearest
+	bestD := math.Inf(1)
+	for id, c := range coords {
+		d := distanceKM(p.Lat, p.Lon, c.lat, c.lon)
+		if d < bestD || (d == bestD && id < best.ID) {
+			bestD, best = d, Nearest{ID: id, Name: StationName(id)}
+		}
+	}
+	best.KM = math.Round(bestD)
+	return best
+}
+
+// distanceKM is the great-circle distance between two points (haversine).
+func distanceKM(lat1, lon1, lat2, lon2 float64) float64 {
+	const earth = 6371.0
+	rad := math.Pi / 180
+	dlat, dlon := (lat2-lat1)*rad, (lon2-lon1)*rad
+	a := math.Sin(dlat/2)*math.Sin(dlat/2) + math.Cos(lat1*rad)*math.Cos(lat2*rad)*math.Sin(dlon/2)*math.Sin(dlon/2)
+	return 2 * earth * math.Asin(math.Sqrt(a))
 }

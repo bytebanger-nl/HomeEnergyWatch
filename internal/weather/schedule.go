@@ -103,6 +103,7 @@ const (
 	jobForecast = "forecast"
 	jobHours    = "hours"
 	jobAlerts   = "alerts"
+	jobNowcast  = "nowcast"
 )
 
 // jobState is the stored state of a job, so a restart neither asks a
@@ -155,7 +156,7 @@ func (j *job) backingOff(now time.Time) bool {
 func jobKey(name string) string { return "weather_job_" + name }
 
 func (s *Service) jobs() map[string]*job {
-	return map[string]*job{jobForecast: &s.live.forecast, jobHours: &s.live.hours, jobAlerts: &s.live.alerts}
+	return map[string]*job{jobForecast: &s.live.forecast, jobHours: &s.live.hours, jobAlerts: &s.live.alerts, jobNowcast: &s.live.nowcast}
 }
 
 // finish records an attempt of a job and stores its state.
@@ -196,21 +197,27 @@ func (s *Service) seed(ctx context.Context) {
 			v, err := s.Store.Setting(ctx, jobKey(name))
 			if err != nil || v == "" || json.Unmarshal([]byte(v), &st) != nil {
 				var last time.Time
+				key := loc.Key
 				switch name {
 				case jobForecast:
 					if f, err := s.Store.LatestWeatherForecast(ctx, loc.Key, time.Time{}); err == nil && f != nil {
 						last = f.FetchedAt
 					}
 				case jobHours:
-					last, _ = s.Store.LastWeatherHoursFetch(ctx, loc.Key)
+					key = loc.MeasureKey()
+					last, _ = s.Store.LastWeatherHoursFetch(ctx, key)
 				case jobAlerts:
 					last, _ = s.Store.WeatherAlertsChecked(ctx, loc.Key)
+				case jobNowcast:
+					if n, err := s.storedNowcast(ctx, loc.Key); err == nil && n != nil {
+						last = n.FetchedAt
+					}
 				}
 				if last.IsZero() {
 					continue
 				}
 				s.live.mu.Lock()
-				st = jobState{Location: loc.Key, Next: last.Add(j.every), LastAttempt: last, LastSuccess: last}
+				st = jobState{Location: key, Next: last.Add(j.every), LastAttempt: last, LastSuccess: last}
 				s.live.mu.Unlock()
 			}
 			s.live.mu.Lock()

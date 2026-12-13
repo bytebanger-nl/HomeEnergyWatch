@@ -7,9 +7,10 @@ import (
 
 // The weather service reads every source through one of these ports; an
 // adapter per source implements it (openmeteo.go, knmi.go, kdp.go,
-// meteoalarm.go), so a source can be replaced without touching the rest.
-// Adapters return neutral types (Day, Forecast, Obs, Alert); nothing
-// outside this package sees a source's own format.
+// meteoalarm.go, buienradar.go, pdok.go), so a source can be replaced
+// without touching the rest. Adapters return neutral types (Day, Forecast,
+// Obs, Alert, Nowcast, Point); nothing outside this package sees a
+// source's own format.
 
 // DaySource fetches the daily mean temperature of a station: the days of
 // [from, to] (YYYY-MM-DD, both included, UT days as KNMI counts them) that
@@ -31,6 +32,18 @@ type ForecastSource interface {
 // (from, to] (UTC) that the station measured, oldest first.
 type HourSource interface {
 	Hours(ctx context.Context, station int, from, to time.Time) ([]Obs, error)
+}
+
+// Geocoder finds the coordinates of a Dutch address. The address is only
+// sent to look it up: HEW never stores, logs or returns it.
+type Geocoder interface {
+	Geocode(ctx context.Context, a Address) (Point, error)
+}
+
+// RainSource fetches the rain nowcast for a location: the expected
+// intensity per 5 minutes for about the next 2 hours.
+type RainSource interface {
+	Nowcast(ctx context.Context, loc Location) (*Nowcast, error)
 }
 
 // attributed is implemented by a source that must be credited.

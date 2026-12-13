@@ -800,7 +800,7 @@ function sensorHistory(view, devices, tz) {
 /** The outdoor source of the profile: the measured KNMI hours of the station, model values for the last hours. */
 function outdoorText(location, weather) {
   const station = weather?.location?.name;
-  const m = /^knmi:(\d+)$/.exec(location || "");
+  const m = /^knmi:(\d+)(@|$)/.exec(location || "");
   const name = station || (m ? "station " + m[1] : location || "de ingestelde locatie");
   return "KNMI-uurmeting " + name + " (gemeten) · de laatste uren: modelwaarde van de verwachting";
 }

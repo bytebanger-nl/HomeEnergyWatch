@@ -253,7 +253,9 @@ func (w *fakeWeather) ForecastAsOf(_ context.Context, location string, asOf time
 	w.reads++
 	var best *weather.Forecast
 	for _, f := range w.forecasts {
-		if f.Location == location && (asOf.IsZero() || !f.IssuedAt.After(asOf)) && (best == nil || f.IssuedAt.After(best.IssuedAt)) {
+		// like weather.Service: the forecasts of the measurement source
+		// (the station or any point of it)
+		if weather.MeasureKeyOf(f.Location) == weather.MeasureKeyOf(location) && (asOf.IsZero() || !f.IssuedAt.After(asOf)) && (best == nil || f.IssuedAt.After(best.IssuedAt)) {
 			best = f
 		}
 	}
@@ -262,7 +264,7 @@ func (w *fakeWeather) ForecastAsOf(_ context.Context, location string, asOf time
 
 func (w *fakeWeather) Observations(_ context.Context, location string, from, to time.Time) ([]weather.Obs, error) {
 	w.reads++
-	if location != w.loc.Key {
+	if weather.MeasureKeyOf(location) != w.loc.MeasureKey() {
 		return nil, nil
 	}
 	var out []weather.Obs

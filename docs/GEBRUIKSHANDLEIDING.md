@@ -145,32 +145,62 @@ energiebelasting); zonder contract de kale marktprijs.
 
 ### Weer
 
-![De tegel Weer: nu, de komende uren en dagen, met de bron](img/handleiding/dash-weer.png)
+![De tegel Weer: nu, de neerslag van de komende 2 uur, de komende uren en dagen, met de bron](img/handleiding/dash-weer.png)
 
-De tegel **Weer** toont de verwachting voor je KNMI-station: de temperatuur
+De tegel **Weer** toont de verwachting voor je KNMI-station of, als je die
+hebt ingesteld, je eigen locatie: de temperatuur
 nu met hoe het voelt, het minimum en maximum van vandaag, de kans op regen
 en hoeveel, de wind (richting, snelheid en stoten in km/u) en de
-luchtvochtigheid, daaronder zes uurblokken en drie dagen. Onderaan staat
+luchtvochtigheid, daaronder de neerslag van de komende 2 uur, zes uurblokken
+en drie dagen. Onderaan staat
 waar het vandaan komt en hoe oud het is (*Modelwaarde · Open-Meteo.com (KNMI
 HARMONIE) · bijgewerkt 12 min geleden*). Op de telefoon scrol je de uren
 binnen de tegel. Is de verwachting oud, dan worden de waarden grijs met
 *Weersverwachting niet actueel*; de app vult nooit iets in.
+
+**Neerslag komende 2 uur.** Onder de waarden staat in één zin wat er de
+komende 2 uur valt, bijvoorbeeld *Regen verwacht over circa 15 minuten*,
+*Regen tot circa 14:35* of *Komende 2 uur naar verwachting droog*, met een
+kleine grafiek per 5 minuten en de bron (*Neerslag: Buienradar · bijgewerkt
+3 min geleden*). Dit staat standaard uit: de gegevens komen van Buienradar,
+dat ze alleen gratis geeft voor niet-commercieel gebruik en voor apps om
+toestemming vraagt. Zet het zelf aan onder *Weer en locatie* (zie
+*Instellen*) als jouw gebruik daaronder valt; tot dan staat er *Neerslag
+komende 2 uur: niet ingeschakeld* en vraagt de app Buienradar niets. Staat
+het aan, dan haalt de app het elke 5 minuten op. Weet de app het niet
+(geen verbinding, of de verwachting is ouder dan een half uur), dan staat er
+*Neerslag komende 2 uur onbekend*: onbekend is nooit droog. Een verwachting
+van meer dan een kwartier oud wordt grijs, met *niet actueel*.
 
 **Waarschuwingen.** Geeft het KNMI een waarschuwing af (code geel, oranje of
 rood), dan staat die bovenaan de tegel, met wanneer hij geldt. Kon de app de
 waarschuwingen niet ophalen, dan staat er *Waarschuwingen onbekend*: kijk
 dan bij twijfel op knmi.nl. De app maakt zelf nooit een waarschuwing.
 
-**Details.** Met *Details* open je het weer op een eigen pagina: de komende
+**Details.** Met *Details* open je het weer op een eigen pagina: bovenaan de
+neerslag van de komende 2 uur (een grafiek van de intensiteit in mm per uur,
+het totaal en de piek, de buien en droge perioden met begin en einde, en
+met *Per 5 minuten als tabel* de intensiteit en de hoeveelheid per 5
+minuten; wat onbekend is staat grijs), dan de komende
 48 uur in een grafiek (temperatuur, regen per uur en de kans erop, de wind
 met stoten; met *Als tabel* als tabel), zeven dagen, zon op en onder, en alle
 waarschuwingen of *Geen waarschuwingen*.
 
-![Weerdetails: 48 uur, zeven dagen en de waarschuwingen](img/handleiding/weer-details.png)
+![Weerdetails: neerslag komende 2 uur, 48 uur, zeven dagen en de waarschuwingen](img/handleiding/weer-details.png)
 
 **Instellen.** Onder [Instellingen](#10-instellingen) › *Prognose
-(geavanceerd)* staat de kaart **Weer en locatie**. Daar kies je het
-KNMI-station, zet je de weersverwachting of de waarschuwingen aan of uit en
+(geavanceerd)* staat de kaart **Weer en locatie**. Bovenaan vul je je
+postcode en huisnummer in en klik je **Opzoeken**: de app zoekt het adres
+één keer op en bewaart alleen de plek, afgerond op ongeveer 1 km; je
+postcode en huisnummer worden niet bewaard. De verwachting, de
+waarschuwingen en de neerslag gelden dan voor je eigen omgeving. De app
+noemt het dichtstbijzijnde KNMI-station; met *Kies …* en *Opslaan* gebruik
+je dat voor de metingen. **Wissen** zet het weer terug op de locatie van het
+station. Wat de klimaatzones geleerd hebben blijft staan als je je eigen
+locatie zet, wijzigt of wist; alleen een ander KNMI-station laat ze opnieuw
+leren. Daaronder kies je het
+KNMI-station, zet je de weersverwachting, de waarschuwingen of de neerslag
+van de komende 2 uur aan of uit en
 zie je wanneer het weer voor het laatst ververst is. **Nu verversen** haalt
 meteen een nieuwe verwachting op (hoogstens eens per 10 minuten en een paar
 keer per dag). Voor de daggegevens (graaddagen, voor de prognose van gas en
@@ -179,7 +209,7 @@ Dataplatform: staat er *sleutel nodig*, vraag hem aan op
 dataplatform.knmi.nl en vul hem in bij *KNMI-sleutel*. De sleutel wordt nooit
 teruggetoond. De tegel verberg je via *Aanpassen* op het dashboard.
 
-![Weer en locatie: station, aan/uit, Nu verversen en de KNMI-sleutel](img/handleiding/instellingen-weer.png)
+![Weer en locatie: eigen locatie, station, aan/uit, Nu verversen en de KNMI-sleutel](img/handleiding/instellingen-weer.png)
 
 ### Apparaten
 
@@ -1142,9 +1172,11 @@ van de tellerstand, of vraagt hij het je.
   percentage zie je de automatische waarde (berekend uit je metingen of
   standaard) en kun je een eigen waarde invullen; *Automatisch* zet hem
   terug, *Alles automatisch* zet alles terug. Op de kaart *Weer en
-  locatie* kies je het KNMI-weerstation (het dichtst bij je huis; standaard
-  De Bilt; één locatie voor de hele app), zet je de weercorrectie van gas en
-  airco, de weersverwachting en de waarschuwingen aan of uit, en zie je
+  locatie* stel je je eigen locatie in met postcode en huisnummer (alleen de
+  afgeronde plek wordt bewaard), kies je het KNMI-weerstation (het dichtst
+  bij je huis; standaard De Bilt; één locatie voor de hele app), zet je de
+  weercorrectie van gas en airco, de weersverwachting, de waarschuwingen en
+  de neerslag van de komende 2 uur (standaard uit) aan of uit, en zie je
   wanneer het weer is ververst (**Nu verversen** haalt meteen een nieuwe
   verwachting op). Staat bij *Daggegevens* het label *sleutel nodig*, vul
   dan een gratis KNMI-sleutel in (zie [Weer](#weer)). Je hoeft hier normaal

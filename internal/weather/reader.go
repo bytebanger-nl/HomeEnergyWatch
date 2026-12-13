@@ -31,13 +31,21 @@ import (
 // hours of a forecast run where nothing is measured): Obs.Origin tells
 // which. A late KNMI correction is reported through Service.OnHours; the
 // stored value then is the corrected one.
+//
+// The location the reads take is a measurement source (Location.
+// MeasureKey; a forecast key is read as its source): the history of that
+// station and the forecasts fetched for it, whether for the station or a
+// point it was moved to. So a learner keyed on the source keeps its
+// forecasts and errors when only the point changes.
 type Reader interface {
-	// Location returns the weather location (the chosen KNMI station).
+	// Location returns the weather location (the chosen KNMI station,
+	// maybe moved to the user's point).
 	Location(ctx context.Context) Location
-	// ForecastAsOf returns the revision of a location known at asOf with
-	// all its hours (zero asOf: the last one); nil when there is none.
+	// ForecastAsOf returns the revision of a measurement source known at
+	// asOf with all its hours (zero asOf: the last one): the last one
+	// fetched for the source or any point of it; nil when there is none.
 	ForecastAsOf(ctx context.Context, location string, asOf time.Time) (*Forecast, error)
-	// Observations returns the hours of a location ending in (from, to].
+	// Observations returns the hours of a source ending in (from, to].
 	Observations(ctx context.Context, location string, from, to time.Time) ([]Obs, error)
 	// ForecastErrors returns the measured forecast error of the outdoor
 	// temperature per lead time (HorizonBuckets), from the revisions
@@ -51,10 +59,10 @@ var _ Reader = (*Service)(nil)
 // ErrAfterAsOf is returned by an as-of reader for a read after its moment.
 var ErrAfterAsOf = errors.New("weather: read after as-of")
 
-// ForecastAsOf returns the revision of a location known at asOf with all
-// its hours; nil when there is none.
+// ForecastAsOf returns the revision of a measurement source known at asOf
+// with all its hours; nil when there is none (see Reader).
 func (s *Service) ForecastAsOf(ctx context.Context, location string, asOf time.Time) (*Forecast, error) {
-	return s.forecastAsOf(ctx, location, asOf, minTime, maxTime)
+	return s.forecastAsOf(ctx, location, true, asOf, minTime, maxTime)
 }
 
 // HorizonBuckets are the lead times the forecast error is measured in.
@@ -75,7 +83,7 @@ type HorizonError struct {
 
 // ForecastErrors measures the forecast error per lead time (see Reader).
 func (s *Service) ForecastErrors(ctx context.Context, location string, asOf time.Time, window time.Duration) ([]HorizonError, error) {
-	pairs, err := s.Store.WeatherForecastPairs(ctx, location, asOf.Add(-window), asOf, asOf)
+	pairs, err := s.Store.WeatherForecastPairs(ctx, MeasureKeyOf(location), asOf.Add(-window), asOf, asOf)
 	if err != nil {
 		return nil, err
 	}

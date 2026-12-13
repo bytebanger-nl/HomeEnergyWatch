@@ -153,3 +153,72 @@ func TestWeatherAPI(t *testing.T) {
 		t.Fatalf("public client: %d", w.Code)
 	}
 }
+
+// The place is set by postcode and house number and cleared again; the
+// answer, the view and the log hold only the rounded coordinates, never
+// the address. Invalid input is a 400 without a lookup.
+func TestWeatherPlace(t *testing.T) {
+	s, _, _ := weatherServer(t)
+	var lookups atomic.Int64
+	pdok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lookups.Add(1)
+		if strings.Contains(r.URL.RawQuery, "postcode%3A1234AB") {
+			fmt.Fprint(w, `{"response":{"numFound":1,"docs":[{"centroide_ll":"POINT(5.12345678 52.08765432)"}]}}`)
+			return
+		}
+		fmt.Fprint(w, `{"response":{"numFound":0,"docs":[]}}`)
+	}))
+	t.Cleanup(pdok.Close)
+	var logs strings.Builder
+	s.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	s.Weather.Log = s.Log
+	s.Weather.Geocoder = &weather.PDOK{BaseURL: pdok.URL}
+	h := s.Handler()
+	json := map[string]string{"Content-Type": "application/json"}
+	if w := do(h, "PUT", "/api/weather/location", "192.168.1.20:5000", `{"postcode":"12 AB","number":7}`, json); w.Code != http.StatusBadRequest || lookups.Load() != 0 {
+		t.Fatalf("invalid: %d %s, %d lookups", w.Code, w.Body, lookups.Load())
+	}
+	if w := do(h, "PUT", "/api/weather/location", "192.168.1.20:5000", `{"postcode":"9999 ZZ","number":1}`, json); w.Code != http.StatusBadRequest {
+		t.Fatalf("not found: %d %s", w.Code, w.Body)
+	}
+	w := do(h, "PUT", "/api/weather/location", "192.168.1.20:5000", `{"postcode":"1234 AB","number":7}`, json)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"key":"knmi:260@52.09,5.12"`) || !strings.Contains(w.Body.String(), "suggested_station") {
+		t.Fatalf("set: %d %s", w.Code, w.Body)
+	}
+	view := do(h, "GET", "/api/weather", "192.168.1.20:5000", "", nil)
+	rain := do(h, "GET", "/api/weather/rain", "192.168.1.20:5000", "", nil)
+	if rain.Code != http.StatusOK || !strings.Contains(view.Body.String(), `"rain":{`) {
+		t.Fatalf("rain %d %s", rain.Code, rain.Body)
+	}
+	for name, text := range map[string]string{"answer": w.Body.String(), "view": view.Body.String(), "log": logs.String()} {
+		if strings.Contains(text, "1234") || strings.Contains(text, "postcode") {
+			t.Errorf("%s holds the address: %s", name, text)
+		}
+	}
+	w = do(h, "DELETE", "/api/weather/location", "192.168.1.20:5000", "", nil)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"key":"knmi:260"`) || strings.Contains(w.Body.String(), "suggested_station") {
+		t.Fatalf("clear: %d %s", w.Code, w.Body)
+	}
+}
+
+// The daily cap of lookups is a 429, a failing PDOK a 502 that names PDOK
+// without its URL.
+func TestWeatherPlaceErrors(t *testing.T) {
+	s, _, _ := weatherServer(t)
+	pdok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(pdok.Close)
+	h := s.Handler()
+	body := `{"postcode":"1234 AB","number":7}`
+	ct := map[string]string{"Content-Type": "application/json"}
+	s.Weather.Geocoder = &weather.PDOK{BaseURL: pdok.URL, HTTP: (&weather.Budget{Name: "pdok", Cap: 0}).Client()}
+	if w := do(h, "PUT", "/api/weather/location", "192.168.1.20:5000", body, ct); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("cap: %d %s", w.Code, w.Body)
+	}
+	s.Weather.Geocoder = &weather.PDOK{BaseURL: pdok.URL}
+	w := do(h, "PUT", "/api/weather/location", "192.168.1.20:5000", body, ct)
+	if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "PDOK antwoordde met HTTP 500") || strings.Contains(w.Body.String(), "127.0.0.1") {
+		t.Fatalf("pdok down: %d %s", w.Code, w.Body)
+	}
+}

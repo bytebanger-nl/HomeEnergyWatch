@@ -1307,6 +1307,28 @@ table.wx-days-table .wi { width: 22px; height: 22px; }
 .wx-status { margin: 12px 0; }
 .wx-status dd .btn { padding: 3px 10px; margin: 0 4px; }
 .wx-key { margin: 12px 0 0; }
+/* rain nowcast (tile and details) and the place in the settings */
+.chart .shade { fill: var(--surface-2); stroke: var(--grid); stroke-dasharray: 3 3; }
+.chart .shade-label { fill: var(--muted); font-size: 10px; }
+.wx-rain { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 6px; }
+.wx-rain-text { font-size: 14px; font-weight: 600; color: var(--text); margin: 2px 0 4px; }
+.wx-rain-card .wx-rain-text { font-size: 16px; }
+.wx-rain.muted .wx-rain-text, .wx-rain-card.muted .wx-rain-text { color: var(--text-2); }
+.wx-rain.muted .bar, .wx-rain-card.muted .bar { opacity: .45; }
+.legend .key-box.unknown { background: var(--surface-2); border: 1px dashed var(--axis); }
+.wx-periods { list-style: none; margin: 6px 0; padding: 0; font-size: 13px; color: var(--text-2); display: flex; flex-direction: column; gap: 2px; }
+.wx-periods b { color: var(--text); font-variant-numeric: tabular-nums; }
+.wx-periods li[data-kind="rain"]::before, .wx-periods li[data-kind="dry"]::before, .wx-periods li[data-kind="unknown"]::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
+.wx-periods li[data-kind="rain"]::before { background: var(--import); }
+.wx-periods li[data-kind="dry"]::before { background: var(--grid); }
+.wx-periods li[data-kind="unknown"]::before { background: var(--surface-2); border: 1px dashed var(--axis); }
+.wx-place { margin: 8px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.wx-place-line { margin: 0 0 2px; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.wx-place-line .btn { padding: 3px 10px; }
+.wx-facts + .wx-rain { border-top: 0; margin-top: 0; }
+.wx-lookup { margin-top: 8px; }
+.wx-lookup .row input[type="text"] { flex: 0 1 110px; }
+.wx-lookup .row input[type="number"] { flex: 0 1 90px; }
 .wx-key .row input { flex: 1 1 200px; }
 @media (max-width: 640px) {
   .wx-plot { min-width: 720px; } /* 48 hours: swipe for the second day */

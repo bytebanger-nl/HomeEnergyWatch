@@ -14,6 +14,10 @@ func (s *Server) routeWeather(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/weather", s.getWeather)
 	mux.HandleFunc("POST /api/weather/refresh", s.refreshWeather)
 	mux.HandleFunc("GET /api/weather/history", s.weatherHistory)
+	mux.HandleFunc("GET /api/weather/rain", s.getRain)
+	mux.HandleFunc("GET /api/weather/location", s.getPlace)
+	mux.HandleFunc("PUT /api/weather/location", s.putPlace)
+	mux.HandleFunc("DELETE /api/weather/location", s.deletePlace)
 	mux.HandleFunc("GET /api/settings/knmi", s.getKNMI)
 	mux.HandleFunc("PUT /api/settings/knmi", s.putKNMI)
 }
@@ -165,4 +169,80 @@ func (s *Server) refreshWeather(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// getRain serves the rain nowcast of the weather location (the "rain" of
+// GET /api/weather on its own), read from the store only.
+func (s *Server) getRain(w http.ResponseWriter, r *http.Request) {
+	if s.Weather == nil {
+		writeError(w, http.StatusNotFound, "niet beschikbaar")
+		return
+	}
+	v, err := s.Weather.RainView(r.Context())
+	if err != nil {
+		s.Log.Error("rain view", "err", err)
+		writeError(w, http.StatusInternalServerError, "neerslagverwachting niet beschikbaar")
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// getPlace serves the weather location (rounded) and, with a place, the
+// suggested station. The address it came from is never stored.
+func (s *Server) getPlace(w http.ResponseWriter, r *http.Request) {
+	if s.Weather == nil {
+		writeError(w, http.StatusNotFound, "niet beschikbaar")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.Weather.PlaceStatus(r.Context()))
+}
+
+// putPlace looks up a postcode and house number ({"postcode": "1234 AB",
+// "number": 1}) once and stores only the rounded coordinates. Neither is
+// logged or returned.
+func (s *Server) putPlace(w http.ResponseWriter, r *http.Request) {
+	if s.Weather == nil {
+		writeError(w, http.StatusNotFound, "niet beschikbaar")
+		return
+	}
+	var body struct {
+		Postcode string `json:"postcode"`
+		Number   int    `json:"number"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	st, err := s.Weather.SetPlace(r.Context(), body.Postcode, body.Number)
+	var pe *weather.PlaceError
+	switch {
+	case errors.As(err, &pe) && pe.NotFound:
+		writeError(w, http.StatusBadRequest, pe.Reason)
+		return
+	case errors.As(err, &pe) && errors.Is(err, weather.ErrDailyCap):
+		writeError(w, http.StatusTooManyRequests, "vandaag al vaak opgezocht; probeer het morgen opnieuw")
+		return
+	case errors.As(err, &pe):
+		writeError(w, http.StatusBadGateway, pe.Reason)
+		return
+	case err != nil:
+		s.Log.Error("weather place", "err", err)
+		writeError(w, http.StatusInternalServerError, "locatie niet opgeslagen")
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// deletePlace removes the place: the weather is for the station again.
+func (s *Server) deletePlace(w http.ResponseWriter, r *http.Request) {
+	if s.Weather == nil {
+		writeError(w, http.StatusNotFound, "niet beschikbaar")
+		return
+	}
+	st, err := s.Weather.ClearPlace(r.Context())
+	if err != nil {
+		s.Log.Error("weather place", "err", err)
+		writeError(w, http.StatusInternalServerError, "locatie niet gewist")
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }

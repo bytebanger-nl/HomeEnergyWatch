@@ -46,6 +46,7 @@ type liveState struct {
 	forecast  job
 	hours     job
 	alerts    job
+	nowcast   job
 	lookback  string            // location and local day of the last 10-day look-back
 	gaps      map[string]string // gaps in the hours tried, by start, on which local day
 	manual    []time.Time       // manual refreshes of today
@@ -66,13 +67,9 @@ func (s *Service) liveKick() chan struct{} {
 		s.live.forecast.every, s.live.forecast.jitter = forecastEvery, forecastJitter
 		s.live.hours.every = hoursEvery
 		s.live.alerts.every = alertsEvery
+		s.live.nowcast.every, s.live.nowcast.jitter = nowcastEvery, nowcastJitter
 	})
 	return s.live.kick
-}
-
-// Location returns the weather location: the chosen KNMI station.
-func (s *Service) Location(ctx context.Context) Location {
-	return StationLocation(s.station(ctx))
 }
 
 func (s *Service) forecastOn(ctx context.Context) bool {
@@ -125,9 +122,17 @@ func (s *Service) runDue(ctx context.Context) {
 			s.runAlerts(ctx, loc)
 		}
 	}
+	if s.rainOn(ctx) {
+		s.live.mu.Lock()
+		due := s.live.nowcast.due(s.now(), loc.Key)
+		s.live.mu.Unlock()
+		if due {
+			s.runNowcast(ctx, loc)
+		}
+	}
 	if s.hoursOn(ctx) {
 		s.live.mu.Lock()
-		due := s.live.hours.due(s.now(), loc.Key)
+		due := s.live.hours.due(s.now(), loc.MeasureKey())
 		s.live.mu.Unlock()
 		if due {
 			s.runHours(ctx, loc)
@@ -140,7 +145,7 @@ func (s *Service) nextDue() time.Time {
 	s.live.mu.Lock()
 	defer s.live.mu.Unlock()
 	next := s.live.forecast.next
-	for _, h := range []time.Time{s.live.hours.next, s.live.alerts.next} {
+	for _, h := range []time.Time{s.live.hours.next, s.live.alerts.next, s.live.nowcast.next} {
 		if !h.IsZero() && (next.IsZero() || h.Before(next)) {
 			next = h
 		}
@@ -186,7 +191,7 @@ func (s *Service) fetchForecast(ctx context.Context, loc Location) error {
 // afterForecast stores the first hours of a new revision in the history as
 // model values, where nothing is measured.
 func (s *Service) afterForecast(ctx context.Context, f *Forecast) error {
-	return s.saveObs(ctx, f.Location, modelObs(f))
+	return s.saveObs(ctx, MeasureKeyOf(f.Location), modelObs(f))
 }
 
 func (s *Service) saveForecast(ctx context.Context, f *Forecast) (int64, error) {
@@ -218,11 +223,12 @@ func (e *RefreshError) Error() string { return e.Reason }
 // ErrForecastOff: the forecast is switched off.
 var ErrForecastOff = errors.New("de weersverwachting staat uit")
 
-// Refresh fetches the forecast and the warnings now ("Nu verversen"). It
-// counts toward the daily caps and is refused within 10 minutes of the
-// previous one, after 6 today, at the daily cap and while the forecast
-// waits after a failure (backoff, Retry-After). The warnings are only
-// asked when they are not waiting after a failure themselves.
+// Refresh fetches the forecast, the warnings and the rain nowcast now
+// ("Nu verversen"). It counts toward the daily caps and is refused within
+// 10 minutes of the previous one, after 6 today, at the daily cap and
+// while the forecast waits after a failure (backoff, Retry-After). The
+// warnings and the nowcast are only asked when they are not waiting after
+// a failure themselves.
 func (s *Service) Refresh(ctx context.Context) error {
 	if !s.forecastOn(ctx) {
 		return ErrForecastOff
@@ -241,16 +247,20 @@ func (s *Service) Refresh(ctx context.Context) error {
 }
 
 // refreshExtra refreshes what a manual refresh refreshes besides the
-// forecast: the warnings, unless they wait after a failure.
+// forecast: the warnings and the rain nowcast, each unless it waits after
+// a failure.
 func (s *Service) refreshExtra(ctx context.Context) {
-	if !s.alertsOn(ctx) {
-		return
+	loc := s.Location(ctx)
+	waiting := func(j *job) bool {
+		s.live.mu.Lock()
+		defer s.live.mu.Unlock()
+		return j.backingOff(s.now())
 	}
-	s.live.mu.Lock()
-	waiting := s.live.alerts.backingOff(s.now())
-	s.live.mu.Unlock()
-	if !waiting {
-		s.runAlerts(ctx, s.Location(ctx))
+	if s.alertsOn(ctx) && !waiting(&s.live.alerts) {
+		s.runAlerts(ctx, loc)
+	}
+	if s.rainOn(ctx) && !waiting(&s.live.nowcast) {
+		s.runNowcast(ctx, loc)
 	}
 }
 
@@ -325,8 +335,16 @@ func toForecast(r *store.WeatherForecast) *Forecast {
 
 // forecastAsOf loads the last revision of a location known at asOf (zero:
 // the last one) with its hours valid in [from, to); nil when none.
-func (s *Service) forecastAsOf(ctx context.Context, location string, asOf, from, to time.Time) (*Forecast, error) {
-	r, err := s.Store.LatestWeatherForecast(ctx, location, asOf)
+// forecastAsOf reads the revision of a forecast location (Key) or, with
+// source, of the measurement source of location (any of its points).
+func (s *Service) forecastAsOf(ctx context.Context, location string, source bool, asOf, from, to time.Time) (*Forecast, error) {
+	var r *store.WeatherForecast
+	var err error
+	if source {
+		r, err = s.Store.LatestWeatherForecastOf(ctx, MeasureKeyOf(location), asOf)
+	} else {
+		r, err = s.Store.LatestWeatherForecast(ctx, location, asOf)
+	}
 	if err != nil || r == nil {
 		return nil, err
 	}
@@ -350,7 +368,7 @@ var (
 // Latest returns the last forecast of the current location with all its
 // hours; nil when none was fetched. It only reads the store.
 func (s *Service) Latest(ctx context.Context) (*Forecast, error) {
-	return s.forecastAsOf(ctx, s.Location(ctx).Key, time.Time{}, minTime, maxTime)
+	return s.forecastAsOf(ctx, s.Location(ctx).Key, false, time.Time{}, minTime, maxTime)
 }
 
 // forecastState returns the state of a forecast at now.

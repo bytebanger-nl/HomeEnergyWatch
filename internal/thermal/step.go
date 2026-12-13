@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
+	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 )
 
 // Step runs one bounded analysis of a zone (§5.4): detect from the dirty
@@ -30,15 +31,16 @@ func (s *Service) Step(ctx context.Context, id string) (more bool, err error) {
 	}
 	st := s.state[id]
 	if st == nil {
-		st = &learnState{seq: prow.DirtySeq, watermark: prow.AnalysedTo, location: z.Config.Location}
+		st = &learnState{seq: prow.DirtySeq, watermark: prow.AnalysedTo, location: weather.MeasureKeyOf(z.Config.Location)}
 		s.state[id] = st
 	}
 	dirty, from0, seq0, gen0 := st.dirty, st.from, st.seq, st.gen
 	s.mu.Unlock()
 
-	// another weather location: learning starts over, the history of the
-	// old location stays under its own key
-	if loc := s.location(ctx); loc != "" && z.Config.Location != loc {
+	// another measurement source (station): learning starts over, the
+	// history of the old one stays under its own key. A zone stored with a
+	// forecast key compares by its source, so moving the point never does.
+	if loc := s.location(ctx); loc != "" && weather.MeasureKeyOf(z.Config.Location) != loc {
 		return true, s.relocate(ctx, z, loc)
 	}
 
@@ -193,7 +195,8 @@ func (s *Service) settle(st *learnState, gen0, seq0 int64, safeTo, horizon, star
 	return st.dirty || (st.watermark.Before(horizon.Add(-DueLag)) && safeTo.After(start))
 }
 
-// relocate starts a zone's learning over at another weather location.
+// relocate starts a zone's learning over at another measurement source
+// (KNMI station).
 func (s *Service) relocate(ctx context.Context, z Zone, loc string) error {
 	seq := s.markDirty(z.Config.ID, z.LearnFrom)
 	z.Config.Location = loc

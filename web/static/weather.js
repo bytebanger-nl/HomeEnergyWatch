@@ -25,7 +25,7 @@ const AGE_REDRAW_MS = MS_PER_MINUTE; // "bijgewerkt 12 min geleden" stays right
 const WIND_EVERY_H = 3; // one wind arrow per 3 hours under the chart
 
 const nf = (min, max) => new Intl.NumberFormat("nl-NL", { minimumFractionDigits: min, maximumFractionDigits: max });
-const nf0 = nf(0, 0), nf1 = nf(1, 1);
+const nf0 = nf(0, 0), nf1 = nf(1, 1), nf2 = nf(2, 2);
 const known = (v) => typeof v === "number" && Number.isFinite(v);
 
 // ---------- values ----------
@@ -165,6 +165,134 @@ export function alertsModel(feed, tz, now) {
   return { state: "unknown", items: [], text: `Waarschuwingen onbekend · ${why}${last}.` };
 }
 
+// ---------- rain nowcast ----------
+
+const SLOT_MS = 5 * MS_PER_MINUTE;
+const RAIN_SOURCE = { buienradar: "Buienradar" };
+const RAIN_UNKNOWN = "Neerslag komende 2 uur onbekend";
+const RAIN_OFF = "Neerslag komende 2 uur: niet ingeschakeld";
+/** An intensity: "1,2 mm/u"; unknown: "onbekend" (or the given text). */
+export const mmhText = (v, unknown = UNKNOWN) => (known(v) ? `${nf1.format(v)} mm/u` : unknown);
+/** The amount of one 5-minute slot: "0,10 mm"; unknown: "onbekend". */
+export const mm5Text = (v, unknown = UNKNOWN) => (known(v) ? `${nf2.format(v)} mm` : unknown);
+
+/** The periods of the nowcast that have not ended at now (ms), with their times in ms. */
+function upcoming(rain, now) {
+  return (rain?.periods || []).map((p) => ({ ...p, s: Date.parse(p.start), e: Date.parse(p.end) })).filter((p) => p.e > now);
+}
+
+/**
+ * The nowcast in one sentence, seen from now: "Regen verwacht over circa
+ * 15 minuten", "Regen tot circa 14:35", "Komende 2 uur naar verwachting
+ * droog" (only when every slot of the 2 hours is known). An old, failed or
+ * missing nowcast is unknown, never dry.
+ */
+export function rainText(rain, now, tz = DEFAULT_TZ) {
+  if (!rain || rain.state === "off") return RAIN_OFF;
+  if (rain.state === "error" && rain.refresh?.loading) return "Neerslagverwachting wordt opgehaald…";
+  if (rain.state === "error" || rain.state === "expired") return RAIN_UNKNOWN;
+  const ps = upcoming(rain, now);
+  if (!ps.length) return RAIN_UNKNOWN;
+  const cur = ps[0];
+  if (cur.kind === "rain") {
+    const next = ps[1];
+    if (next?.kind === "dry") return `Regen tot circa ${clockOf(cur.e, tz)}`;
+    if (!next) return `Regen, aanhoudend tot na ${clockOf(cur.e, tz)}`;
+    return "Regen; wanneer het droog wordt is onbekend";
+  }
+  const i = ps.findIndex((p) => p.kind === "rain");
+  if (i >= 0) {
+    const min = Math.max(5, Math.round((ps[i].s - now) / SLOT_MS) * 5);
+    const before = ps.slice(0, i).some((p) => p.kind === "unknown") ? "; daarvoor deels onbekend" : "";
+    return (min <= 5 ? "Regen verwacht binnen 5 minuten" : `Regen verwacht over circa ${min} minuten`) + before;
+  }
+  if (ps.every((p) => p.kind === "dry")) {
+    // the window shrinks as the nowcast ages: "2 uur" only while it is current
+    return rain.state === "fresh" ? "Komende 2 uur naar verwachting droog" : `Droog tot ten minste ${clockOf(ps[ps.length - 1].e, tz)}`;
+  }
+  if (cur.kind === "dry") return `Droog tot ten minste ${clockOf(cur.e, tz)}; daarna onbekend`;
+  return RAIN_UNKNOWN;
+}
+
+/** How current the nowcast is: "bijgewerkt 3 min geleden", "niet actueel, opgehaald 20 min geleden", "nog niet opgehaald"; a failed last attempt says so. */
+export function rainAge(rain, now, tz = DEFAULT_TZ) {
+  const failed = rain?.refresh?.error ? `laatste poging mislukt: ${rain.refresh.error}` : null;
+  const age = !rain?.fetched_at ? "nog niet opgehaald"
+    : rain.state === "fresh" ? `bijgewerkt ${ageText(rain.fetched_at, now, tz)}` : `niet actueel, opgehaald ${ageText(rain.fetched_at, now, tz)}`;
+  return [age, failed].filter(Boolean).join(" · ");
+}
+
+/** The source with its age, for the tile: "Neerslag: Buienradar · bijgewerkt 3 min geleden". */
+export function rainSource(rain, now, tz = DEFAULT_TZ) {
+  return `Neerslag: ${RAIN_SOURCE[rain?.source] || "Buienradar"} · ${rainAge(rain, now, tz)}`;
+}
+
+/**
+ * rainModel(rain, {now, tz}) is what the tile and the details show of the
+ * nowcast: null when absent; off (the default, see the settings): only
+ * that, never a claim about rain or dry; else the sentence, the source
+ * line, the slots from now (t, mmh, mm; unknown null), the unknown ranges
+ * (shaded in the chart), the total and peak, and one row per shower, dry
+ * period and unknown stretch. stale: shown grey, with its age.
+ */
+export function rainModel(rain, { now = Date.now(), tz = DEFAULT_TZ } = {}) {
+  if (!rain) return null;
+  if (rain.state === "off") {
+    return { state: "off", off: true, muted: true, text: RAIN_OFF, src: "", age: "", slots: [], shade: [], complete: false, attribution: [], total: UNKNOWN, peak: UNKNOWN, periods: [] };
+  }
+  const slots = (rain.slots || []).map((s) => ({ t: Date.parse(s.at), mmh: known(s.mm_h) ? s.mm_h : null, mm: known(s.mm) ? s.mm : null }))
+    .filter((s) => s.t + SLOT_MS > now);
+  const shade = [];
+  for (const s of slots) {
+    if (s.mmh != null) continue;
+    const last = shade[shade.length - 1];
+    if (last && last.to === s.t) last.to = s.t + SLOT_MS;
+    else shade.push({ from: s.t, to: s.t + SLOT_MS, label: "onbekend" });
+  }
+  // the facts are the gateway's (one place); only the slots that passed since are dropped here
+  const span = (p) => `${p.s <= now ? "nu" : clockOf(p.s, tz)}–${clockOf(p.e, tz)}`;
+  const periods = upcoming(rain, now).map((p) => ({
+    kind: p.kind, when: span(p),
+    text: p.kind === "rain" ? `bui · ${mm5Text(p.mm)} · tot ${mmhText(p.max_mm_h)}` : p.kind === "dry" ? "droog" : "onbekend",
+  }));
+  return {
+    state: rain.state, muted: rain.state !== "fresh", text: rainText(rain, now, tz), src: rainSource(rain, now, tz), age: rainAge(rain, now, tz),
+    slots, shade, complete: !!rain.complete, attribution: rain.attribution || [],
+    total: known(rain.total_mm) ? `${rain.complete ? "" : "minstens "}${mm5Text(rain.total_mm)}` : UNKNOWN,
+    peak: mmhText(rain.max_mm_h),
+    periods,
+  };
+}
+
+/** The bars of a rainModel on one time axis (2 hours): intensity in mm/u, unknown greyed out, never a 0. */
+function rainChart(container, r, tz, { compact = false } = {}) {
+  const from = r.slots.length ? r.slots[0].t : Date.now();
+  const to = r.slots.length ? r.slots[r.slots.length - 1].t + SLOT_MS : from + 24 * SLOT_MS;
+  const peak = Math.max(1, ...r.slots.map((s) => s.mmh).filter(known));
+  return timeChart(container, {
+    from, to, tz, height: compact ? 74 : 180, xStep: (compact ? 60 : 30) * MS_PER_MINUTE,
+    label: "Neerslag komende 2 uur per 5 minuten (mm/u)",
+    left: { min: 0, max: peak, format: (x) => nf1.format(x) },
+    shade: r.shade.map((s) => ({ ...s, label: compact ? "" : s.label })),
+    layers: [{ kind: "bars", axis: "left", step: SLOT_MS, name: "neerslag", color: "var(--import)",
+      points: r.slots.map((s) => ({ t: s.t + SLOT_MS / 2, v: s.mmh, mm: s.mm })) }],
+    title: (t) => `${clockOf(t - SLOT_MS / 2, tz)}–${clockOf(t + SLOT_MS / 2, tz)}`,
+    format: (l, p) => (known(p.v) ? `${mmhText(p.v)} · ${mm5Text(p.mm)} in 5 min` : UNKNOWN),
+  });
+}
+
+/** The rain block of the tile: the sentence, a compact chart of 2 hours and the source with its age. */
+function rainBlock(r, tz) {
+  if (!r) return null;
+  if (r.off) return h("div", { class: "wx-rain muted", "data-state": "off" }, h("div", { class: "wx-small" }, r.text));
+  const chart = h("div", { class: "chart wx-rain-chart" });
+  const node = h("div", { class: `wx-rain${r.muted ? " muted" : ""}`, "data-state": r.state },
+    h("div", { class: "wx-rain-text" }, r.text), chart, h("div", { class: "wx-small" }, r.src));
+  if (r.slots.length) rainChart(chart, r, tz, { compact: true });
+  else chart.remove();
+  return node;
+}
+
 // ---------- tile ----------
 
 /**
@@ -174,8 +302,10 @@ export function alertsModel(feed, tz, now) {
  * cover now: only its age), error (never fetched), off.
  */
 export function tileModel(sum, { now = Date.now(), tz = DEFAULT_TZ } = {}) {
-  const station = sum?.location?.name ? `Weer · ${sum.location.name}` : "Weer";
-  const base = { station, attribution: sum?.attribution || [], facts: [], blocks: [], days: [], notes: [], src: "", alert: null, alertsLine: "" };
+  const stationLabel = sum?.location?.name ? `Weer · ${sum.location.name}` : "Weer";
+  const station = sum?.location?.point ? "Weer · eigen locatie" : stationLabel;
+  const base = { station, attribution: sum?.attribution || [], facts: [], blocks: [], days: [], notes: [], src: "", alert: null, alertsLine: "",
+    rain: rainModel(sum?.rain, { now, tz }), tz };
   if (!sum) return { ...base, state: "loading", big: null, cond: "Weersverwachting wordt opgehaald…", sub: [] };
   const alerts = alertsModel(sum.alerts, tz, now);
   if (alerts.state === "active") base.alert = alerts.items[0];
@@ -271,6 +401,7 @@ export function tileContent(m) {
       `${f.label} `, f.label === "Wind" ? windArrow(f.dir) : null, f.pre || "", h("b", {}, f.strong), f.rest || ""))));
   }
   if (m.state === "loading") out.push(h("div", { class: "wx-skel", "aria-hidden": "true" }), h("div", { class: "wx-skel short", "aria-hidden": "true" }));
+  if (m.rain) out.push(rainBlock(m.rain, m.tz));
   if (m.blocks.length) {
     // it scrolls on a phone: reachable with the keyboard, named for a screen reader
     out.push(h("div", { class: `wx-hours${muted ? " muted" : ""}`, role: "list", tabindex: "0", "aria-label": "Komende uren (scrolt)" }, ...m.blocks.map((b) => h("div", { class: "wx-hour", role: "listitem" },
@@ -419,6 +550,46 @@ function hoursChartCard(v, tz) {
   return { node, draw };
 }
 
+/** The rain card of #/weer: the sentence, total and peak, the chart of 120 minutes, the showers and dry periods, a table per 5 minutes. */
+function rainCard(r, tz) {
+  if (!r) return null;
+  if (r.off) {
+    return { node: h("section", { class: "card wx-card wx-rain-card muted", "data-state": "off" },
+      h("h3", {}, "Neerslag komende 2 uur"),
+      h("p", { class: "wx-note neutral" }, "Niet ingeschakeld. De neerslagverwachting per 5 minuten komt van Buienradar en staat standaard uit vanwege hun voorwaarden; je kunt hem zelf aanzetten. ",
+        h("a", { href: SETTINGS_ROUTE }, "Weerinstellingen"))), draw: () => {} };
+  }
+  const chart = h("div", { class: "chart" });
+  const table = h("div", { class: "wx-table", hidden: true });
+  const toggle = h("button", { class: "btn-link", type: "button", "aria-expanded": "false", "data-key": "wx-rain-table" }, "Per 5 minuten als tabel");
+  toggle.addEventListener("click", () => {
+    const open = table.hidden;
+    table.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? "Tabel verbergen" : "Per 5 minuten als tabel";
+    if (open && !table.firstChild) table.append(h("table", { class: "data first-nowrap" },
+      h("thead", {}, h("tr", {}, ...["Tijd", "Intensiteit", "Hoeveelheid (5 min)"].map((x) => h("th", { scope: "col" }, x)))),
+      h("tbody", {}, ...rainRows(r, tz).map((row) => h("tr", {}, ...row.map((c) => h("td", {}, c)))))));
+  });
+  const node = h("section", { class: `card wx-card wx-rain-card${r.muted ? " muted" : ""}`, "data-state": r.state },
+    h("div", { class: "chart-head" }, h("h3", {}, "Neerslag komende 2 uur"),
+      h("span", { class: "legend" },
+        h("span", {}, h("i", { class: "key-box rain" }), "intensiteit mm/u"),
+        h("span", {}, h("i", { class: "key-box unknown" }), "onbekend"))),
+    h("p", { class: "wx-rain-text" }, r.text),
+    h("div", { class: "wx-facts" }, h("span", {}, "Totaal ", h("b", {}, r.total)), h("span", {}, "Piek ", h("b", {}, r.peak))),
+    r.slots.length ? chart : null,
+    r.periods.length ? h("ul", { class: "wx-periods" }, ...r.periods.map((p) => h("li", { "data-kind": p.kind }, h("b", {}, p.when), ` · ${p.text}`))) : null,
+    h("p", { class: "hint" }, ...attributionLine(r.attribution), ` · ${r.age}. Hoeveelheid per 5 minuten = intensiteit (mm/u) ÷ 12. Een verwachting, geen meting. `, toggle),
+    table);
+  return { node, draw: () => { if (r.slots.length) rainChart(chart, r, tz); } };
+}
+
+/** The rows of the rain table: time, intensity, amount per 5 minutes; unknown says so. */
+export function rainRows(r, tz = DEFAULT_TZ) {
+  return (r?.slots || []).map((s) => [`${clockOf(s.t, tz)}–${clockOf(s.t + SLOT_MS, tz)}`, mmhText(s.mmh), mm5Text(s.mm)]);
+}
+
 function daysCard(v) {
   const rows = dayRows(v);
   if (!rows.length) return null;
@@ -463,13 +634,16 @@ export function renderWeather(view, opts = {}) {
       m.facts.length ? h("div", { class: "wx-facts" }, ...m.facts.map((f, i) => h("span", {}, i === 1 ? windArrow(m.windDir) : null, f))) : null,
       alertsBlock(v.alerts, tz(), now),
       m.src ? h("p", { class: "wx-src" }, m.src) : null);
+    const rain = rainCard(m.rain, tz());
     const chart = m.state === "normal" || m.state === "stale" ? hoursChartCard(v, tz()) : null;
     const days = m.state === "normal" || m.state === "stale" ? daysCard(v) : null;
     const foot = h("p", { class: "hint" }, ...(days ? [] : [...attributionLine(v.attribution), " · "]), h("a", { href: SETTINGS_ROUTE }, "Weerinstellingen"),
-      " · Een verwachting is geen meting; HEW stuurt alleen de afgeronde locatie van het KNMI-station naar de weerbron.");
+      v.location?.point ? " · Een verwachting is geen meting; HEW stuurt alleen je locatie, afgerond op ongeveer 1 km, naar de weerbronnen."
+        : " · Een verwachting is geen meting; HEW stuurt alleen de afgeronde locatie van het KNMI-station naar de weerbronnen.");
     // a new revision redraws the page: what the reader opened and the focus stay
     keepUi(root, () => {
-      root.replaceChildren(...[head, chart?.node, days, foot].filter(Boolean));
+      root.replaceChildren(...[head, rain?.node, chart?.node, days, foot].filter(Boolean));
+      rain?.draw();
       chart?.draw();
     });
   };
@@ -538,13 +712,46 @@ export function refreshText(f, tz = DEFAULT_TZ, now = Date.now()) {
 }
 
 /** The forecast settings this card owns, as a patch of forecast.Settings (undefined: automatic/default). */
-export function weatherPatch({ station, correction, forecast, alerts }, defaults) {
+export function weatherPatch({ station, correction, forecast, alerts, nowcast }, defaults) {
+  // a switch is stored only when it differs from its default
+  const own = (v, def) => (v !== "off") === (def !== false) ? undefined : v !== "off";
   return {
     weather_station: Number(station) === defaults.weather_station ? undefined : Number(station),
-    weather: correction === "off" ? false : undefined,
-    weather_forecast: forecast === "off" ? false : undefined,
-    weather_alerts: alerts === "off" ? false : undefined,
+    weather: own(correction, defaults.weather),
+    weather_forecast: own(forecast, defaults.weather_forecast),
+    weather_alerts: own(alerts, defaults.weather_alerts),
+    weather_nowcast: own(nowcast, defaults.weather_nowcast),
   };
+}
+
+const coordText = (v, pos, neg) => (known(v) ? `${nf2.format(Math.abs(v))}° ${v >= 0 ? pos : neg}` : UNKNOWN);
+
+/**
+ * The weather location in words, for the settings: the user's place
+ * (rounded, with the nearest station) or the station's own coordinates.
+ */
+export function placeText(st) {
+  const loc = st?.location;
+  if (!loc) return { line: "Locatie onbekend", own: false, hint: "" };
+  const where = `${coordText(loc.lat, "N", "Z")}, ${coordText(loc.lon, "O", "W")}`;
+  if (!loc.point) {
+    return { own: false, line: `Locatie van het KNMI-station ${loc.name || ""} (${where})`.replace("  ", " "),
+      hint: "Vul je postcode en huisnummer in voor de verwachting, waarschuwingen en neerslag van je eigen omgeving." };
+  }
+  const s = st.suggested_station;
+  const near = s ? `Dichtstbijzijnde KNMI-station: ${s.name} (${nf0.format(s.km)} km)` : "";
+  const other = s && s.id !== loc.station ? `; je gebruikt nu ${loc.name || `station ${loc.station}`}` : "";
+  return { own: true, line: `Eigen locatie: ${where} (afgerond, ongeveer 1 km)`, hint: near ? `${near}${other}.` : "", suggested: s && s.id !== loc.station ? s : null };
+}
+
+/** The refresh status of the rain nowcast in words, for the settings. */
+export function nowcastLine(f, tz = DEFAULT_TZ, now = Date.now()) {
+  if (!f || f.state === "off") return "Uit";
+  return ["Buienradar, elke 5 minuten",
+    f.last_attempt && !f.error ? `laatste keer ${ageText(f.last_attempt, now, tz)}` : null,
+    f.loading ? "eerste keer wordt opgehaald" : null,
+    f.error ? `laatste poging mislukt: ${f.error}` : null,
+    f.daily_cap ? `vandaag ${f.requests_today ?? 0} van ${f.daily_cap} (dagplafond)` : null].filter(Boolean).join(" · ");
 }
 
 /**
@@ -562,17 +769,65 @@ export function weatherSettingsCard(settings) {
   const keyBox = h("div", {});
   const msg = h("div", { class: "form-error", role: "alert", hidden: true });
   const credits = h("p", { class: "hint" });
+  const placeBox = h("div", { class: "wx-place" });
   const node = h("section", { class: "card wx-settings", "aria-label": "Weer en locatie" },
     h("div", { class: "wx-head" }, h("h3", {}, "Weer en locatie"), h("span", { class: "hint" }, "één locatie voor heel HEW")),
-    form, status, keyBox, msg, credits);
+    placeBox, form, status, keyBox, msg, credits);
+  let stationSelect = null;
+
+  // the place: looked up once by postcode and house number; only the
+  // rounded coordinates are kept (the gateway never stores the address)
+  function drawPlace(st) {
+    const pt = placeText(st);
+    const postcode = h("input", { type: "text", inputmode: "text", autocomplete: "off", maxlength: "7", size: "8", placeholder: "1234 AB", "aria-label": "Postcode" });
+    const number = h("input", { type: "number", min: "1", max: "99999", autocomplete: "off", placeholder: "nr.", "aria-label": "Huisnummer" });
+    const find = h("button", { class: "btn", type: "submit" }, "Opzoeken");
+    const clear = pt.own ? h("button", { class: "btn danger", type: "button" }, "Wissen") : null;
+    const use = pt.suggested && stationSelect ? h("button", { class: "btn-link", type: "button" }, `Kies ${pt.suggested.name}`) : null;
+    const note = h("div", { class: "hint" }, h("span", { role: "status" }, pt.hint), use ? " " : null, use);
+    const lookup = h("form", { class: "wx-lookup" },
+      h("label", { class: "field" }, h("span", {}, pt.own ? "Andere locatie" : "Eigen locatie (postcode en huisnummer)"),
+        h("div", { class: "row" }, postcode, number, find)),
+      h("small", { class: "hint" }, "Huisnummer zonder toevoeging. Eén keer opgezocht bij PDOK (Kadaster); HEW bewaart alleen de coördinaten, afgerond op ongeveer 1 km. Postcode en huisnummer worden niet bewaard."));
+    use?.addEventListener("click", () => {
+      stationSelect.value = String(pt.suggested.id);
+      stationSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      report(`${pt.suggested.name} gekozen; klik Opslaan om het station te gebruiken.`);
+    });
+    const run = async (call, done) => {
+      find.disabled = true;
+      if (clear) clear.disabled = true;
+      report("");
+      try {
+        await call();
+        drawStatus(await settings.reload());
+        report(done);
+      } catch (e) {
+        report(e.message, true);
+        find.disabled = false;
+        if (clear) clear.disabled = false;
+      }
+    };
+    lookup.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const nr = Number(number.value);
+      if (!postcode.value.trim() || !nr) { report("Vul een postcode en een huisnummer in.", true); return; }
+      run(() => api("PUT", "/api/weather/location", { postcode: postcode.value, number: nr }), "Locatie ingesteld. De weerbronnen vragen nu het weer voor deze plek op.");
+    });
+    clear?.addEventListener("click", () => {
+      if (!confirm("De eigen locatie wissen? Daarna gebruikt HEW weer de locatie van het KNMI-station.")) return;
+      run(() => api("DELETE", "/api/weather/location"), "Locatie gewist; het weer is weer voor de locatie van het KNMI-station.");
+    });
+    placeBox.replaceChildren(h("p", { class: "wx-place-line" }, h("b", {}, pt.line), clear ? " " : null, clear), note, lookup);
+  }
   const report = (text, error = false) => {
     msg.textContent = text;
     msg.style.color = error ? "" : "var(--success-text)";
     msg.hidden = !text;
   };
-  const onOff = (label, value) => {
+  const onOff = (label, value, def) => {
     const s = h("select", { "aria-label": label }, h("option", { value: "" }, "Aan"), h("option", { value: "off" }, "Uit"));
-    s.value = value === false ? "off" : "";
+    s.value = (value ?? def) === false ? "off" : "";
     return s;
   };
   let keySet = false;
@@ -583,23 +838,26 @@ export function weatherSettingsCard(settings) {
     const station = h("select", { "aria-label": "KNMI-station" },
       ...(data.stations || []).map((s) => h("option", { value: String(s.id) }, `${s.name}${s.id === def.weather_station ? " (standaard)" : ""}`)));
     station.value = String(set.weather_station ?? def.weather_station);
-    const correction = onOff("Weercorrectie prognose", set.weather);
-    const forecast = onOff("Weersverwachting", set.weather_forecast);
-    const alerts = onOff("Waarschuwingen", set.weather_alerts);
+    const correction = onOff("Weercorrectie prognose", set.weather, def.weather);
+    const forecast = onOff("Weersverwachting", set.weather_forecast, def.weather_forecast);
+    const alerts = onOff("Waarschuwingen", set.weather_alerts, def.weather_alerts);
+    const nowcast = onOff("Neerslag komende 2 uur", set.weather_nowcast, def.weather_nowcast);
+    stationSelect = station;
     const row = (label, control, hint) => h("div", { class: "forecast-row" }, h("label", { class: "field" }, h("span", {}, label), control), h("small", { class: "hint" }, hint));
     const save = h("button", { class: "btn primary", type: "submit" }, "Opslaan");
     form.replaceChildren(
-      row("KNMI-station", station, "Kies het station het dichtst bij je huis. HEW stuurt alleen de afgeronde stationslocatie naar de weerbron, nooit je adres."),
+      row("KNMI-station", station, "De metingen (graaddagen, gemeten uren) komen van dit station. Kies het station het dichtst bij je huis; zonder eigen locatie stuurt HEW alleen de afgeronde stationslocatie naar de weerbronnen, nooit je adres."),
       row("Weercorrectie prognose", correction, "Gas voor verwarming en de stroom van een airco (de meter die je eraan koppelde) hangen af van het weer. Met de weercorrectie rekent de prognose voor de rest van de periode met normaal weer (het gemiddelde van de laatste 20 jaar, in graaddagen en, voor koelen, koelgraaddagen van dit KNMI-station) in plaats van met het weer van vorig jaar, en haalt het weer uit de trend. De buitensensor van de airco wordt niet gebruikt."),
       row("Weersverwachting", forecast, "Voor de weertegel, de weerdetails en het klimaatadvies (Open-Meteo, KNMI HARMONIE)."),
       row("Waarschuwingen", alerts, "Officiële waarschuwingen van het KNMI via MeteoAlarm; HEW maakt zelf nooit een waarschuwing."),
+      row("Neerslag komende 2 uur", nowcast, "Standaard uit. Verwachte neerslag per 5 minuten van Buienradar, elke 5 minuten ververst, voor de weertegel en de weerdetails. Buienradar staat zijn gratis weerdata alleen toe voor niet-commercieel gebruik, met bronvermelding; voor mobiele toepassingen en commercieel gebruik vraagt Buienradar toestemming. Zet dit alleen aan als jouw gebruik daaronder valt (zie de handleiding). Uit: HEW vraagt Buienradar niets."),
       h("div", { class: "row form-actions" }, save));
     const guard = track(form);
     form.onsubmit = (e) => {
       e.preventDefault();
       save.disabled = true;
       report("");
-      const patch = weatherPatch({ station: station.value, correction: correction.value, forecast: forecast.value, alerts: alerts.value }, def);
+      const patch = weatherPatch({ station: station.value, correction: correction.value, forecast: forecast.value, alerts: alerts.value, nowcast: nowcast.value }, def);
       saveTracked(guard, () => settings.save(patch), (res) => { drawForm(res); drawStatus(res); })
         .then(({ kept }) => report(kept ? "Opgeslagen. Je hebt intussen nieuwe wijzigingen die nog niet zijn opgeslagen." : "Opgeslagen. Een ander station of aan/uit geldt meteen; de verwachting wordt opnieuw opgehaald."))
         .catch((err) => report(err.message, true))
@@ -637,8 +895,10 @@ export function weatherSettingsCard(settings) {
       h("dt", {}, "Laatste verversing"), h("dd", {}, rf.line, " ", refresh, " ", refreshMsg),
       h("dt", {}, "Gemeten historie"), h("dd", {}, ms.hourLine, ms.hourHint ? h("div", { class: "hint" }, ms.hourHint) : null),
       h("dt", {}, "Daggegevens (graaddagen)"), h("dd", {}, ms.dayLine, ms.dayPill ? " " : null, ms.dayPill ? pill(ms.dayPill) : null, ms.dayHint ? h("div", { class: "hint" }, ms.dayHint) : null),
-      h("dt", {}, "Waarschuwingen"), h("dd", {}, alertsLine));
-    credits.replaceChildren(...attributionLine(st.attribution), ". Een verwachting is geen meting; regen per uur is geen buienradar.");
+      h("dt", {}, "Waarschuwingen"), h("dd", {}, alertsLine),
+      h("dt", {}, "Neerslag"), h("dd", {}, nowcastLine(st.nowcast, DEFAULT_TZ, now)));
+    drawPlace(st);
+    credits.replaceChildren(...attributionLine(st.attribution), ". Een verwachting is geen meting.");
   }
 
   function drawKey() {

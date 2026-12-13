@@ -52,9 +52,9 @@ type Service struct {
 	// HoursOn reports whether the hours are fetched (nil: when the forecast
 	// is on; the thermal model adds "or a thermal zone exists").
 	HoursOn func(ctx context.Context) bool
-	// OnHours is called after a measured hour of a location was stored for
-	// the first time or corrected (from: the first such hour), so a learner
-	// can analyse again from there.
+	// OnHours is called after a measured hour was stored for the first
+	// time or corrected (location: its measurement source, a MeasureKey;
+	// from: the first such hour), so a learner can analyse again from there.
 	OnHours func(location string, from time.Time)
 	// Alerts is the source of the official warnings (MeteoAlarm), with its
 	// daily cap; nil: no warnings. AlertsOn reports whether they are fetched
@@ -62,6 +62,15 @@ type Service struct {
 	Alerts       AlertSource
 	AlertsBudget *Budget
 	AlertsOn     func(ctx context.Context) bool
+	// Rain is the source of the rain nowcast (Buienradar), with its daily
+	// cap; nil: no nowcast. RainOn reports whether it is fetched (the
+	// forecast setting weather_nowcast; nil: always).
+	Rain       RainSource
+	RainBudget *Budget
+	RainOn     func(ctx context.Context) bool
+	// Geocoder looks up the place of a postcode (PDOK) for SetPlace; nil:
+	// no lookup.
+	Geocoder Geocoder
 	// OnChange is called when what the dashboard tile shows changed: a new
 	// revision, another state (SSE event "weather").
 	OnChange func()
@@ -69,6 +78,11 @@ type Service struct {
 	Now func() time.Time
 
 	live liveState
+
+	placeMu     sync.Mutex
+	placeLoaded bool
+	placeSet    bool
+	placeAt     Point // the stored place, rounded
 
 	kick chan struct{}
 	once sync.Once
@@ -316,15 +330,20 @@ type Status struct {
 	Last        string `json:"last,omitempty"`
 	// Ready: enough years for normal degree days.
 	Ready bool `json:"ready"`
-	// Location: where the forecast is asked for (the station, rounded).
+	// Location: where the forecast is asked for (the station, or the
+	// user's place, rounded).
 	Location Location `json:"location"`
 	// Forecast: the refresh status of the forecast; Hours: of the measured
 	// hours.
 	Forecast FeedStatus `json:"forecast"`
 	Hours    FeedStatus `json:"hours"`
 	DayData  DayStatus  `json:"day_data"`
-	// Alerts: the refresh status of the warnings.
-	Alerts      FeedStatus    `json:"alerts"`
+	// Alerts: the refresh status of the warnings; Nowcast: of the rain
+	// nowcast.
+	Alerts  FeedStatus `json:"alerts"`
+	Nowcast FeedStatus `json:"nowcast"`
+	// Suggested: with a place set, the station nearest to it.
+	Suggested   *Nearest      `json:"suggested_station,omitempty"`
 	Attribution []Attribution `json:"attribution"`
 }
 
@@ -395,6 +414,13 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if st.DayData, err = s.dayStatus(ctx, station, last); err != nil {
 		return st, err
 	}
+	ps := s.PlaceStatus(ctx)
+	st.Suggested = ps.Suggested
+	r, err := s.RainView(ctx)
+	if err != nil {
+		return st, err
+	}
+	st.Nowcast = r.Refresh
 	a, err := s.AlertsView(ctx)
 	st.Alerts = a.Refresh
 	return st, err

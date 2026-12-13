@@ -149,8 +149,10 @@ type Config struct {
 	Manual   map[string]float64 `json:"manual"`
 	Pinned   []string           `json:"pinned"`
 	Learning string             `json:"learning"`
-	// Location is the weather location the zone learns with (set by the
-	// service, not by the user): another location starts learning over.
+	// Location is the weather measurement source the zone learns with
+	// (weather.Location.MeasureKey, "knmi:260"; set by the service, not by
+	// the user): another station starts learning over, the forecast point
+	// does not. A key with a point is read as its station.
 	Location string `json:"location"`
 }
 

@@ -172,15 +172,18 @@ type ForecastPair struct {
 }
 
 // WeatherForecastPairs pairs the forecast hours of the revisions of a
-// location fetched in [from, to) with the measured hours stored at or
-// before asOf, for hours ending at or before asOf.
-func (s *Store) WeatherForecastPairs(ctx context.Context, location string, from, to, asOf time.Time) ([]ForecastPair, error) {
+// measurement source (the station's key: the station and every point of
+// it) fetched in [from, to) with the measured hours of that station stored
+// at or before asOf, for hours ending at or before asOf.
+func (s *Store) WeatherForecastPairs(ctx context.Context, source string, from, to, asOf time.Time) ([]ForecastPair, error) {
+	where, args := sourceWhere("f.location", source)
 	rows, err := s.db.QueryContext(ctx, `SELECT h.valid_at - f.issued_at, h.temp_c, o.temp_c
 		FROM weather_forecasts f
 		JOIN weather_forecast_hours h ON h.revision = f.revision
-		JOIN weather_hours o ON o.location = f.location AND o.at = h.valid_at AND o.origin = 'measured'
-		WHERE f.location = ? AND f.fetched_at >= ? AND f.fetched_at < ? AND h.valid_at >= f.issued_at AND h.valid_at <= ?
-			AND o.fetched_at <= ? AND h.temp_c IS NOT NULL AND o.temp_c IS NOT NULL`, location, from.Unix(), to.Unix(), asOf.Unix(), asOf.Unix())
+		JOIN weather_hours o ON o.location = ? AND o.at = h.valid_at AND o.origin = 'measured'
+		WHERE `+where+` AND f.fetched_at >= ? AND f.fetched_at < ? AND h.valid_at >= f.issued_at AND h.valid_at <= ?
+			AND o.fetched_at <= ? AND h.temp_c IS NOT NULL AND o.temp_c IS NOT NULL`,
+		append(append([]any{source}, args...), from.Unix(), to.Unix(), asOf.Unix(), asOf.Unix())...)
 	if err != nil {
 		return nil, err
 	}

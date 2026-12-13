@@ -32,3 +32,20 @@ test("signed price bars: negative below the zero line, unknown not drawn; focus 
   box.onkeydown({ key: "ArrowRight", preventDefault() {} });
   assert.match(live.textContent, /prijs: -0\.1/);
 });
+
+test("shaded ranges (unknown) behind the bars with their label, and labels every xStep", () => {
+  const box = h("div", {});
+  box.clientWidth = 400;
+  const M = 60e3;
+  timeChart(box, { from: 0, to: 120 * M, tz: "UTC", xStep: 30 * M, label: "Neerslag",
+    shade: [{ from: 40 * M, to: 120 * M, label: "onbekend" }, { from: 200 * M, to: 300 * M, label: "buiten beeld" }],
+    layers: [{ kind: "bars", axis: "left", step: 5 * M, name: "neerslag", color: "blue", points: [{ t: 2.5 * M, v: 1 }, { t: 42.5 * M, v: null }] }] });
+  const svg = box.children[0];
+  const shades = svg.all().filter((e) => e.getAttribute("class") === "shade");
+  assert.equal(shades.length, 1, "a range outside the chart is not drawn");
+  assert.equal(svg.all().filter((e) => e.getAttribute("class") === "shade-label").map((e) => e.textContent).join(), "onbekend");
+  const labels = svg.all().filter((e) => e.tagName === "TEXT" && /^\d\d:\d\d$/.test(e.textContent)).map((e) => e.textContent);
+  assert.deepEqual(labels, ["00:00", "00:30", "01:00", "01:30", "02:00"]);
+  assert.equal(svg.all().filter((e) => /bar/.test(e.getAttribute("class") || "")).length, 1, "the unknown slot has no bar");
+});
+

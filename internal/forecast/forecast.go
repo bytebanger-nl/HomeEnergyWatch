@@ -40,6 +40,11 @@ type Settings struct {
 	// WeatherAlerts: fetch the official warnings (KNMI via MeteoAlarm) for
 	// the station's region.
 	WeatherAlerts *bool `json:"weather_alerts,omitempty"`
+	// WeatherNowcast: fetch the rain nowcast (Buienradar, per 5 minutes for
+	// 2 hours) for the weather location. Off by default: Buienradar's terms
+	// allow its free data for non-commercial use only and ask permission
+	// for mobile use, so the user switches it on knowingly.
+	WeatherNowcast *bool `json:"weather_nowcast,omitempty"`
 	// The uncertainty (±) of usage that follows the previous period, per
 	// kind; automatic: computed from how the months of this period differ
 	// from the same months of the previous period.
@@ -65,6 +70,7 @@ type Values struct {
 	WeatherStation    int     `json:"weather_station"`
 	WeatherForecast   bool    `json:"weather_forecast"`
 	WeatherAlerts     bool    `json:"weather_alerts"`
+	WeatherNowcast    bool    `json:"weather_nowcast"`
 	ElectricityPct    float64 `json:"electricity_pct"`
 	GasPct            float64 `json:"gas_pct"`
 	WaterPct          float64 `json:"water_pct"`
@@ -84,6 +90,7 @@ var Defaults = Values{
 	WeatherStation:    weather.DefaultStation,
 	WeatherForecast:   true,
 	WeatherAlerts:     true,
+	WeatherNowcast:    false,
 	ElectricityPct:    8,
 	GasPct:            8,
 	WaterPct:          8,
@@ -188,6 +195,14 @@ func (s Settings) AlertsOn() bool {
 		return *s.WeatherAlerts
 	}
 	return Defaults.WeatherAlerts
+}
+
+// NowcastOn reports whether the rain nowcast is fetched.
+func (s Settings) NowcastOn() bool {
+	if s.WeatherNowcast != nil {
+		return *s.WeatherNowcast
+	}
+	return Defaults.WeatherNowcast
 }
 
 // Station returns the KNMI station of the degree days.

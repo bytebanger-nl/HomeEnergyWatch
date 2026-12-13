@@ -497,7 +497,11 @@ export function timeChartMargins(opts) {
  * in €; bars are signed: a negative value goes down from the zero line, a 0
  * is a hairline on it; step: the time a bar covers in ms, default an hour),
  * xLabels (false: no hour labels, for an upper panel of a stack that shares
- * the time axis of the one below), title(t) (tooltip title),
+ * the time axis of the one below), xStep (ms: labels at every multiple of
+ * it, e.g. half hours on a 2-hour chart, instead of whole hours),
+ * shade: [{from, to, label}] (time ranges greyed out behind the layers, e.g.
+ * where the values are unknown; the label is written in when it fits),
+ * title(t) (tooltip title),
  * format(layer, point) (tooltip value)}.
  * A point with v (or lo/hi) null is unknown: a line breaks there and no
  * bar is drawn, so unknown is never shown as 0. Redraws on resize.
@@ -550,10 +554,18 @@ function drawTime(container, opts) {
   const hours = Math.round((opts.to - opts.from) / HOUR);
   const step = [1, 2, 3, 4, 6, 12].find((s) => (pw / hours) * s >= 44) || 24;
   const hourFmt = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit", timeZone: opts.tz });
-  if (opts.xLabels !== false) {
+  if (opts.xLabels !== false && opts.xStep) {
+    for (let t = Math.ceil(opts.from / opts.xStep) * opts.xStep; t <= opts.to; t += opts.xStep) text(svg, x(t), height - 6, hourFmt.format(t));
+  } else if (opts.xLabels !== false) {
     for (let t = Math.ceil(opts.from / HOUR) * HOUR; t <= opts.to; t += HOUR) {
       if (tzHour(t, opts.tz) % step === 0) text(svg, x(t), height - 6, hourFmt.format(t));
     }
+  }
+  for (const s of opts.shade || []) {
+    const x1 = x(Math.max(s.from, opts.from)), x2 = x(Math.min(s.to, opts.to));
+    if (!(x2 > x1)) continue;
+    el("rect", { x: x1, y: m.top, width: x2 - x1, height: ph, class: "shade" }, svg);
+    if (s.label && x2 - x1 >= s.label.length * 6 + 8) text(svg, (x1 + x2) / 2, m.top + ph / 2, s.label, "middle", "middle").setAttribute("class", "shade-label");
   }
   for (const mk of opts.marks || []) {
     if (mk.t <= opts.from || mk.t >= opts.to) continue;

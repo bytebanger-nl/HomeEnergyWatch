@@ -52,11 +52,12 @@ func (s *Service) runHours(ctx context.Context, loc Location) error {
 	now := s.now()
 	to := now.UTC().Truncate(time.Hour)
 	today := now.In(s.loc()).Format(time.DateOnly)
-	first, last, err := s.Store.MeasuredWeatherSpan(ctx, loc.Key)
+	key := loc.MeasureKey()
+	first, last, err := s.Store.MeasuredWeatherSpan(ctx, key)
 	if err == nil {
 		from := to.Add(-hoursLookback)
 		s.live.mu.Lock()
-		lookedBack := s.live.lookback == loc.Key+" "+today
+		lookedBack := s.live.lookback == key+" "+today
 		s.live.mu.Unlock()
 		if lookedBack && last.Add(-3*time.Hour).After(from) {
 			from = last.Add(-3 * time.Hour)
@@ -64,14 +65,14 @@ func (s *Service) runHours(ctx context.Context, loc Location) error {
 		err = s.fetchHours(ctx, loc, from, to)
 		if err == nil && from.Equal(to.Add(-hoursLookback)) {
 			s.live.mu.Lock()
-			s.live.lookback = loc.Key + " " + today
+			s.live.lookback = key + " " + today
 			s.live.mu.Unlock()
 		}
 	}
 	if ctx.Err() != nil && err != nil {
 		return err
 	}
-	s.finish(ctx, jobHours, j, loc.Key, err)
+	s.finish(ctx, jobHours, j, key, err)
 	if err != nil {
 		s.Log.Warn("KNMI-uurgegevens niet opgehaald", "station", loc.Station, "err", errText(err))
 		return err
@@ -81,7 +82,7 @@ func (s *Service) runHours(ctx context.Context, loc Location) error {
 		s.fillGap(ctx, loc, oldest, to, today)
 	}
 	// the history before the first stored hour, a chunk at a time
-	if first, _, err = s.Store.MeasuredWeatherSpan(ctx, loc.Key); err == nil && !first.IsZero() && first.After(oldest) &&
+	if first, _, err = s.Store.MeasuredWeatherSpan(ctx, key); err == nil && !first.IsZero() && first.After(oldest) &&
 		s.HoursBudget.Remaining(ctx) > hoursReserve {
 		from := first.Add(-hoursChunk)
 		if from.Before(oldest) {
@@ -105,14 +106,15 @@ const hoursGapMin = 6 * time.Hour
 // gap the source has nothing for (an outage at the station) or that fails
 // is marked, so it is asked at most once a day.
 func (s *Service) fillGap(ctx context.Context, loc Location, oldest, to time.Time, today string) {
-	gaps, err := s.Store.MeasuredWeatherGaps(ctx, loc.Key, oldest, to.Add(-hoursLookback), hoursGapMin)
+	key := loc.MeasureKey()
+	gaps, err := s.Store.MeasuredWeatherGaps(ctx, key, oldest, to.Add(-hoursLookback), hoursGapMin)
 	if err != nil {
 		return
 	}
 	for _, g := range gaps {
-		key := loc.Key + " " + strconv.FormatInt(g.After.Unix(), 10)
+		gap := key + " " + strconv.FormatInt(g.After.Unix(), 10)
 		s.live.mu.Lock()
-		tried := s.live.gaps[key] == today
+		tried := s.live.gaps[gap] == today
 		s.live.mu.Unlock()
 		if tried {
 			continue
@@ -126,13 +128,13 @@ func (s *Service) fillGap(ctx context.Context, loc Location, oldest, to time.Tim
 			s.Log.Info("KNMI-uurgegevens: gat in de historie niet gevuld", "station", loc.Station, "err", errText(err))
 		}
 		// unchanged: nothing to get there today
-		if after, qerr := s.Store.MeasuredWeatherGaps(ctx, loc.Key, g.After, g.Before, hoursGapMin); err != nil || (qerr == nil && len(after) == 1 && after[0] == g) {
+		if after, qerr := s.Store.MeasuredWeatherGaps(ctx, key, g.After, g.Before, hoursGapMin); err != nil || (qerr == nil && len(after) == 1 && after[0] == g) {
 			s.live.mu.Lock()
 			if s.live.gaps == nil {
 				s.live.gaps = map[string]string{}
 			}
 			maps.DeleteFunc(s.live.gaps, func(_, day string) bool { return day != today })
-			s.live.gaps[key] = today
+			s.live.gaps[gap] = today
 			s.live.mu.Unlock()
 		}
 		return
@@ -147,20 +149,20 @@ func (s *Service) fetchHours(ctx context.Context, loc Location, from, to time.Ti
 	if err != nil {
 		return err
 	}
-	return s.saveObs(ctx, loc.Key, obs)
+	return s.saveObs(ctx, loc.MeasureKey(), obs)
 }
 
-// saveObs stores hours of the history and reports a new or corrected
-// measurement to OnHours.
-func (s *Service) saveObs(ctx context.Context, location string, obs []Obs) error {
+// saveObs stores hours of the history (history: a MeasureKey) and reports
+// a new or corrected measurement to OnHours under that measurement key.
+func (s *Service) saveObs(ctx context.Context, history string, obs []Obs) error {
 	now := s.now().UTC()
 	rows := make([]store.WeatherHour, len(obs))
 	for i, o := range obs {
 		rows[i] = store.WeatherHour{At: o.At, TempC: o.TempC, RadWM2: o.RadWM2, WindMS: o.WindMS, RH: o.RH, Origin: o.Origin, Source: o.Source, FetchedAt: now}
 	}
-	changed, err := s.Store.SaveWeatherHours(ctx, location, rows)
+	changed, err := s.Store.SaveWeatherHours(ctx, history, rows)
 	if err == nil && !changed.IsZero() && s.OnHours != nil {
-		s.OnHours(location, changed)
+		s.OnHours(history, changed)
 	}
 	return err
 }
@@ -188,20 +190,21 @@ func (s *Service) HoursStatus(ctx context.Context) (FeedStatus, error) {
 		st.State = StateOff
 		return st, nil
 	}
-	_, last, err := s.Store.MeasuredWeatherSpan(ctx, loc.Key)
+	key := loc.MeasureKey()
+	_, last, err := s.Store.MeasuredWeatherSpan(ctx, key)
 	if err != nil {
 		return st, err
 	}
 	if !last.IsZero() {
 		st.Last = tptr(last)
-		if hs, err := s.Store.WeatherHours(ctx, loc.Key, last.Add(-time.Hour), last); err == nil && len(hs) > 0 {
+		if hs, err := s.Store.WeatherHours(ctx, key, last.Add(-time.Hour), last); err == nil && len(hs) > 0 {
 			st.Source = hs[len(hs)-1].Source
 		}
 	}
 	s.liveKick()
-	s.jobStatus(&st, &s.live.hours, loc.Key)
+	s.jobStatus(&st, &s.live.hours, key)
 	s.live.mu.Lock()
-	noKey := s.live.hours.noKey && s.live.hours.location == loc.Key
+	noKey := s.live.hours.noKey && s.live.hours.location == key
 	s.live.mu.Unlock()
 	switch {
 	case noKey:
@@ -229,7 +232,7 @@ func (s *Service) Observations(ctx context.Context, location string, from, to ti
 // the hour drops out of reads as of before it instead of showing a value
 // not known then.
 func (s *Service) ObservationsAsOf(ctx context.Context, location string, from, to, asOf time.Time) ([]Obs, error) {
-	rows, err := s.Store.WeatherHoursAsOf(ctx, location, from, to, asOf)
+	rows, err := s.Store.WeatherHoursAsOf(ctx, MeasureKeyOf(location), from, to, asOf)
 	if err != nil {
 		return nil, err
 	}

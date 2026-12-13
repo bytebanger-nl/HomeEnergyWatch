@@ -89,6 +89,24 @@ func (s *Store) SaveWeatherForecast(ctx context.Context, f WeatherForecast, hour
 // and issued at or before asOf (zero: the last one); nil when there is
 // none.
 func (s *Store) LatestWeatherForecast(ctx context.Context, location string, asOf time.Time) (*WeatherForecast, error) {
+	return s.latestWeatherForecast(ctx, `location = ?`, []any{location}, asOf)
+}
+
+// LatestWeatherForecastOf is LatestWeatherForecast over a measurement
+// source: the revisions of the location source ("knmi:260") and of every
+// point of it ("knmi:260@52.09,5.12").
+func (s *Store) LatestWeatherForecastOf(ctx context.Context, source string, asOf time.Time) (*WeatherForecast, error) {
+	where, args := sourceWhere("location", source)
+	return s.latestWeatherForecast(ctx, where, args, asOf)
+}
+
+// sourceWhere matches a forecast location column to a measurement source:
+// the source itself or a point of it (its key followed by "@").
+func sourceWhere(col, source string) (string, []any) {
+	return "(" + col + " = ? OR substr(" + col + ", 1, ?) = ?)", []any{source, len(source) + 1, source + "@"}
+}
+
+func (s *Store) latestWeatherForecast(ctx context.Context, where string, args []any, asOf time.Time) (*WeatherForecast, error) {
 	limit := int64(math.MaxInt64)
 	if !asOf.IsZero() {
 		limit = asOf.Unix()
@@ -96,8 +114,8 @@ func (s *Store) LatestWeatherForecast(ctx context.Context, location string, asOf
 	var f WeatherForecast
 	var issued, fetched int64
 	err := s.db.QueryRowContext(ctx, `SELECT revision, location, source, model, issued_at, fetched_at, fields, current, days
-		FROM weather_forecasts WHERE location = ? AND fetched_at <= ? AND issued_at <= ?
-		ORDER BY fetched_at DESC, revision DESC LIMIT 1`, location, limit, limit).
+		FROM weather_forecasts WHERE `+where+` AND fetched_at <= ? AND issued_at <= ?
+		ORDER BY fetched_at DESC, revision DESC LIMIT 1`, append(args, limit, limit)...).
 		Scan(&f.Revision, &f.Location, &f.Source, &f.Model, &issued, &fetched, &f.Fields, &f.Current, &f.Days)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

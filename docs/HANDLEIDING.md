@@ -524,12 +524,16 @@ weersverwachting en de waarschuwingen hebben hun eigen schakelaar, zie
 *Weer* hieronder).
 
 **Weer.** De tegel *Weer* (standaard zichtbaar, te verbergen via *Aanpassen*)
-toont de verwachting van het gekozen KNMI-station: temperatuur, conditie,
+toont de verwachting van de weerlocatie (het gekozen KNMI-station, of je
+eigen locatie, zie hieronder): temperatuur, conditie,
 gevoelstemperatuur, min/max vandaag, regen (kans en mm), wind (richting,
-km/u, stoten) en vocht, 6 uurblokken en 3 dagen, met de bron en hoe oud de
+km/u, stoten) en vocht, de neerslag van de komende 2 uur (een zin als
+*Regen verwacht over circa 15 minuten* met een kleine grafiek per 5 minuten),
+6 uurblokken en 3 dagen, met de bron en hoe oud de
 verwachting is. Een actieve officiële waarschuwing staat bovenaan; zijn de
 waarschuwingen niet op te halen, dan staat er *Waarschuwingen onbekend*.
-*Details* opent `#/weer`: de komende 48 uur (temperatuur, neerslag per uur en
+*Details* opent `#/weer`: de neerslag van de komende 2 uur (zie hieronder),
+de komende 48 uur (temperatuur, neerslag per uur en
 neerslagkans, wind met stoten, ook als tabel), 7 dagen, zon op en onder en het
 waarschuwingsblok (actief, *Geen waarschuwingen* na een geslaagde controle,
 of *onbekend* met de leeftijd). Een verouderde verwachting staat er grijs bij
@@ -539,8 +543,116 @@ ECMWF), de waarschuwingen van het KNMI via MeteoAlarm. Op de kaart *Weer en
 locatie* zet je de weersverwachting en de waarschuwingen aan of uit, zie je
 de laatste verversing en haal je met **Nu verversen** meteen een nieuwe
 verwachting op (hoogstens eens per 10 minuten en 6 keer per dag, binnen het
-dagplafond; anders staat erbij wanneer het weer kan). HEW stuurt alleen de
-afgeronde locatie van het station naar de weerbron.
+dagplafond; anders staat erbij wanneer het weer kan; de waarschuwingen en de
+neerslag worden dan ook ververst). HEW stuurt alleen de afgeronde locatie
+naar de weerbronnen, nooit een adres.
+
+**Eigen locatie.** Op de kaart *Weer en locatie* vul je bij *Eigen locatie*
+een postcode en huisnummer in en klik je **Opzoeken**. De gateway zoekt het
+adres één keer op bij de PDOK Locatieserver van het Kadaster (gratis, zonder
+sleutel; `HWLOCAL_PDOK_URL` voor de simulator) en bewaart alleen de
+coördinaten, afgerond op 0,01° (ongeveer 1 km). De postcode en het
+huisnummer worden niet bewaard, niet gelogd en nooit door de API
+teruggegeven. De verwachting (Open-Meteo), de waarschuwingen (de
+gebiedsmatch van MeteoAlarm) en de neerslag van de komende 2 uur gebruiken
+dan die afgeronde locatie; de metingen (graaddagen en gemeten uren) blijven
+van het KNMI-station. Na het opzoeken staat het dichtstbijzijnde station
+erbij (*Kies …* zet het in de keuzelijst; met *Opslaan* gebruik je het); je
+eigen stationkeuze blijft gelden tot je die wijzigt. **Wissen** zet het weer
+terug op de locatie van het station. Een andere locatie haalt meteen nieuwe
+gegevens op; de verwachting en de neerslag van de vorige locatie worden niet
+als actueel getoond (tot de eerste ophaalbeurt staat er *wordt opgehaald*).
+Een klimaatzone leert van de gemeten buitentemperatuur van het KNMI-station:
+een eigen locatie zetten, wijzigen of wissen laat het geleerde profiel staan
+(geen nieuwe analyse). Alleen een ander KNMI-station is een andere meetbron
+en laat de zones opnieuw leren. Opzoeken kan hoogstens 30 keer per dag.
+
+**Neerslag komende 2 uur.** De verwachte neerslag per 5 minuten voor de
+komende 2 uur komt van Buienradar (de gratis weerdata, regentekst per
+locatie). Hij staat **standaard uit** (zie *Voorwaarden van Buienradar*
+hieronder): zet hem zelf aan op de kaart *Weer en locatie* (*Neerslag
+komende 2 uur*) of met `"weather_nowcast": true`. Uit betekent dat HEW geen
+enkel verzoek naar Buienradar doet; de tegel en de details tonen dan *Neerslag
+komende 2 uur: niet ingeschakeld*, nooit *droog*, en de rest van het weer
+werkt gewoon. Staat hij aan, dan vraagt de gateway hem elke 5 minuten op (met
+±20 s spreiding), één ophaalbeurt tegelijk, met een dagplafond van 640
+verzoeken (een ophaalbeurt is er twee, omdat het door Buienradar opgegeven
+adres doorverwijst; 288 ophaalbeurten automatisch, 300 op de dag dat de
+zomertijd eindigt, plus *Nu verversen* en een paar nieuwe pogingen); na een
+fout wacht hij 5,
+10, 20 en daarna 60 minuten (een langere `Retry-After` van de bron gaat
+voor), ook over een herstart heen. Opgeslagen wordt alleen de laatste
+neerslagverwachting; het scherm openen vraagt nooit iets bij Buienradar.
+Buienradar geeft per 5 minuten een radarwaarde (0–255); de intensiteit is
+10^((waarde − 109) / 32) mm/u (0 is geen neerslag), de hoeveelheid in die 5
+minuten is de intensiteit ÷ 12 (mm). Een tijdvak telt als regen vanaf
+0,1 mm/u. De verwachting is *actueel* tot 15 minuten na het ophalen, daarna
+*niet actueel* (grijs, met de leeftijd; tijdvakken die voorbij zijn vallen
+weg) en na 30 minuten *onbekend*. Een tijdvak zonder waarde, een verlopen
+verwachting of een mislukte ophaalbeurt is altijd **onbekend**, nooit droog:
+*Komende 2 uur naar verwachting droog* staat er alleen bij een actuele
+verwachting waarvan alle tijdvakken bekend en droog zijn. De verwachting dekt
+2 uur vanaf het tijdvak waarin hij is opgehaald; naarmate hij ouder wordt,
+loopt het venster dus tot dat einde (bij *niet actueel*: *Droog tot ten
+minste …*). De tegel toont de zin (*Regen verwacht over circa 15
+minuten*, *Regen tot circa 14:35*, *Komende 2 uur naar verwachting droog*,
+*Droog tot ten minste 15:10; daarna onbekend*), een kleine grafiek en de
+bron met de leeftijd. Op `#/weer` staan de grafiek van 120 minuten
+(intensiteit in mm/u; onbekend grijs), het totaal en de piek, de buien
+en droge perioden (begin, einde, hoeveelheid en hoogste intensiteit) en per
+5 minuten een tabel met intensiteit en hoeveelheid. Waarom Buienradar: het
+KNMI heeft geen sleutelloze neerslagverwachting per locatie (alleen
+radarbestanden van het Dataplatform, met sleutel en een eigen verwerking),
+dus geen lichter alternatief.
+
+**Voorwaarden van Buienradar** (geraadpleegd op 13 december 2026 op
+https://www.buienradar.nl/overbuienradar/gratis-weerdata). Daar staat
+letterlijk:
+
+> Buienradar stelt gratis weerdata beschikbaar voor particulieren en
+> bedrijven (website/intranet). Het gebruik van onderstaande weerdata is
+> alleen toegestaan voor niet-commerciële doeleinden, bronvermelding is
+> daarbij verplicht. Het gebruik voor mobiele toepassingen of commerciële
+> doeleinden vereist toestemming van Buienradar, zie ook de Disclaimer. Vraag
+> hier toestemming aan voor het gebruik van de weerdata.
+
+Over de regentekst (*Buienradar widget (1.0) Neerslagdata op basis van
+coördinaten*):
+
+> Op basis van de door u gewenste coördinaten (latitude en longitude) kunt u
+> de neerslag tot twee uur vooruit ophalen in tekstvorm. De data wordt iedere
+> 5 minuten geüpdatet.
+
+en
+
+> [Update 20 juli 2017]: Afgelopen dagen gaf deze widget geen data door. Dit
+> is inmiddels verbeterd. Gebruik hiervoor de url
+> https://gps.buienradar.nl/getrr.php?lat=51&lon=3 en niet de onderliggende
+> url.
+
+Onderaan de pagina staat: *© 2006 - 2026 RTL Nederland. Alle rechten
+voorbehouden. Geen tekst- en datamining.* De pagina *Gebruikersvoorwaarden*
+(https://www.buienradar.nl/overbuienradar/disclaimer) zegt niets over de
+weerdata; de algemene gebruiksvoorwaarden van DPG Media
+(https://privacy.dpgmedia.nl/nl/document/terms-of-use) waren niet
+automatisch te lezen.
+
+Er staat dus niet uitdrukkelijk dat gebruik in een app als HEW zonder
+toestemming mag. De vrijgave noemt websites en intranetten, HEW is als app te
+installeren en Buienradar vraagt toestemming voor mobiele toepassingen.
+Daarom staat de neerslag standaard uit en zet je hem alleen bewust aan.
+Staat hij aan, dan houdt HEW zich zo aan de voorwaarden:
+
+- alleen voor eigen, niet-commercieel gebruik; voor commercieel gebruik of
+  een mobiele toepassing vraag je Buienradar eerst toestemming;
+- de bron staat bij de neerslag in de tegel, in de details en in de
+  instellingen, met een link naar https://www.buienradar.nl;
+- HEW vraagt het door Buienradar opgegeven adres
+  (`gps.buienradar.nl/getrr.php`), niet het onderliggende;
+- hoogstens één ophaalbeurt per 5 minuten (zo vaak als Buienradar ververst),
+  alleen voor de afgeronde locatie, met een dagplafond;
+- HEW bewaart alleen de laatste verwachting (geen verzameling, geen tekst- en
+  datamining).
 
 **De airco volgt het weer ook.** Heb je een airco (of een ander
 klimaatapparaat van een plugin, niet de thuisbatterij) aan een HomeWizard-meter
@@ -2095,6 +2207,8 @@ Alles via omgevingsvariabelen (of dezelfde opties als vlag, zie
 | `HWLOCAL_KDP_URL` | | ander adres voor het KNMI Data Platform (alleen voor de simulator) |
 | `HWLOCAL_METEOALARM_URL` | | ander adres voor de weerwaarschuwingen van MeteoAlarm (alleen voor de simulator) |
 | `HWLOCAL_OPENMETEO_URL` | | ander adres voor de weersverwachting van Open-Meteo (alleen voor de simulator) |
+| `HWLOCAL_BUIENRADAR_URL` | | ander adres voor de neerslagverwachting van Buienradar (alleen voor de simulator; `hwsim -rain showers\|dry\|down`) |
+| `HWLOCAL_PDOK_URL` | | ander adres voor het opzoeken van een postcode bij PDOK (alleen voor de simulator: elke postcode geeft een verzonnen plek, 9999 ZZ bestaat niet) |
 | `HWLOCAL_TADO_URL` | | ander adres voor tado, inloggen en API (alleen voor de nep-tado van de simulator; tado wordt dan elke 10 s uitgelezen) |
 | `HWLOCAL_ISTA_URL` | | ander adres voor mijn.ista.nl (alleen voor de simulator) |
 | `HWLOCAL_ISTA_PACE` | `700ms` | pauze tussen verzoeken aan ista bij het ophalen van historie (`-1ns`: geen, alleen voor de simulator) |
@@ -2220,7 +2334,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 |---|---|
 | `GET /api/info` | versie, interval, TLS-stand |
 | `GET /api/devices` | alle apparaten met laatste meting en vandaag-totalen |
-| `GET /api/stream` | server-sent events: `snapshot` (met `controls`: de lopende en recente opdrachten), daarna onder meer `device` / `removed` / `plugin` / `control` (de voortgang van een opdracht) / `appliances` (`{"id","revision"}`: een apparaat van het energieadvies is gewijzigd of opnieuw geanalyseerd) / `weather` (de compacte weersamenvatting van de weertegel met de waarschuwingen, bij een nieuwe verwachting, een andere toestand of andere waarschuwingen; ook in de `snapshot`) |
+| `GET /api/stream` | server-sent events: `snapshot` (met `controls`: de lopende en recente opdrachten), daarna onder meer `device` / `removed` / `plugin` / `control` (de voortgang van een opdracht) / `appliances` (`{"id","revision"}`: een apparaat van het energieadvies is gewijzigd of opnieuw geanalyseerd) / `weather` (de compacte weersamenvatting van de weertegel met de waarschuwingen en de neerslag van de komende 2 uur (`rain`, zoals `GET /api/weather/rain`), bij een nieuwe verwachting of neerslagverwachting, een andere toestand of andere waarschuwingen; ook in de `snapshot`) |
 | `POST /api/devices` `{"host"}` | apparaat toevoegen op IP |
 | `GET /api/outages?device&days=30` | wanneer een apparaat (HomeWizard of plugin; zonder `device` alle apparaten) niet bereikbaar was in de laatste `days` dagen, nieuwste eerst: `count`, `unread`, `total_s`, `to` en `outages` (`device_id`, `start`, `end` (leeg: nog steeds), `cut` (de gateway stopte tijdens de storing), `message`, `read`) |
 | `POST /api/outages/read` `{"device","until"}` | storingen (van één apparaat of alle) die vóór `until` begonnen als gelezen markeren |
@@ -2288,20 +2402,24 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/settings/mail` | de mailserver (`host`, `port`, `security`, `user`, `from`, `has_password`), nooit het wachtwoord |
 | `PUT /api/settings/mail` | `{"host","port","security":"starttls"\|"tls"\|"none","user","password","from"}`; zonder `password` blijft het opgeslagen wachtwoord (bij dezelfde server en gebruiker), `clear_password` wist het; `host` leeg zet e-mail uit |
 | `POST /api/settings/mail/test` `{"to"}` | testmail sturen |
-| `GET /api/weather` | de laatste weersverwachting van het gekozen KNMI-station, alleen uit de opslag (nooit een verzoek naar een weerbron): `status` (`fresh`, `stale`, `expired`, `error`, `off`), `location`, `forecast` (verversstatus: laatste en volgende poging, fout, verzoeken vandaag en dagplafond, wanneer handmatig verversen weer kan), `source`, `model`, `issued_at`, `fetched_at`, `age_s`, `current` (modelwaarde voor nu, alleen bij `fresh`), `expected_now` (het verwachte uur van nu bij `stale`), `today`, `hours` (48 uur), `days` (7 dagen), `alerts` (de officiële waarschuwingen van het KNMI via MeteoAlarm voor de regio van het station: `state` `active`, `none` (alleen na een geslaagde controle in het laatste uur, en alleen als ook de laatste poging lukte), `unknown` (een mislukte laatste poging, geen verbinding, geen waarschuwingsregio bekend voor de locatie, verouderd of nog nooit gelukt; nooit `none`) of `off`, `checked_at`, `age_s`, het hoogste `level` (2 geel, 3 oranje, 4 rood) en per waarschuwing `id`, `level`, `color`, `type`, `event`, `headline`, `description`, `instruction`, `area`, `onset`, `expires`, `web`, `sender_name` en `active` (al begonnen; anders aangekondigd binnen 48 uur); `refresh` is de verversstatus, elke 15 minuten, hoogstens 120 verzoeken per dag), `attribution` (bronvermelding). Een onbekende waarde is `null`, nooit 0. HEW maakt zelf nooit een waarschuwing |
+| `GET /api/weather` | de laatste weersverwachting van de weerlocatie (het gekozen KNMI-station of de eigen locatie: `location` met `key`, `station`, `name`, `lat`, `lon` en `point: true` bij een eigen locatie, afgerond op 0,01°), alleen uit de opslag (nooit een verzoek naar een weerbron): `status` (`fresh`, `stale`, `expired`, `error`, `off`), `location`, `forecast` (verversstatus: laatste en volgende poging, fout, verzoeken vandaag en dagplafond, wanneer handmatig verversen weer kan), `source`, `model`, `issued_at`, `fetched_at`, `age_s`, `current` (modelwaarde voor nu, alleen bij `fresh`), `expected_now` (het verwachte uur van nu bij `stale`), `today`, `hours` (48 uur), `days` (7 dagen), `alerts` (de officiële waarschuwingen van het KNMI via MeteoAlarm voor de regio van het station: `state` `active`, `none` (alleen na een geslaagde controle in het laatste uur, en alleen als ook de laatste poging lukte), `unknown` (een mislukte laatste poging, geen verbinding, geen waarschuwingsregio bekend voor de locatie, verouderd of nog nooit gelukt; nooit `none`) of `off`, `checked_at`, `age_s`, het hoogste `level` (2 geel, 3 oranje, 4 rood) en per waarschuwing `id`, `level`, `color`, `type`, `event`, `headline`, `description`, `instruction`, `area`, `onset`, `expires`, `web`, `sender_name` en `active` (al begonnen; anders aangekondigd binnen 48 uur); `refresh` is de verversstatus, elke 15 minuten, hoogstens 120 verzoeken per dag), `rain` (de neerslag van de komende 2 uur, zie `GET /api/weather/rain`), `attribution` (bronvermelding). Een onbekende waarde is `null`, nooit 0. HEW maakt zelf nooit een waarschuwing |
+| `GET /api/weather/rain` | de neerslagverwachting per 5 minuten voor de komende 2 uur, gezien vanaf nu, alleen uit de opslag (voor schermen en later automatiseringen): `state` (`fresh` tot 15 min na ophalen, `stale` tot 30 min, `expired`, `error` (nog niets voor deze locatie) of `off`), `source`, `fetched_at`, `age_s`, `slots` (de tijdvakken vanaf het tijdvak van nu tot het einde van wat de verwachting dekt, hoogstens 24: `at` (begin, UTC), `mm_h` (intensiteit in mm/u), `mm` (hoeveelheid in die 5 minuten, mm/u ÷ 12); onbekend is `null`, ook alle tijdvakken bij `expired` en `error`), `periods` (aaneengesloten `rain`, `dry` of `unknown` met `start`, `end` en bij regen `mm` en `max_mm_h`), `complete` (alle tijdvakken van het venster bekend), `rain_now` (`null` als onbekend), `next_rain` (begin van de eerste bui na het tijdvak van nu), `rain_until` (einde van de bui van nu als er een bekend droog tijdvak op volgt), `total_mm` (som van de bekende tijdvakken; een ondergrens als `complete` false is), `max_mm_h`, `until` (einde van het venster: 2 uur na het tijdvak van ophalen), `refresh` (verversstatus: elke 5 minuten, dagplafond 640 verzoeken) en `attribution`. Standaard `off`: dan doet HEW geen verzoek naar Buienradar (zie *Voorwaarden van Buienradar*) |
+| `GET /api/weather/location` | de weerlocatie (`location`) en bij een eigen locatie het dichtstbijzijnde KNMI-station (`suggested_station`: `id`, `name`, `km`) |
+| `PUT /api/weather/location` `{"postcode":"1234 AB","number":1}` | zoekt het adres één keer op bij PDOK en bewaart alleen de coördinaten, afgerond op 0,01°; geeft hetzelfde als `GET`. Postcode en huisnummer worden niet bewaard, gelogd of teruggegeven. `400` bij een ongeldige of onbekende postcode, `429` na 30 keer opzoeken per dag, `502` als PDOK niet antwoordt |
+| `DELETE /api/weather/location` | wist de eigen locatie: het weer is weer voor de locatie van het KNMI-station |
 | `GET /api/weather/history?from=&to=` | de uurhistorie van het weerstation (RFC 3339, standaard de laatste 48 uur, hoogstens 400 dagen): per uur `at` (einde van het uur), `temp_c`, `rad_wm2`, `wind_ms`, `rh`, `origin` (`measured`: KNMI-meting, `model`: eerste uren van de weersverwachting waar nog niets gemeten is) en `source` |
-| `POST /api/weather/refresh` | de verwachting nu ophalen ("Nu verversen"); `429` met `retry_after` (seconden) binnen 10 minuten na de vorige keer, na 6 keer per dag, bij het dagplafond (36 verzoeken per dag) of zolang de weerbron na een fout wacht (ook na een herstart: de verversstatus wordt bewaard), `409` als de weersverwachting uit staat |
+| `POST /api/weather/refresh` | de verwachting nu ophalen ("Nu verversen"; ook de waarschuwingen en de neerslag, elk tenzij die na een fout wacht); `429` met `retry_after` (seconden) binnen 10 minuten na de vorige keer, na 6 keer per dag, bij het dagplafond (36 verzoeken per dag) of zolang de weerbron na een fout wacht (ook na een herstart: de verversstatus wordt bewaard), `409` als de weersverwachting uit staat |
 | `GET /api/thermal/zones` | de klimaatzones (`zones`: per zone `config` (`id`, `name`, `sensor`, `sources` (`kind` `airco`, `radiator` of `cv` met `device_id`; een CV zonder `device_id` is "CV niet gemeten"), `comfort`, `coupled_with`, `manual`, `pinned`, `learning`, `location`), `revision`, `learn_from`, `sensors` (de sensorperioden), `status` (`learning`, `relearning`, `building`, `ready` of `paused`), `profile_revision`, `analysed_at`, `analysed_to`, `sensor` (klasse `room`, `in_device` of `return_air` en of die representatief is), `indoor` (de actuele kamertemperatuur volgens de voorrangsregel: externe sensor eerst, anders de eigen sensor van het apparaat; `value`, `at` (tijd van de laatste meting), `origin` (`external`: de gekoppelde kamersensor, `own`: de eigen sensor van het apparaat; de retourlucht van een airco is nooit `external`), `class`, `device` (het apparaat dat mat) en `representative` (telt mee voor de verwachting); `null` zonder meting in het laatste half uur), `counts` en `progress`), de `devices` die sensor of bron kunnen zijn en de `limits` (`max_zones` 20, `max_sources` 6). Alleen uit het gepubliceerde profiel, nooit een scan van de historie |
 | `GET /api/thermal/zones/suggest` | voorstellen voor zones uit de bestaande koppelingen (sensor met de bronnen die hem gebruiken) |
-| `POST /api/thermal/zones` `{"zone":{…}}`, `GET /api/thermal/zones/{id}`, `PUT /api/thermal/zones/{id}` `{"revision","zone"}`, `DELETE /api/thermal/zones/{id}?revision=N` | zone toevoegen (`201`; leert vanaf de oudste kamertemperatuur van de sensor, hoogstens de bewaartermijn terug, in stappen van 7 dagen), lezen, wijzigen of verwijderen (met wat geleerd is, nooit de metingen); `400` met de reden, `409` als de zone intussen is gewijzigd, `404` als ze niet bestaat. Een andere sensor telt vanaf nu (de oude periode blijft); een andere sensor of andere bronnen leren opnieuw. Een andere weerlocatie laat de zone opnieuw leren |
+| `POST /api/thermal/zones` `{"zone":{…}}`, `GET /api/thermal/zones/{id}`, `PUT /api/thermal/zones/{id}` `{"revision","zone"}`, `DELETE /api/thermal/zones/{id}?revision=N` | zone toevoegen (`201`; leert vanaf de oudste kamertemperatuur van de sensor, hoogstens de bewaartermijn terug, in stappen van 7 dagen), lezen, wijzigen of verwijderen (met wat geleerd is, nooit de metingen); `400` met de reden, `409` als de zone intussen is gewijzigd, `404` als ze niet bestaat. Een andere sensor telt vanaf nu (de oude periode blijft); een andere sensor of andere bronnen leren opnieuw. Een ander KNMI-station (de bron van de gemeten buitentemperatuur) laat de zone opnieuw leren; een eigen locatie zetten, wijzigen of wissen niet |
 | `GET /api/thermal/zones/{id}/profile` | het gepubliceerde responsprofiel met de waarden van de gebruiker toegepast (vastgezette handmatige waarde > geleerd met zekerheid redelijk of hoog > handmatig > onbekend, met het andere als `candidate`): `k` (passieve afkoeling per uur), per bron en modus de stijging na 30/60/120 min, nadraaien, kWh per uur, per °C en in het uur na het uitzetten (naloop; alleen met een eigen meter), per buitenklasse en per afstand tot het setpoint, `capability` (respons, energie: `metered`, `manual` voor je eigen waarde of `unknown`, kosten, prognose, `metered`: de bron heeft een eigen meter), `backtest` (fout van de stijging na 2 u en van passieve perioden; per horizon 1/3/6/12/24 u de MAE tegen persistentie en "zelfde uur gisteren", banddekking en `show`: alleen `true` als het model niet slechter is dan de beste baseline) en de laatste 50 episodes (nieuwste eerst) |
 | `POST /api/thermal/zones/{id}/learning` `{"action","clear_manual"}` | leren `pause`, `resume`, `reanalyse` of `reset` (episodes en geleerd profiel weg, nooit de metingen; `clear_manual`: ook de handmatige waarden); geeft de zone terug |
 | `GET /api/thermal/zones/{id}/comfort/suggest` | een voorstel voor het comfortschema uit de stand van de apparaten van de zone in de laatste 28 dagen ("Overnemen"), apart voor werkdagen en het weekend (samengevoegd als ze gelijk zijn): per kwartier wat meer dan de helft van de dagen gebeurde (aan op een setpoint, of uit; de CV volgt het doel van tado). `schedule` kan zo als `comfort.schedule` worden opgeslagen met `PUT /api/thermal/zones/{id}`; `details` geeft per tijdvak `off` (meestal uit: doel is het nachtminimum, zonder nachtminimum 5 °C), `seen` (dagen met gegevens) en `share`; verder `summary` (bijv. "Airco staat meestal op 20 °C vanaf 07:30."), `source`, `from`/`to` en `reason` als er geen voorstel is. Alleen-lezen: er wordt niets opgeslagen |
 | `GET /api/thermal/zones/{id}/forecasts?from=&to=` | de vastgelegde verwachtingen van een zone (RFC 3339, standaard de laatste 48 uur, hoogstens 31 dagen): per verwachting `issued_at`, `kind` (`prognosis`: met het referentieplan; `strategy`: een strategie van het advies), `strategy`, de revisies van de invoer (`weather` met `revision`, `issued_at` en `source`; `profile_revision`; `price_revision`), `plan`, `series` (mediaan, conservatief en gunstig scenario per kwartier, `show` per kwartier, de comfortdoelen), `expected_kwh`, `expected_cost`, `gate` en `horizon_end`, en na de horizon `outcome` (`executed`: `advised`, `reference`, `other` of `unknown`; `temp_err` (verwacht min gemeten, °C) en `band_hits` per horizon, `target_hit`, `measured_kwh`, `measured_cost`, `coverage`). Een verwachting wordt hoogstens één keer per uur per zone vastgelegd en 180 dagen bewaard; er staat nooit een "besparing" in |
 | `GET /api/thermal/zones/{id}/quality` | hoe de verwachtingen uitkwamen: per horizon (1/3/6/12/24 u) `n`, `mae`, `bias` en `coverage` (deel van de metingen binnen de band), `target_hit` (deel van de comfortdoelen gehaald waar het conservatieve scenario dat verwachtte), `calibrated` (pas bij minstens 30 beoordeelde verwachtingen, een banddekking van 75–90 % en minstens 95 % doelen gehaald; anders `reason`) en de `backtest` van het profiel |
 | `GET /api/settings/entsoe` | of er een ENTSO-E-token is ingesteld (het token zelf nooit) |
-| `GET /api/settings/forecast` | de percentages van de prognose: `settings` (eigen waarden; ontbrekend = automatisch), `defaults`, `stations` (de KNMI-weerstations), `weather` (het gekozen station, de opgehaalde dagen en of er genoeg zijn: `ready`; `forecast` en `hours`: de verversstatus van de weersverwachting en van de KNMI-uurmetingen, met `state` `ok`, `needs_key` (het KNMI vraagt een sleutel), `error` of `off`, het laatst gemeten uur `last` en bij een geweigerde sleutel `key_error`; `day_data`: hetzelfde voor de daggegevens, zie `GET /api/settings/knmi`; `attribution`), en per prognose (`used.electricity`, `.water`, `.heating`) de gebruikte percentages (`key`, `pct`, `source`: `computed`/`default`/`setting`, `auto` bij een eigen waarde, `months`) of waarom er geen prognose is (`error`) |
-| `PUT /api/settings/forecast` | eigen waarden opslaan, bijv. `{"period_min_pct": 85, "trend": false, "gas_pct": 6, "weather_station": 370}` (`"weather": false` zet de weercorrectie uit, `"weather_forecast": false` de weersverwachting, `"weather_alerts": false` de weerwaarschuwingen); `{}` zet alles terug op automatisch; geeft hetzelfde als `GET` |
+| `GET /api/settings/forecast` | de percentages van de prognose: `settings` (eigen waarden; ontbrekend = automatisch), `defaults`, `stations` (de KNMI-weerstations), `weather` (het gekozen station, de opgehaalde dagen en of er genoeg zijn: `ready`; `forecast` en `hours`: de verversstatus van de weersverwachting en van de KNMI-uurmetingen, met `state` `ok`, `needs_key` (het KNMI vraagt een sleutel), `error` of `off`, het laatst gemeten uur `last` en bij een geweigerde sleutel `key_error`; `day_data`: hetzelfde voor de daggegevens, zie `GET /api/settings/knmi`; `alerts` en `nowcast`: de verversstatus van de waarschuwingen en de neerslag; `suggested_station` bij een eigen locatie; `attribution`), en per prognose (`used.electricity`, `.water`, `.heating`) de gebruikte percentages (`key`, `pct`, `source`: `computed`/`default`/`setting`, `auto` bij een eigen waarde, `months`) of waarom er geen prognose is (`error`) |
+| `PUT /api/settings/forecast` | eigen waarden opslaan, bijv. `{"period_min_pct": 85, "trend": false, "gas_pct": 6, "weather_station": 370}` (`"weather": false` zet de weercorrectie uit, `"weather_forecast": false` de weersverwachting, `"weather_alerts": false` de weerwaarschuwingen, `"weather_nowcast": true` zet de neerslag van de komende 2 uur aan, die standaard uit staat); `{}` zet alles terug op automatisch; geeft hetzelfde als `GET` |
 | `GET /api/settings/knmi` | of er een sleutel voor het KNMI Data Platform is ingesteld (`configured`, de sleutel zelf nooit), `day_data` (de daggegevens: `state` `ok`, `needs_key`, `error` of `off`, `source` van de laatste dag (`knmi-script` of `kdp`), `last`, `error`, `key_error` als het platform de sleutel weigerde of faalde) en `hours` (de uurmetingen, zie `GET /api/settings/forecast`) |
 | `PUT /api/settings/knmi` | `{"key": "..."}` de sleutel van het KNMI Data Platform instellen (zonder spaties, hoogstens 1000 tekens); `""` verwijdert hem. Dagen en uren worden daarna opnieuw opgehaald |
 | `PUT /api/settings/entsoe` | `{"token": "..."}` instellen na controle bij ENTSO-E; `""` verwijdert het |
@@ -2454,6 +2572,18 @@ sluit; hooguit vijf minuten per opdracht.
   maand, maar niet apart met hoe koud de rest van de winter wordt. Zonder ingevuld jaarverbruik is er pas een
   prognose als de 12 maanden vóór de afrekenperiode voor 90% gemeten of
   geïmporteerd zijn.
+- Neerslag komende 2 uur: staat standaard uit, omdat de voorwaarden van
+  Buienradar dit gebruik niet uitdrukkelijk zonder toestemming toestaan (zie
+  *Voorwaarden van Buienradar*). Buienradars regentekst is geen API met een
+  beschrijving van het formaat; verandert Buienradar hem, dan staat de
+  neerslag op *onbekend* tot HEW is aangepast. De gratis weerdata zijn alleen
+  voor niet-commercieel gebruik (met bronvermelding en link); voor commercieel
+  gebruik of een mobiele toepassing vraag je Buienradar eerst toestemming. Het is
+  een radarverwachting per ongeveer 1 km voor 2 uur, per 5 minuten: geen
+  meting, geen historie (alleen de laatste wordt bewaard) en geen kaart. Na
+  30 minuten zonder nieuwe verwachting is alles onbekend.
+- Eigen locatie: alleen adressen in Nederland (PDOK); het KNMI-station blijft
+  de bron van de metingen, ook als het verder weg ligt.
 - ista: er is geen officiële API; verandert ista de website, dan kan het
   ophalen stoppen. De standen lopen een paar dagen achter (de stand van
   vandaag is een tussenstand). Eenheden zijn een verdeelsleutel, geen energie:

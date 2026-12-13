@@ -88,8 +88,8 @@ func (o *OpenMeteo) Forecast(ctx context.Context, loc Location, tz *time.Locatio
 		zone = tz.String()
 	}
 	q := url.Values{
-		"latitude":        {fmt.Sprintf("%.1f", loc.Lat)},
-		"longitude":       {fmt.Sprintf("%.1f", loc.Lon)},
+		"latitude":        {coord(round2(loc.Lat))},
+		"longitude":       {coord(round2(loc.Lon))},
 		"models":          {o.model()},
 		"timezone":        {zone},
 		"timeformat":      {"unixtime"},

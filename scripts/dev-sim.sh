@@ -63,6 +63,10 @@ export HWLOCAL_OPENMETEO_URL=http://127.0.0.1:18080
 # the fake KNMI Data Platform (any key but "weiger" is accepted)
 export HWLOCAL_KDP_URL=http://127.0.0.1:18080
 export HWLOCAL_METEOALARM_URL=http://127.0.0.1:18080
+# the fake rain nowcast (hwsim -rain showers|dry|down) and address lookup
+# (any postcode gives a made-up place; 9999 ZZ does not exist)
+export HWLOCAL_BUIENRADAR_URL=http://127.0.0.1:18080
+export HWLOCAL_PDOK_URL=http://127.0.0.1:18080
 # the fake tado of the room simulation (docs/KAMERSIMULATIE.md)
 export HWLOCAL_TADO_URL=http://127.0.0.1:18080/tado
 # the fake mijn.ista.nl (add an ista plugin with sim@example.org / sim)

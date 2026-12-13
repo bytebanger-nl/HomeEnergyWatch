@@ -197,12 +197,14 @@ func (s *Service) devices() map[string]Device {
 	return out
 }
 
-// location is the current weather location key ("" without weather).
+// location is the current measurement source of the weather ("" without
+// weather): the zones learn from its measured hours, so only another
+// station is another location; moving the forecast point is not.
 func (s *Service) location(ctx context.Context) string {
 	if s.Weather == nil {
 		return ""
 	}
-	return s.Weather.Location(ctx).Key
+	return s.Weather.Location(ctx).MeasureKey()
 }
 
 func newID() string {
@@ -301,7 +303,7 @@ func (s *Service) Load(ctx context.Context) error {
 	for _, st := range states {
 		ls := &learnState{seq: st.Profile.DirtySeq, watermark: st.Profile.AnalysedTo, paused: st.Row.Learning == LearningPaused}
 		if z, err := zoneOf(st.Row); err == nil {
-			ls.location = z.Config.Location
+			ls.location = weather.MeasureKeyOf(z.Config.Location)
 		}
 		if st.Profile.DirtyFrom != nil {
 			ls.dirty, ls.from = true, *st.Profile.DirtyFrom
@@ -323,7 +325,8 @@ func (s *Service) HasZones() bool {
 	return len(s.state) > 0
 }
 
-// Touch marks the zones at a weather location dirty from from: a measured
+// Touch marks the zones at a measurement source (weather MeasureKey) dirty
+// from from: a measured
 // hour there was stored late or corrected (weather.Service.OnHours). Only a
 // change before what was (or is being) analysed is marked.
 func (s *Service) Touch(location string, from time.Time) {
@@ -335,7 +338,7 @@ func (s *Service) Touch(location string, from time.Time) {
 	var todo []persist
 	s.mu.Lock()
 	for id, st := range s.state {
-		if st.location != location {
+		if st.location != weather.MeasureKeyOf(location) {
 			continue
 		}
 		limit := st.watermark
@@ -402,8 +405,8 @@ func (s *Service) Run(ctx context.Context) {
 }
 
 // due lists the zones that need an analysis now: dirty, behind the
-// horizon, a profile older than ProfileRefresh, or at another weather
-// location.
+// horizon, a profile older than ProfileRefresh, or at another measurement
+// source.
 func (s *Service) due(ctx context.Context) []string {
 	now := s.now()
 	horizon := now.Add(-Margin)

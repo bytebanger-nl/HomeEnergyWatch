@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { install } from "./fakedom.mjs";
 
 install();
+globalThis.ResizeObserver ??= class { observe() {} disconnect() {} };
 const wx = await import("../static/weather.js");
 const { orderKeys, patchSettings } = await import("../static/util.js");
 const { weatherCode } = await import("../static/icons.js");
@@ -282,3 +283,140 @@ test("the wind without a direction has no arrow (tile and icon); the hour strip 
   assert.match(strip.getAttribute("aria-label"), /Komende uren/);
   assert.doesNotMatch(text(nodes), BAD);
 });
+
+// ---------- rain nowcast ----------
+
+const SLOT = 5 * 60e3;
+const slot0 = Math.floor(now / SLOT) * SLOT; // 14:10
+// a nowcast as the gateway serves it: slots from the slot of now, the
+// periods it derived (rain/dry/unknown), the state and the source
+function rainView(values, o = {}) {
+  const slots = values.map((v, i) => ({ at: iso(slot0 + i * SLOT), mm_h: v, mm: v == null ? null : v / 12 }));
+  const periods = [];
+  values.forEach((v, i) => {
+    const kind = v == null ? "unknown" : v >= 0.1 ? "rain" : "dry";
+    const last = periods[periods.length - 1];
+    if (last && last.kind === kind) {
+      last.end = iso(slot0 + (i + 1) * SLOT);
+      if (kind === "rain") { last.mm += v / 12; last.max_mm_h = Math.max(last.max_mm_h, v); }
+    } else {
+      periods.push({ kind, start: iso(slot0 + i * SLOT), end: iso(slot0 + (i + 1) * SLOT), ...(kind === "rain" ? { mm: v / 12, max_mm_h: v } : {}) });
+    }
+  });
+  const known = values.filter((v) => v != null);
+  return { state: "fresh", source: "buienradar", fetched_at: iso(now - 2 * 60e3), slots, periods,
+    complete: known.length === values.length, total_mm: known.length ? known.reduce((a, v) => a + v / 12, 0) : null, max_mm_h: known.length ? Math.max(...known) : null, refresh: { state: "fresh", requests_today: 12, daily_cap: 300 },
+    attribution: [{ text: "Neerslagverwachting: Buienradar.nl", url: "https://www.buienradar.nl" }], ...o };
+}
+const dry24 = Array(24).fill(0);
+
+test("rain text: rain coming, raining until, dry for 2 hours, partly unknown, and unknown never dry", () => {
+  const coming = [...dry24]; coming[3] = 1.2; coming[4] = 2.4;
+  assert.equal(wx.rainText(rainView(coming), now, tz), "Regen verwacht over circa 15 minuten");
+  const soon = [...dry24]; soon[1] = 0.5;
+  assert.equal(wx.rainText(rainView(soon), now, tz), "Regen verwacht binnen 5 minuten");
+  const until = [...dry24]; until[0] = 3; until[1] = 3; until[2] = 3; until[3] = 3; until[4] = 3;
+  assert.equal(wx.rainText(rainView(until), now, tz), "Regen tot circa 14:35");
+  assert.equal(wx.rainText(rainView(Array(24).fill(2)), now, tz), "Regen, aanhoudend tot na 16:10");
+  const intoUnknown = [2, 2, null, ...Array(21).fill(0)];
+  assert.equal(wx.rainText(rainView(intoUnknown), now, tz), "Regen; wanneer het droog wordt is onbekend");
+  assert.equal(wx.rainText(rainView(dry24), now, tz), "Komende 2 uur naar verwachting droog");
+  const partly = [...dry24.slice(0, 12), ...Array(12).fill(null)];
+  assert.equal(wx.rainText(rainView(partly), now, tz), "Droog tot ten minste 15:10; daarna onbekend");
+  // an older nowcast covers less: dry up to its end, not "2 uur"
+  assert.equal(wx.rainText(rainView(dry24.slice(0, 20), { state: "stale" }), now, tz), "Droog tot ten minste 15:50");
+  // unknown before a shower: said so
+  const gap = [...dry24]; gap[1] = null; gap[4] = 2;
+  assert.equal(wx.rainText(rainView(gap), now, tz), "Regen verwacht over circa 20 minuten; daarvoor deels onbekend");
+  // old, failed, missing or off: never dry
+  assert.equal(wx.rainText(rainView(Array(24).fill(null), { state: "expired" }), now, tz), "Neerslag komende 2 uur onbekend");
+  assert.equal(wx.rainText(rainView(Array(24).fill(null), { state: "error", fetched_at: undefined, refresh: { error: "geen antwoord (time-out na 20 s)" } }), now, tz), "Neerslag komende 2 uur onbekend");
+  assert.equal(wx.rainText(rainView(Array(24).fill(null), { state: "error", fetched_at: undefined, refresh: { loading: true } }), now, tz), "Neerslagverwachting wordt opgehaald…");
+  assert.equal(wx.rainText({ state: "off" }, now, tz), "Neerslag komende 2 uur: niet ingeschakeld");
+  // a shower that ended before now is dropped; the next one counts
+  const later = [6, ...dry24.slice(1)]; later[6] = 1;
+  assert.equal(wx.rainText(rainView(later), now + 6 * 60e3, tz), "Regen verwacht over circa 20 minuten");
+});
+
+test("rain model: mm/u and mm per 5 minutes apart, unknown shaded and counted as unknown, showers and dry periods", () => {
+  const v = [...dry24]; v[2] = 1.2; v[3] = 6; v[8] = null; v[9] = null;
+  const r = wx.rainModel(rainView(v), { now, tz });
+  assert.equal(r.slots.length, 24);
+  assert.equal(r.slots[3].mmh, 6);
+  assert.equal(r.slots[3].mm, 0.5);
+  assert.deepEqual(r.shade.map((s) => [s.from, s.to]), [[slot0 + 8 * SLOT, slot0 + 10 * SLOT]]);
+  assert.equal(r.complete, false);
+  assert.equal(r.total, "minstens 0,60 mm");
+  assert.equal(r.peak, "6,0 mm/u");
+  assert.deepEqual(r.periods.map((p) => `${p.when} ${p.text}`), [
+    "nu–14:20 droog", "14:20–14:30 bui · 0,60 mm · tot 6,0 mm/u", "14:30–14:50 droog", "14:50–15:00 onbekend", "15:00–16:10 droog"]);
+  assert.deepEqual(wx.rainRows(r, tz)[3], ["14:25–14:30", "6,0 mm/u", "0,50 mm"]);
+  assert.deepEqual(wx.rainRows(r, tz)[8], ["14:50–14:55", "onbekend", "onbekend"]);
+  const all = wx.rainModel(rainView(dry24), { now, tz });
+  assert.equal(all.total, "0,00 mm");
+  assert.equal(all.complete, true);
+  const off = wx.rainModel({ state: "off" }, { now, tz });
+  assert.equal(off.off, true);
+  assert.equal(off.text, "Neerslag komende 2 uur: niet ingeschakeld");
+  assert.deepEqual([off.slots.length, off.periods.length, off.complete], [0, 0, false]);
+  assert.equal(wx.rainModel(undefined, { now, tz }), null);
+  const exp = wx.rainModel(rainView(Array(24).fill(null), { state: "expired", fetched_at: iso(now - 40 * 60e3) }), { now, tz });
+  assert.equal(exp.total, "onbekend");
+  assert.equal(exp.peak, "onbekend");
+  assert.equal(exp.muted, true);
+  assert.equal(exp.src, "Neerslag: Buienradar · niet actueel, opgehaald 40 min geleden");
+  assert.equal(wx.rainAge({ state: "error", refresh: { error: "de weerbron is niet bereikbaar" } }, now, tz), "nog niet opgehaald · laatste poging mislukt: de weerbron is niet bereikbaar");
+});
+
+test("the tile shows the rain sentence, a compact chart and the source with its age; stale is grey; off says not switched on", () => {
+  const v = [...dry24]; v[3] = 1.2;
+  // the gateway credits every source in use, Buienradar with its link
+  const credits = [...attribution, { text: "Neerslagverwachting: Buienradar.nl", url: "https://www.buienradar.nl" }];
+  const nodes = wx.tileContent(wx.tileModel({ ...fresh, attribution: credits, rain: rainView(v) }, { now, tz }));
+  const t = text(nodes);
+  assert.doesNotMatch(t, BAD);
+  assert.match(t, /Regen verwacht over circa 15 minuten/);
+  assert.match(t, /Neerslag: Buienradar · bijgewerkt 2 min geleden/);
+  assert.match(t, /Buienradar\.nl/, "credit with a link");
+  const block = nodes.find((n) => /wx-rain/.test(n.className || ""));
+  assert.ok(block, "a rain block");
+  assert.ok(block.all().some((e) => e.tagName === "svg" || e.tagName === "SVG"), "a chart");
+  const stale = wx.tileContent(wx.tileModel({ ...fresh, rain: rainView(v, { state: "stale", fetched_at: iso(now - 20 * 60e3) }) }, { now, tz }));
+  const sb = stale.find((n) => /wx-rain/.test(n.className || ""));
+  assert.match(sb.className, /muted/);
+  assert.match(text(stale), /Neerslag: Buienradar · niet actueel, opgehaald 20 min geleden/);
+  // off (the default): says so, never dry, no chart, no source line
+  const off = wx.tileContent(wx.tileModel({ ...fresh, rain: { state: "off", slots: [], periods: [] } }, { now, tz }));
+  const ob = off.find((n) => /wx-rain/.test(n.className || ""));
+  assert.ok(ob, "an off line");
+  assert.match(ob.textContent, /^Neerslag komende 2 uur: niet ingeschakeld$/);
+  assert.doesNotMatch(ob.textContent, /droog|Buienradar ·/);
+  assert.equal(ob.all().some((e) => e.tagName === "svg" || e.tagName === "SVG"), false);
+  // the forecast switched off, the nowcast on: still the rain
+  assert.match(tile({ ...fresh, status: "off", rain: rainView(dry24) }), /Komende 2 uur naar verwachting droog/);
+  // the place: named as the own location, never with an address
+  assert.match(tile({ ...fresh, location: { ...fresh.location, key: "knmi:260@52.09,5.12", point: true, lat: 52.09, lon: 5.12 } }), /Weer · eigen locatie/);
+});
+
+test("settings: the place in words, the suggested station, the nowcast status and its switch", () => {
+  const station = wx.placeText({ location: { key: "knmi:260", station: 260, name: "De Bilt", lat: 52.1, lon: 5.2 } });
+  assert.equal(station.own, false);
+  assert.equal(station.line, "Locatie van het KNMI-station De Bilt (52,10° N, 5,20° O)");
+  const own = wx.placeText({ location: { key: "knmi:260@52.09,5.12", station: 260, name: "De Bilt", lat: 52.09, lon: 5.12, point: true }, suggested_station: { id: 260, name: "De Bilt", km: 5 } });
+  assert.equal(own.line, "Eigen locatie: 52,09° N, 5,12° O (afgerond, ongeveer 1 km)");
+  assert.equal(own.hint, "Dichtstbijzijnde KNMI-station: De Bilt (5 km).");
+  assert.equal(own.suggested, null);
+  const other = wx.placeText({ location: { key: "knmi:280@52.09,5.12", station: 280, name: "Eelde", lat: 52.09, lon: 5.12, point: true }, suggested_station: { id: 260, name: "De Bilt", km: 5 } });
+  assert.equal(other.hint, "Dichtstbijzijnde KNMI-station: De Bilt (5 km); je gebruikt nu Eelde.");
+  assert.equal(other.suggested.id, 260);
+  assert.equal(wx.nowcastLine({ state: "fresh", last_attempt: iso(now - 3 * 60e3), requests_today: 40, daily_cap: 300 }, tz, now),
+    "Buienradar, elke 5 minuten · laatste keer 3 min geleden · vandaag 40 van 300 (dagplafond)");
+  assert.match(wx.nowcastLine({ state: "stale", error: "te veel verzoeken (HTTP 429)", requests_today: 3, daily_cap: 300 }, tz, now), /laatste poging mislukt: te veel verzoeken/);
+  assert.equal(wx.nowcastLine({ state: "off" }, tz, now), "Uit");
+  // the nowcast is off by default: only switching it on is stored
+  const defaults = { weather_station: 260, weather_nowcast: false };
+  assert.equal(wx.weatherPatch({ station: "260", nowcast: "off" }, defaults).weather_nowcast, undefined);
+  assert.equal(wx.weatherPatch({ station: "260", nowcast: "" }, defaults).weather_nowcast, true);
+  assert.equal(wx.weatherPatch({ station: "260", alerts: "off" }, { weather_station: 260, weather_alerts: true }).weather_alerts, false);
+});
+

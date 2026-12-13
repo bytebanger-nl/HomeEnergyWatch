@@ -407,3 +407,66 @@ func TestBacktestNoLookAhead(t *testing.T) {
 		}
 	}
 }
+
+// The zones learn from the measurement source (the KNMI station), not the
+// forecast point: setting, moving or clearing the user's own place keeps
+// the profile, its epoch and status, also for a zone stored before the
+// point existed and after a restart; another station analyses again.
+func TestServiceWeatherPointKeepsProfile(t *testing.T) {
+	w := newWorld(t, fixOpts{days: 10, kTrue: 0.019, riseFirst: 1.6})
+	z := w.create(t)
+	ctx := context.Background()
+	w.svc.Process(ctx)
+	before := w.profile(t, z.Config.ID)
+	if before.Status == StatusLearning || before.Status == StatusRelearning || before.Config.Location != "knmi:260" {
+		t.Fatalf("before: %s at %q", before.Status, before.Config.Location)
+	}
+	same := func(step string) {
+		t.Helper()
+		if due := w.svc.due(ctx); len(due) != 0 {
+			t.Fatalf("%s: due %v", step, due)
+		}
+		w.svc.Process(ctx)
+		p := w.profile(t, z.Config.ID)
+		if p.LearnEpoch != before.LearnEpoch || p.Status != before.Status || p.ProfileRevision != before.ProfileRevision ||
+			p.Revision != before.Revision || p.Config.Location != "knmi:260" {
+			t.Fatalf("%s: epoch %d->%d status %s->%s profile %d->%d zone %d->%d at %q", step, before.LearnEpoch, p.LearnEpoch,
+				before.Status, p.Status, before.ProfileRevision, p.ProfileRevision, before.Revision, p.Revision, p.Config.Location)
+		}
+	}
+	station := w.wx.loc
+	w.wx.loc = station.At(weather.Point{Lat: 52.09, Lon: 5.12})
+	same("place set")
+	w.wx.loc = station.At(weather.Point{Lat: 52.37, Lon: 4.89})
+	same("place moved")
+	// a measured hour of the station still reaches the zone
+	w.svc.Touch(w.wx.loc.MeasureKey(), fixStart.Add(24*time.Hour))
+	if due := w.svc.due(ctx); len(due) != 1 {
+		t.Fatalf("touch under the station key: due %v", due)
+	}
+	w.svc.Process(ctx)
+	before = w.profile(t, z.Config.ID)
+	// a restart with a place set: the stored zone ("knmi:260", as every zone
+	// before this change) is at the same source
+	w.svc = &Service{Store: w.st, Weather: w.wx, Devices: func() []Device { return testDevices }, Loc: time.UTC,
+		Now: func() time.Time { return w.now }, ChunkPause: time.Millisecond, Retention: 365 * 24 * time.Hour}
+	if err := w.svc.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	same("restart with a place")
+	w.wx.loc = station
+	same("place cleared")
+
+	// another station is another source: learning starts over
+	w.wx.loc = weather.StationLocation(344).At(weather.Point{Lat: 52.09, Lon: 5.12})
+	if due := w.svc.due(ctx); len(due) != 1 {
+		t.Fatalf("other station: due %v", due)
+	}
+	if _, err := w.svc.Step(ctx, z.Config.ID); err != nil {
+		t.Fatal(err)
+	}
+	p := w.profile(t, z.Config.ID)
+	if p.LearnEpoch == before.LearnEpoch || p.Config.Location != "knmi:344" {
+		t.Fatalf("other station: epoch %d->%d at %q status %s", before.LearnEpoch, p.LearnEpoch, p.Config.Location, p.Status)
+	}
+}
