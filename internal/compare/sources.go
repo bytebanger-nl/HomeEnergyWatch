@@ -193,12 +193,13 @@ func costFetch(calc *costs.Calculator, deviceID string, kind homewizard.Kind, lo
 }
 
 // Heating compares the heating of an ista address (cuid "", the first)
-// per room (0: all rooms): units per room or for the dwelling, or the
+// per room (no ids: all rooms; a room is its radiators, each counted once):
+// units of the room or of the dwelling, or the
 // costs as Kosten shows them. The period starts at the running settlement
 // period and ends before the day of until or after the last day ista
 // measured (ista lags a few days), so every year covers the same measured
 // days.
-func (m *Service) Heating(ctx context.Context, cuid string, room int64, view string, until time.Time) (*Result, error) {
+func (m *Service) Heating(ctx context.Context, cuid string, rooms []int64, view string, until time.Time) (*Result, error) {
 	svc := m.Ista
 	if svc == nil {
 		return nil, ErrUnavailable
@@ -217,17 +218,14 @@ func (m *Service) Heating(ctx context.Context, cuid string, room int64, view str
 	if a == nil {
 		return nil, ista.ErrNoAddress
 	}
-	ri := -1
-	if room != 0 {
-		for i, r := range a.Rooms {
-			if r.ID == room {
-				ri = i
-			}
-		}
-		if ri < 0 {
-			return nil, ista.ErrInvalid{Msg: "kamer niet gevonden"}
+	// the room's radiators, as the cost range finds them
+	var idx []int
+	if len(rooms) > 0 {
+		if idx, err = ista.RoomIndexes(*a, rooms); err != nil {
+			return nil, err
 		}
 	}
+	scoped := len(idx) > 0
 	day := func(s string) (time.Time, bool) {
 		t, err := time.Parse(ista.DayLayout, s)
 		return t, err == nil
@@ -302,8 +300,8 @@ func (m *Service) Heating(ctx context.Context, cuid string, room int64, view str
 					continue
 				}
 				v := b.Total
-				if ri >= 0 && ri < len(b.Units) {
-					v = b.Units[ri]
+				if scoped {
+					v = ista.SumRooms(b.Units, idx)
 				}
 				if v == nil {
 					continue
@@ -314,7 +312,7 @@ func (m *Service) Heating(ctx context.Context, cuid string, room int64, view str
 		}
 	case ViewCosts:
 		spec.Series = []Series{{"total_eur", "Totaal", "EUR"}, {"variable_eur", "Verbruik", "EUR"}, {"fixed_eur", "Vast deel", "EUR"}}
-		if ri >= 0 {
+		if scoped {
 			spec.Series = []Series{{"variable_eur", "Verbruik", "EUR"}}
 		}
 		fetch = func(ctx context.Context, spans []Span) ([]Values, error) {
@@ -323,7 +321,13 @@ func (m *Service) Heating(ctx context.Context, cuid string, room int64, view str
 			if !to.After(from) {
 				return out, nil
 			}
-			c, err := svc.CostRange(ctx, a.Cuid, from, to.AddDate(0, 0, -1), ista.BucketMonth)
+			var c ista.CostRange
+			var err error
+			if scoped {
+				c, err = svc.RoomCostRange(ctx, a.Cuid, rooms, from, to.AddDate(0, 0, -1), ista.BucketMonth)
+			} else {
+				c, err = svc.CostRange(ctx, a.Cuid, from, to.AddDate(0, 0, -1), ista.BucketMonth)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -338,12 +342,8 @@ func (m *Service) Heating(ctx context.Context, cuid string, room int64, view str
 				}
 				complete := b.Missing == 0 && b.Unpriced == 0 && b.Days == spanDays(sp)
 				var vals []*float64
-				if ri >= 0 {
-					var v *float64
-					if ri < len(b.Rooms) {
-						v = b.Rooms[ri]
-					}
-					vals = []*float64{v}
+				if scoped {
+					vals = []*float64{b.Variable} // the room's own costs (RoomCostRange)
 				} else {
 					vals = []*float64{b.Total, b.Variable, b.Fixed}
 				}

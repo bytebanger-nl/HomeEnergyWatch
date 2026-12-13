@@ -1,6 +1,6 @@
 // What "Verbruik en Kosten" offers, without the DOM: the kinds, the periods,
 // the destinations of the left menu and their routes, the contract periods
-// and which tabs of Kosten apply. usage.js draws the screen from these;
+// and which tabs of Kosten apply, and the rooms to choose for heating. usage.js draws the screen from these;
 // web/tests/usageview.test.mjs tests them.
 
 /**
@@ -139,4 +139,49 @@ export function contractPeriods(contracts) {
     }
   });
   return out.reverse();
+}
+
+// ---------- the rooms of heating ----------
+
+/** A room name without surrounding spaces and with single spaces inside (as the gateway's roomGroups). */
+const tidy = (s) => String(s || "").trim().replace(/\s+/g, " ");
+
+/** The key two radiators share when they are in the same room: the tidy name, case left out (as the gateway's roomGroups). */
+export const roomKey = (s) => tidy(s).toLowerCase();
+
+/** A radiator's name: its room, with its radiator number when the room has more than one. */
+export function roomName(r, addr) {
+  const name = tidy(r.name);
+  if (!name) return `Radiator ${r.rad_nr}`;
+  const same = addr.rooms.filter((x) => roomKey(x.name) === roomKey(name)).length > 1;
+  return same ? `${name} · radiator ${r.rad_nr}` : name;
+}
+
+/**
+ * The rooms to choose from: one per room of the address (the gateway's
+ * room_groups), each with its radiators' ids. value ("id,id") is what the
+ * room is filtered by; a room with two radiators counts both, once. Its
+ * radiators follow it, each on its own, so every radiator stays a choice
+ * (ista only gives a room name, so two rooms with the same name share a
+ * group).
+ */
+export function roomChoices(addr) {
+  const byId = new Map((addr?.rooms || []).map((r) => [r.id, r]));
+  const groups = addr?.room_groups || (addr?.rooms || []).map((r) => ({ name: r.name, ids: [r.id] }));
+  return groups.flatMap((g) => {
+    const name = tidy(g.name) || (byId.has(g.ids[0]) ? roomName(byId.get(g.ids[0]), addr) : "Kamer");
+    if (g.ids.length < 2) return [{ value: g.ids.join(","), ids: g.ids, name, label: name }];
+    const one = (id) => {
+      const r = byId.get(id);
+      const n = r ? `${name} · radiator ${r.rad_nr}` : name;
+      return { value: String(id), ids: [id], name: n, label: n };
+    };
+    return [{ value: g.ids.join(","), ids: g.ids, name, label: `${name} (${g.ids.length} radiatoren)` }, ...g.ids.map(one)];
+  });
+}
+
+/** The room choice for a saved value (a room's ids, or one radiator's id); null when the address has no such choice. */
+export function roomChoice(addr, value) {
+  if (!value) return null;
+  return roomChoices(addr).find((c) => c.value === value) || null;
 }

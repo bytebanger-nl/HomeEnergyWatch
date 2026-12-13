@@ -73,7 +73,7 @@ func (b *Builder) comparison(ctx context.Context, r *Report, deferHeating bool) 
 				}
 				// ista is a web service with its own troubles: without its
 				// comparison the rest of the report still goes out
-				if res, err := b.Compare.Heating(ctx, a.Cuid, 0, v.view, until); err == nil {
+				if res, err := b.Compare.Heating(ctx, a.Cuid, nil, v.view, until); err == nil {
 					_ = addPart(title, res, nil)
 				}
 			}

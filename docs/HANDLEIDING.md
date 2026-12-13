@@ -857,6 +857,28 @@ alleen dagstanden die achterlopen), met:
   *Prijzen* en laat de afrekening uit. Met een voorschot toont het contract
   daarna de uitkomst ter controle: afrekening min betaald voorschot, met
   het bedrag dat je bijbetaalt of terugkrijgt.
+- **Kosten per kamer**: kies je bij *Kamer* een kamer in plaats van *Hele
+  aansluiting*, dan zie je net als bij één apparaat onder Stroom alleen de
+  kosten van die kamer: de eenheden van haar radiatoren × de prijs per
+  eenheid van elke afrekenperiode (dezelfde prijs en berekening als voor de
+  hele aansluiting), per dag, week, maand of periode, met de prijs eronder.
+  Vaste kosten (vloeroppervlak) horen bij de woning en worden niet over de
+  kamers verdeeld; contracten en voorschot horen bij de hele aansluiting en
+  staan alleen daar. Een dag zonder stand van de kamer telt niet mee (het
+  bedrag heet dan onvolledig), nooit als nul en nooit met het totaal van de
+  aansluiting. Heeft een dag wel standen maar geen prijs per eenheid (geen
+  contract en geen eerdere afrekening), dan tellen de eenheden wel mee (bij
+  de kamer en bij de hele aansluiting) en staat bij de kosten *geen prijs per
+  eenheid*. Het PDF-rapport splitst het verbruik dan in *verbruik met prijs*
+  (naast de variabele kosten), *verbruik zonder prijs* en het totaal, zodat
+  het bedrag nooit eenheden lijkt te dekken die nog niet gewaardeerd zijn. Staan er meer radiatoren in één kamer, dan is dat één keuze
+  (*Woonkamer (2 radiatoren)*) en telt elke radiator één keer mee; daaronder
+  staat elke radiator ook apart (*Woonkamer · radiator 2*). ista geeft alleen
+  de kamernaam, dus die groepeert ze (hoofdletters en spaties tellen niet
+  mee); twee kamers met dezelfde naam vallen zo samen, maar hun radiatoren
+  blijven apart te kiezen. Samen zijn de kamers plus de *rest* het verbruiksdeel van de hele
+  aansluiting: de rest is wat ista voor de aansluiting meer telt dan de
+  radiatoren samen, tegen dezelfde prijs (`rest` in `GET /api/ista/costs`).
 
 Op het dashboard staat een kaart *Verwarming dit seizoen*. Simulator: hwsim
 heeft een nep-mijn.ista.nl op :18081 (`HWLOCAL_ISTA_URL`, account
@@ -2107,6 +2129,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/ista/usage?cuid&from&to&bucket` | verwarming per `day`/`week`/`month`/`period` (`from`, `to`: JJJJ-MM-DD, hooguit drie jaar): per kamer eenheden en tikken, totaal, dezelfde dagen vorig jaar, gebouwgemiddelde |
 | `GET /api/ista/weeks?cuid&y` | weektabel van afrekenperiode `y` (zonder `y`: de lopende) |
 | `GET /api/ista/costs?cuid&y` | kosten, prognose en voorschot van afrekenperiode `y` |
+| `GET /api/ista/costs?cuid&from&to&bucket&room` | kosten per `day`/`week`/`month`/`period` van de gemeten dagen: eenheden, verbruik, vast deel en totaal, de prijs per eenheid per afrekenperiode (`prices`) en per kamer het verbruiksdeel (`rooms`). Met `room` (radiator-id's uit `/api/ista`, kommagescheiden; elke radiator telt één keer) alleen die kamer: haar eenheden en verbruikskosten, zonder vast deel (`fixed` leeg, `total` = `variable`), met de radiatoren in `scope`; een onbekende kamer geeft `400` |
 | `GET /api/ista/contracts?cuid`, `PUT /api/ista/contracts/{y}`, `DELETE /api/ista/contracts/{y}` | ista-contracten per afrekenperiode: `{"area_dm2","unit_price","area_price","correction_pct","estimate_units","advance":[{"from","amount"}],"final":{"variable_energy","fixed_energy","other","services","units_complex","area_complex_dm2","units","total"}}` |
 | `GET /api/reports` | de onderdelen van een rapport (`sections`), de geplande rapporten (`schedules`, met `last_period`, `last_at`, `last_error`, `next_at`) en of e-mail is ingesteld (`mail_configured`) |
 | `GET /api/reports/pdf?from&to&sections&title` | rapport als PDF over `from` t/m `to` (JJJJ-MM-DD, hooguit drie jaar), of met `range=contract_year`/`year` (in plaats van `from`/`to`) van het begin van het contractjaar of 1 januari t/m vandaag; `sections` kommagescheiden (`summary`, `electricity`, `gas`, `costs`, `water`, `heating`, `devices`, `scenarios`, `grid`, `advance`; standaard alle, in deze volgorde) |

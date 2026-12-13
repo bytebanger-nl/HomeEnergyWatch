@@ -606,7 +606,8 @@ daarna in het menu *Verwarming* onder *Verbruik* of *Kosten*.
 
 - **Verbruik** in *eenheden* (waarop ista afrekent) of in *tikken* (wat de
   meter telde), naast dezelfde dagen vorig jaar en het gebouwgemiddelde. In
-  plaats van een apparaat kies je een kamer, of alle kamers.
+  plaats van een apparaat kies je een kamer, of de hele aansluiting (alle
+  kamers).
 - ista heeft alleen dagstanden die achterlopen; *Vandaag* bestaat hier niet.
   De eerste keer ophalen duurt zo'n half uur; daarna werkt de gateway elke
   ochtend bij. **Nu bijwerken** haalt meteen op.
@@ -626,6 +627,14 @@ daarna in het menu *Verwarming* onder *Verbruik* of *Kosten*.
   toont het contract wat je bijbetaalt of terugkrijgt (afrekening min je
   betaalde voorschot), zodat je dat met de afrekening kunt vergelijken. Tot dan
   rekent de app met de prijzen van de vorige afrekening. De voorschotkaart (tabblad *Voorschot*) werkt zoals bij energie.
+- **Kosten per kamer**: kies bij *Kamer* een kamer in plaats van *Hele
+  aansluiting*. Je ziet dan alleen de verwarmingskosten van die kamer: haar
+  eenheden × de prijs per eenheid. Vaste kosten, contracten en voorschot
+  horen bij de hele aansluiting en staan daar. Heeft een kamer meer
+  radiatoren, dan kies je ze samen (*Woonkamer (2 radiatoren)*) of elk apart
+  (*Woonkamer · radiator 2*). Is er voor
+  een paar dagen nog geen prijs, dan zie je de eenheden wel en staat er
+  *geen prijs per eenheid*.
 
 ---
 

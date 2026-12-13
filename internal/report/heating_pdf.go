@@ -219,16 +219,11 @@ func (d *doc) heating() {
 
 		if c != nil && c.Total.Total != nil {
 			d.subheading("Opbouw", 30)
-			rows := [][]string{
-				{"Verwarming: verbruik", num(pv(c.Total.Units), 0) + " " + unit, eur(pv(c.Total.Variable))},
-				{"Variabele kosten", "", eur(pv(c.Total.Variable))},
-				{"Vaste kosten (vloeroppervlak)", "", eur(pv(c.Total.Fixed))},
-				{"Totaal", "", eur(*c.Total.Total)},
-			}
-			d.table([]col{{"", 0.5, "L"}, {"Hoeveelheid", 0.25, "R"}, {"Bedrag", 0.25, "R"}}, rows, map[int]bool{1: true, 3: true})
+			rows, bold, unpricedNote := heatingCostRows(c.Total, unit)
+			d.table([]col{{"", 0.5, "L"}, {"Hoeveelheid", 0.25, "R"}, {"Bedrag", 0.25, "R"}}, rows, bold)
 			d.note("Variabele kosten hangen af van je verbruik: de eenheden van je radiatoren maal de prijs per eenheid. Vaste kosten (vaste energiekosten, overige kosten en de diensten van ista, verdeeld naar vloeroppervlak) betaal je per dag, wat je ook stookt.")
-			if c.Total.Unpriced > 0 {
-				d.note(fmt.Sprintf("Voor %s zijn er nog geen prijzen; die dagen tellen niet mee in de kosten.", dayCount(c.Total.Unpriced)))
+			if unpricedNote != "" {
+				d.note(unpricedNote)
 			}
 		}
 		d.heatingPrices(a)
@@ -435,4 +430,34 @@ func heatingTotals(h *Heating) (variable, fixed, total float64, ok bool) {
 		}
 	}
 	return variable, fixed, math.Round(total*100) / 100, ok
+}
+
+// heatingCostRows builds the Opbouw table of the heating costs. All measured
+// units stay in it; when some days have no price yet, the units are split
+// into the valued part (beside the variable costs) and the part without a
+// price, so the amount never looks like it covers units it does not. The
+// note explains the split ("" when every day has a price).
+func heatingCostRows(t ista.CostBucket, unit string) (rows [][]string, bold map[int]bool, note string) {
+	all := pv(t.Units)
+	priced := pv(t.PricedUnits)
+	if t.Unpriced > 0 && all-priced >= 0.5 {
+		rows = [][]string{
+			{"Verwarming: verbruik met prijs", num(priced, 0) + " " + unit, eur(pv(t.Variable))},
+			{"Verwarming: verbruik zonder prijs", num(all-priced, 0) + " " + unit, "nog geen prijs"},
+			{"Verwarming: verbruik totaal", num(all, 0) + " " + unit, ""},
+		}
+		note = fmt.Sprintf("Voor %s zijn er nog geen prijzen: de %s %s van die dagen zijn gemeten en tellen mee in het verbruik, maar niet in de kosten.", dayCount(t.Unpriced), num(all-priced, 0), unit)
+	} else {
+		rows = [][]string{{"Verwarming: verbruik", num(all, 0) + " " + unit, eur(pv(t.Variable))}}
+		if t.Unpriced > 0 {
+			note = fmt.Sprintf("Voor %s zijn er nog geen prijzen; die dagen tellen niet mee in de kosten.", dayCount(t.Unpriced))
+		}
+	}
+	n := len(rows)
+	rows = append(rows,
+		[]string{"Variabele kosten", "", eur(pv(t.Variable))},
+		[]string{"Vaste kosten (vloeroppervlak)", "", eur(pv(t.Fixed))},
+		[]string{"Totaal", "", eur(pv(t.Total))},
+	)
+	return rows, map[int]bool{n: true, n + 2: true}, note
 }

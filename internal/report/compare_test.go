@@ -51,6 +51,8 @@ func TestComparison(t *testing.T) {
 	}
 }
 
+func ptrF(v float64) *float64 { return &v }
+
 // TestComparisonHeating: ista's heating from the running settlement period
 // up to the last day ista measured, next to the same days a year earlier.
 func TestComparisonHeating(t *testing.T) {
@@ -75,7 +77,7 @@ func TestComparisonHeating(t *testing.T) {
 		t.Fatal(addrs, err)
 	}
 	a := addrs[0]
-	res, err := fx.b.Compare.Heating(ctx, "", 0, compare.ViewUsage, fx.now)
+	res, err := fx.b.Compare.Heating(ctx, "", nil, compare.ViewUsage, fx.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,12 +105,43 @@ func TestComparisonHeating(t *testing.T) {
 	if u.Total.Total == nil || math.Abs(*u.Total.Total-*res.Years[0].Total[0]) > 0.01 {
 		t.Errorf("total %v, ista %v", *res.Years[0].Total[0], u.Total.Total)
 	}
-	cost, err := fx.b.Compare.Heating(ctx, "", a.Rooms[0].ID, compare.ViewCosts, fx.now)
+	cost, err := fx.b.Compare.Heating(ctx, "", []int64{a.Rooms[0].ID}, compare.ViewCosts, fx.now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(cost.Series) != 1 || cost.Series[0].Key != "variable_eur" {
 		t.Errorf("room costs %+v", cost.Series)
+	}
+	// a room with two radiators: the sum of both, each once, in units and
+	// in costs the same as ista's cost range for that room
+	ids := []int64{a.Rooms[0].ID, a.Rooms[1].ID}
+	total := func(rooms []int64, view string) float64 {
+		t.Helper()
+		res, err := fx.b.Compare.Heating(ctx, "", rooms, view, fx.now)
+		if err != nil || res.Years[0].Total[0] == nil {
+			t.Fatalf("%v %s: %+v %v", rooms, view, res, err)
+		}
+		return *res.Years[0].Total[0]
+	}
+	two := total([]int64{ids[0], ids[1], ids[0]}, compare.ViewUsage)
+	if one := total(ids[:1], compare.ViewUsage) + total(ids[1:], compare.ViewUsage); math.Abs(two-one) > 0.01 {
+		t.Errorf("two radiators %v, apart %v", two, one)
+	}
+	if _, err := fx.b.Ista.SaveContract(ctx, "", ista.Contract{Y: 2027, AreaDM2: 7100, UnitPrice: ptrF(0.25), AreaPrice: ptrF(0.1)}); err != nil {
+		t.Fatal(err)
+	}
+	twoCost, err := fx.b.Compare.Heating(ctx, "", ids, compare.ViewCosts, fx.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cf, _ := time.Parse(ista.DayLayout, twoCost.From)
+	ct, _ := time.Parse(ista.DayLayout, twoCost.To)
+	rc, err := fx.b.Ista.RoomCostRange(ctx, "", ids, cf, ct, ista.BucketMonth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := twoCost.Years[0].Total[0]; v == nil || rc.Total.Variable == nil || math.Abs(*v-*rc.Total.Variable) > 0.05 {
+		t.Errorf("Vergelijk %v, cost range %v", v, rc.Total.Variable)
 	}
 	r, err := fx.b.Build(ctx, Request{From: time.Date(2026, 10, 1, 0, 0, 0, 0, ams), To: time.Date(2026, 11, 1, 0, 0, 0, 0, ams), Sections: []string{SecCompare}})
 	if err != nil {

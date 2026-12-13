@@ -8,6 +8,7 @@
 import { columnChart } from "./charts.js";
 import { state, subscribe } from "./app.js";
 import { h, api, dates, legendItem } from "./util.js";
+import { roomName, roomChoice } from "./usageview.js";
 import { confirmLeave, formLifecycle } from "./unsaved.js";
 import { eur, chartCard, tile, advanceBlock, numberInput, field, advanceEditor, percentagesNode, resultText, formBack } from "./costs.js";
 
@@ -53,12 +54,6 @@ export function istaStatusText(a) {
 /** Whether there is an ista account (a plugin device of type ista). */
 export function hasHeating() {
   return [...state.plugins.values()].some((d) => d.plugin_type === "ista");
-}
-
-/** A room's name, with its radiator number when two rooms share a name. */
-export function roomName(r, addr) {
-  const same = addr.rooms.filter((x) => x.name === r.name).length > 1;
-  return same ? `${r.name} (radiator ${r.rad_nr})` : r.name;
 }
 
 /**
@@ -225,7 +220,7 @@ export function heatingPanel(onChange) {
       return;
     }
     ui.cuid = addr.cuid;
-    if (opts.view === "kosten") await drawCosts(addr, opts, my);
+    if (opts.view === "kosten") await (opts.room ? drawRoomCosts : drawCosts)(addr, opts, my);
     else await drawUsage(addr, opts, my);
   }
   const reload = () => { if (ui.last) load(ui.last); };
@@ -258,17 +253,20 @@ export function heatingPanel(onChange) {
       u = await api("GET", `/api/ista/usage?${q(addr)}&from=${range.from}&to=${range.to}&bucket=${range.bucket}`);
     } catch (e) { fail(my, e); return; }
     if (my !== seq) return;
-    const ri = room ? u.rooms.findIndex((r) => String(r.id) === room) : -1;
+    // the chosen room's radiators, each once (positions in u.rooms)
+    const choice = roomChoice(addr, room);
+    const ri = choice ? u.rooms.flatMap((r, i) => (choice.ids.includes(r.id) ? [i] : [])) : [];
+    const one = ri.length > 0;
     const ticks = ui.measure === "ticks";
     const unit = ticks ? "tikken" : (u.unit || "eenheden");
     const own = (b) => {
       const arr = ticks ? b.ticks : b.units;
-      if (ri >= 0) return arr[ri];
+      if (one) return ri.some((i) => arr[i] == null) ? null : ri.reduce((s, i) => s + arr[i], 0);
       if (!ticks) return b.total;
       return arr.some((v) => v != null) ? arr.reduce((s, v) => s + (v || 0), 0) : null;
     };
-    const whole = ri < 0 && !ticks; // the comparisons are for the address's units
-    const series = [{ key: "own", name: ri >= 0 ? roomName(u.rooms[ri], addr) : "Verbruik", color: "var(--export)", sign: 1 }];
+    const whole = !one && !ticks; // the comparisons are for the address's units
+    const series = [{ key: "own", name: one ? choice.name : "Verbruik", color: "var(--export)", sign: 1 }];
     if (whole) {
       series.push({ key: "last", name: "Vorig jaar", color: "var(--fixed)", sign: 1 });
       series.push({ key: "building", name: "Gebouwgemiddelde", color: "var(--total)", sign: 1 });
@@ -277,7 +275,7 @@ export function heatingPanel(onChange) {
     const buckets = u.buckets.map((b) => ({ ...b, complete: !b.missing, values: { own: own(b), last: whole ? b.last_year : null, building: whole ? b.building : null } }));
 
     const t = u.total;
-    const tiles = [tile(ri >= 0 ? roomName(u.rooms[ri], addr) : "Totaal", h("span", {}, num(own(t)), h("small", {}, ` ${unit}`)),
+    const tiles = [tile(one ? choice.label : "Totaal", h("span", {}, num(own(t)), h("small", {}, ` ${unit}`)),
       !t.days ? "nog geen standen in deze periode"
         : t.missing ? `${t.missing} van ${t.days} dagen zonder stand`
         : `${t.days} ${t.days === 1 ? "dag" : "dagen"}`)];
@@ -316,7 +314,7 @@ export function heatingPanel(onChange) {
     if (range.day) {
       // one day: a column per room (the chosen room only, when there is one)
       const day = u.buckets[0] || t;
-      const idx = ri >= 0 ? [ri] : u.rooms.map((_, i) => i);
+      const idx = one ? ri : u.rooms.map((_, i) => i);
       card.sub.textContent = `Per kamer, ${unit}.`;
       card.legend.replaceChildren(legendItem("var(--export)", "Verbruik"), measureToggle());
       columnChart(card.chart, {
@@ -405,6 +403,72 @@ export function heatingPanel(onChange) {
       format: (v) => eur(v),
       axisFormat: (v) => `€ ${nf2.format(v)}`,
       title: (b) => bucketTitle(range.bucket, b) + (b.missing || b.unpriced ? " (onvolledig)" : ""),
+      tickLabel: (b) => bucketTick(range.bucket, b),
+      markIncomplete: true,
+    });
+  }
+
+  // ---------- Kosten of one room ----------
+  // As Kosten · Stroom for one device: only the units of this room's
+  // radiators at the price per unit of their period (the gateway's own cost
+  // calculation, ?room=), without the fixed part, which belongs to the
+  // dwelling. Contracts and advance belong to the whole address: usage.js
+  // offers only the overview and says so.
+  async function drawRoomCosts(addr, { room, range }, my) {
+    contractsBox.hidden = true;
+    let r;
+    try {
+      r = await api("GET", `/api/ista/costs?${q(addr)}&room=${encodeURIComponent(room)}&from=${range.from}&to=${range.to}&bucket=${range.bucket}`);
+    } catch (e) { fail(my, e); return; }
+    if (my !== seq) return;
+    const unit = r.unit || "eenheden";
+    const t = r.total;
+    const name = roomChoice(addr, room)?.name || (r.scope || []).map((x) => roomName(x, addr)).join(" + ") || "deze kamer";
+    const incomplete = (b) => b.missing || b.unpriced;
+    const prices = r.prices || [];
+    const price = prices.length === 1 ? `€ ${nf6.format(prices[0].unit)} per eenheid` : "de prijs per eenheid van elke afrekenperiode";
+    // units without a price (no contract for those days) are measured, not missing
+    const unpricedOnly = t.variable == null && t.units != null && t.unpriced;
+    const tiles = [tile(`Verwarmingskosten ${name}`, eur(t.variable),
+      unpricedOnly ? `${num(t.units)} ${unit}, geen prijs per eenheid voor deze dagen`
+        : t.units != null && t.unpriced ? `${num(t.units)} ${unit}; de kosten alleen over de dagen met een prijs per eenheid (${price})`
+        : t.units != null ? `${num(t.units)} ${unit} × ${price}${t.end ? `, t/m ${longDate.format(parseDate(t.end))}` : ""}`
+        : t.days ? "geen standen van deze kamer in deze periode" : "nog geen gemeten standen in deze periode", "export")];
+    if (incomplete(t)) {
+      const parts = [];
+      if (t.unpriced) parts.push(`${t.unpriced} ${t.unpriced === 1 ? "dag" : "dagen"} met standen maar geen prijs per eenheid (vul een contract in bij de hele aansluiting)`);
+      if (t.missing) parts.push(`${t.missing} ${t.missing === 1 ? "dag" : "dagen"} zonder stand van deze kamer`);
+      tiles.push(h("div", { class: "card tile" }, h("div", { class: "label" }, "Onvolledig"), h("div", { class: "hint" }, `${parts.join(", ")}. ${t.missing ? "Dagen zonder stand tellen niet mee" : ""}${t.missing && t.unpriced ? "; d" : t.unpriced ? "D" : ""}${t.unpriced ? "agen zonder prijs tellen alleen met hun eenheden mee" : ""}. Het bedrag is daardoor onvolledig.`)));
+    }
+    const priceNote = prices.length
+      ? `Prijs per eenheid: ${prices.map((p) => `€ ${nf6.format(p.unit)}${prices.length > 1 ? ` (${periodName(addr.periods.find((x) => x.y === p.y) || { start: p.from, end: p.end })})` : ""}`).join(", ")}, `
+        + "dezelfde als voor de hele aansluiting. Gemeten zijn de eenheden; het bedrag is een berekening, vooral een schatting zolang de afrekening er niet is."
+      : "Nog geen prijs per eenheid voor deze dagen: voeg bij de hele aansluiting een contract toe.";
+
+    const card = chartCard();
+    card.title.textContent = `Verwarmingskosten ${name}`;
+    card.sub.textContent = `${{ day: "Per dag", week: "Per week", month: "Per maand", period: "Per afrekenperiode" }[range.bucket]}: alleen de eenheden van deze kamer × de prijs per eenheid, tot de laatste dag die ista gemeten heeft. `
+      + "Zonder vaste kosten: die horen bij de hele aansluiting en worden niet over de kamers verdeeld.";
+    const series = [{ key: "variable", name: "Verbruik", color: "var(--export)", sign: 1 }];
+    card.legend.replaceChildren(...series.map((s) => legendItem(s.color, s.name)));
+    card.table.replaceChildren(h("p", { class: "hint" }, priceNote), h("table", { class: "data" },
+      h("thead", {}, h("tr", {}, ...["Periode", unit, "Verwarmingskosten"].map((x) => h("th", { scope: "col" }, x)))),
+      h("tbody", {}, ...r.buckets.map((b) => h("tr", {},
+        h("td", {}, bucketTitle(range.bucket, b) + (incomplete(b) ? " *" : "")),
+        h("td", {}, num(b.units)), h("td", {}, b.variable == null && b.units != null && b.unpriced ? h("span", { class: "muted" }, "geen prijs per eenheid") : h("strong", {}, eur(b.variable)))))),
+      h("tfoot", {}, h("tr", {}, h("td", {}, "Totaal"), h("td", {}, num(t.units)), h("td", {}, h("strong", {}, eur(t.variable)))))),
+    r.buckets.some(incomplete) ? h("p", { class: "hint" }, `* ${[r.buckets.some((b) => b.missing) ? "niet voor elke dag een stand van deze kamer" : "", r.buckets.some((b) => b.unpriced) ? "niet voor elke dag een prijs per eenheid" : ""].filter(Boolean).join("; ")}`) : "");
+
+    const overviewTab = (n) => { n.dataset.costTab = "overzicht"; return n; };
+    body.replaceChildren(...[staleNotice(staleSince(addr), range), h("section", { class: "summary", "aria-label": "Totalen" }, ...tiles), card.node]
+      .filter(Boolean).map(overviewTab));
+    columnChart(card.chart, {
+      label: `Verwarmingskosten ${name} per periode`,
+      buckets: r.buckets.map((b) => ({ start: b.start, end: b.end, values: { variable: b.variable }, complete: !incomplete(b) })),
+      series,
+      format: (v) => eur(v),
+      axisFormat: (v) => `€ ${nf2.format(v)}`,
+      title: (b) => bucketTitle(range.bucket, b) + (incomplete(b) ? " (onvolledig)" : ""),
       tickLabel: (b) => bucketTick(range.bucket, b),
       markIncomplete: true,
     });

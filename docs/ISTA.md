@@ -174,7 +174,11 @@ Berekend uit de opgeslagen dagstanden, niet apart opgeslagen:
 API: `GET /api/ista` (accounts met status en voortgang, adressen met kamers
 en periodes), `POST /api/ista/sync`, `GET /api/ista/usage?cuid&from&to&bucket`,
 `GET /api/ista/weeks?cuid&y`, `GET /api/ista/costs?cuid&y` (of met
-`from&to&bucket` de kosten per dag/week/maand/periode),
+`from&to&bucket` de kosten per dag/week/maand/periode, en met `room` die van
+één kamer, `room=id[,id]` voor haar radiatoren: haar eenheden × de prijs per
+eenheid, zonder vast deel; per adres `rest` voor wat geen radiator telt),
+`room_groups` bij de adressen (de radiatoren per kamernaam; hoofdletters en
+spaties tellen niet),
 `GET/PUT/DELETE /api/ista/contracts[/{y}]`; zie de [handleiding](HANDLEIDING.md).
 
 ### I5 — Kosten per afrekenperiode

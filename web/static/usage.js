@@ -22,13 +22,13 @@
 import { state, subscribe } from "./app.js";
 import { historyPanel } from "./history.js";
 import { costsPanel } from "./costs.js";
-import { heatingPanel, hasHeating, heatingRange, roomName } from "./heating.js";
+import { heatingPanel, hasHeating, heatingRange } from "./heating.js";
 import { h, api, dates, measuresGas } from "./util.js";
 import { downloadReport } from "./reports.js";
 import { comparePanel } from "./compare.js";
 import { boilerPanel, hasBoiler } from "./boiler.js";
 import { iconSpan } from "./icons.js";
-import { KINDS, PERIODS, VIEWS, COST_TABS, routeOf, devicesFor, destinations, costTabs, contractPeriods, routeChoice } from "./usageview.js";
+import { KINDS, PERIODS, VIEWS, COST_TABS, routeOf, devicesFor, destinations, costTabs, contractPeriods, routeChoice, roomChoice, roomChoices } from "./usageview.js";
 
 // the periods with minute data, for the CV-ketel panel
 const BOILER_PERIODS = new Set(["today", "yesterday", "week"]);
@@ -470,14 +470,23 @@ export function renderUsage(view, opts = {}) {
     heating.show(); // also for Vergelijk: the rooms and the address come from it
     const addr = heating.address();
     deviceSelect.setAttribute("aria-label", "Kamer");
-    const rooms = addr?.rooms || [];
-    if (ui.device && !rooms.some((r) => String(r.id) === ui.device)) ui.device = "";
-    deviceSelect.replaceChildren(h("option", { value: "" }, "Alle kamers"),
-      ...rooms.map((r) => h("option", { value: String(r.id), selected: String(r.id) === ui.device }, roomName(r, addr))));
+    // one option per room, its value the room's radiator ids, then each
+    // radiator of a room with more; an unknown saved value is the whole address
+    const rooms = roomChoices(addr);
+    const chosen = addr ? roomChoice(addr, ui.device) : null;
+    if (ui.device && addr) ui.device = chosen?.value || "";
+    deviceSelect.replaceChildren(h("option", { value: "" }, "Hele aansluiting (alle kamers)"),
+      ...rooms.map((r) => h("option", { value: r.value, selected: r.value === ui.device }, r.label)));
     deviceSelect.value = ui.device;
-    wholeNow = true;
+    // one room is like a single meter: contracts and advance belong to the whole address
+    const whole = !ui.device;
+    wholeNow = whole;
     // while comparing, the heating panel (with its advance and contracts) is not shown, as before
-    showTabs(v === "kosten" ? (comparing ? ["overzicht"] : costTabs({ base: "heating", whole: true })) : []);
+    showTabs(v === "kosten" ? (comparing ? ["overzicht"] : costTabs({ base: "heating", whole })) : []);
+    if (v === "kosten" && !whole && !comparing) {
+      notice.hidden = false;
+      notice.replaceChildren(h("p", {}, "Contracten, voorschot en vaste kosten horen bij de hele aansluiting: kies bij Kamer Hele aansluiting."));
+    }
 
     const periods = addr?.periods || [];
     for (const b of periodGroup.querySelectorAll("button")) b.hidden = !HEATING_PERIODS.has(b.dataset.id) || (b.dataset.id === "contract" && !periods.length);
@@ -500,8 +509,8 @@ export function renderUsage(view, opts = {}) {
     }
 
     viewHint.textContent = {
-      verbruik: ui.period === "yesterday" ? "Verbruik per kamer van die dag, volgens ista." : ui.device ? "Wat de meter op deze radiator telde." : "Wat je verwarming gebruikte, per kamer, volgens ista.",
-      kosten: "Volgens je verwarmingscontract en de afrekening van ista.",
+      verbruik: ui.period === "yesterday" ? "Verbruik per kamer van die dag, volgens ista." : ui.device ? (chosen?.ids.length > 1 ? "Wat de meters op de radiatoren van deze kamer telden, elk één keer." : "Wat de meter op deze radiator telde.") : "Wat je verwarming gebruikte, per kamer, volgens ista.",
+      kosten: ui.device ? "Eenheden van deze kamer tegen de prijs per eenheid van je verwarmingscontract, zonder vaste kosten." : "Volgens je verwarmingscontract en de afrekening van ista.",
     }[v];
     if (comparing) {
       compare.load({ kind: "heating", view: v, device: ui.device, cuid: addr?.cuid || "" });

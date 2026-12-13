@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -103,6 +104,23 @@ func TestIstaAPI(t *testing.T) {
 	}
 	if len(cr.Buckets) == 0 || cr.Total.Total == nil || math.Abs(*cr.Total.Total-*c.CostSoFar) > 0.05 || cr.Total.Unpriced != 0 {
 		t.Fatalf("cost range total %+v, period so far %v", cr.Total, *c.CostSoFar)
+	}
+	// one room: its own variable costs, no fixed part, never the address's
+	room := ov.Addresses[0].Rooms[0]
+	var rc ista.CostRange
+	q := "/api/ista/costs?from=2026-07-01&to=" + c.LastDay + "&bucket=month&room=" + strconv.FormatInt(room.ID, 10)
+	if w := do(h, "GET", q, lan, "", nil); w.Code != 200 || decode(w.Body.Bytes(), &rc) != nil {
+		t.Fatalf("room cost range: %d %s", w.Code, w.Body)
+	}
+	if len(rc.Scope) != 1 || rc.Scope[0].ID != room.ID || rc.Total.Fixed != nil || rc.Total.Variable == nil ||
+		*rc.Total.Total != *rc.Total.Variable || *rc.Total.Variable >= *cr.Total.Variable ||
+		math.Abs(*rc.Total.Variable-*cr.Total.Rooms[0]) > 0.005 {
+		t.Fatalf("room cost range %+v, address %+v", rc.Total, cr.Total)
+	}
+	for _, bad := range []string{"x", "0", "42", "9000001,x"} {
+		if w := do(h, "GET", "/api/ista/costs?from=2026-07-01&to=2026-08-01&room="+bad, lan, "", nil); w.Code != http.StatusBadRequest {
+			t.Fatalf("room %q: %d %s", bad, w.Code, w.Body)
+		}
 	}
 	if w := do(h, "GET", "/api/ista/costs?from=2026-07-01&to=2026-06-01", lan, "", nil); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad range: %d", w.Code)

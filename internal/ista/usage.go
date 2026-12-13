@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
@@ -34,16 +35,53 @@ type Period struct {
 	TA    *float64 `json:"ta,omitempty"`
 }
 
+// RoomGroup is a room of an address with the radiators in it. ista has no
+// room id, only the room name of each radiator (its position), so the name
+// groups them; the ids stay what a room is filtered by.
+type RoomGroup struct {
+	Name string  `json:"name"`
+	IDs  []int64 `json:"ids"`
+}
+
+// roomGroups groups the radiators by room name, in the order of rooms (a
+// radiator without a name is a room of its own). Names compare as
+// roomName does: case and surrounding or repeated spaces do not count (the
+// PWA's roomKey does the same).
+func roomGroups(rooms []Room) []RoomGroup {
+	out := []RoomGroup{}
+	at := map[string]int{}
+	for _, r := range rooms {
+		name := roomName(r.Name)
+		key := strings.ToLower(name)
+		if i, ok := at[key]; ok && key != "" {
+			out[i].IDs = append(out[i].IDs, r.ID)
+			continue
+		}
+		at[key] = len(out)
+		out = append(out, RoomGroup{Name: name, IDs: []int64{r.ID}})
+	}
+	return out
+}
+
+// roomName is a room name without surrounding spaces and with single
+// spaces inside.
+func roomName(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}
+
 // Address is an address with its rooms and periods.
 type Address struct {
-	Cuid    string   `json:"cuid"`
-	Address string   `json:"address"`
-	Zip     string   `json:"zip"`
-	City    string   `json:"city"`
-	MoveIn  string   `json:"move_in"`
-	Unit    string   `json:"unit"`
-	Rooms   []Room   `json:"rooms"`
-	Periods []Period `json:"periods"`
+	Cuid    string `json:"cuid"`
+	Address string `json:"address"`
+	Zip     string `json:"zip"`
+	City    string `json:"city"`
+	MoveIn  string `json:"move_in"`
+	Unit    string `json:"unit"`
+	Rooms   []Room `json:"rooms"`
+	// RoomGroups are the rooms as the user picks them: the radiators that
+	// share a room, each once (see roomGroups).
+	RoomGroups []RoomGroup `json:"room_groups"`
+	Periods    []Period    `json:"periods"`
 	// LastDay is the last day with a stored reading.
 	LastDay string `json:"last_day,omitempty"`
 	// LastMeasured is the last day whose readings ista measured; the days
@@ -112,6 +150,7 @@ func (s *Service) address(ctx context.Context, a store.IstaAddress) (Address, er
 		}
 		x.Rooms = append(x.Rooms, r)
 	}
+	x.RoomGroups = roomGroups(x.Rooms)
 	periods, err := s.Store.IstaPeriods(ctx, a.Cuid)
 	if err != nil {
 		return x, err

@@ -147,6 +147,22 @@ check(JSON.stringify(r.tabs) === '["Overzicht"]' && r.ista.length === 0 && !r.co
   'Kosten · Verwarming with Vergelijk: only the comparison, no ista cost or contract requests', r);
 r = await page(`click('Maand'); await wait(2500); return { tab: tab(), tabs: tabs() };`);
 check(r.tab === 'Overzicht' && r.tabs.length === 3, 'after Vergelijk the tabs Voorschot and Contracten come back', r);
+// #175: one room shows its own costs (?room=), without the fixed part, contracts or advance; quick switches end on the last room
+const rooms175 = (await api('GET', '/api/ista')).addresses?.[0]?.rooms || [];
+if (rooms175.length > 1) {
+  const pickRoom = (v) => `{ const s = q('.vk-head select'); s.value = '${v}'; s.dispatchEvent(new Event('change', { bubbles: true })); }`;
+  const scope = `return { tabs: tabs(), tiles: qa('.usage-panel .summary .tile .label').filter(vis).map((x) => x.textContent), notice: vis(q('.vk-detail > .notice')),
+    costs: window.__req.filter((x) => /\\/api\\/ista\\/costs\\?.*from=/.test(x.url)).map((x) => x.url) };`;
+  r = await page(`window.__req.length = 0; ${pickRoom(rooms175[0].id)} await wait(2500); ${scope}`);
+  check(JSON.stringify(r.tabs) === '["Overzicht"]' && r.notice && r.tiles.length === 1 && r.tiles[0].includes(rooms175[0].name)
+    && !r.tiles.some((x) => /Vaste kosten|Totaal/.test(x)) && r.costs.length === 1 && r.costs[0].includes(`room=${rooms175[0].id}`),
+  'Kosten · Verwarming for one room: only Overzicht, the room\'s own costs (?room=), no fixed costs', r);
+  r = await page(`window.__req.length = 0; window.__ctl.delay.push({ url: 'room=${rooms175[0].id}', ms: 2500 });
+    ${pickRoom(rooms175[0].id)} await wait(50); ${pickRoom(rooms175[1].id)} await wait(4000); window.__ctl.delay.length = 0; ${scope}`);
+  check(r.tiles.length === 1 && r.tiles[0].includes(rooms175[1].name), 'a slow answer for the room before does not replace the room chosen last', r);
+  r = await page(`${pickRoom('')} await wait(2500); ${scope}`);
+  check(r.tabs.length === 3 && !r.notice && r.tiles.some((x) => x === 'Vaste kosten'), 'back to the whole address: its totals with the fixed costs, Voorschot and Contracten', r);
+}
 
 // ---- 2. navigation, offsets, tabs ----
 await run(`localStorage.removeItem('hw.usage')`);

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/ista"
@@ -109,7 +110,18 @@ func (s *Server) istaCostRange(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c, err := s.Ista.CostRange(r.Context(), r.URL.Query().Get("cuid"), from, to, bucket)
+	rooms, ok := istaRooms(w, r.URL.Query().Get("room"))
+	if !ok {
+		return
+	}
+	cuid := r.URL.Query().Get("cuid")
+	var c ista.CostRange
+	var err error
+	if len(rooms) > 0 {
+		c, err = s.Ista.RoomCostRange(r.Context(), cuid, rooms, from, to, bucket)
+	} else {
+		c, err = s.Ista.CostRange(r.Context(), cuid, from, to, bucket)
+	}
 	if err != nil {
 		s.istaError(w, err)
 		return
@@ -131,6 +143,24 @@ func (s *Server) istaUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, u)
+}
+
+// istaRooms reads ?room= (the radiator ids of a room, comma separated;
+// absent: the whole address).
+func istaRooms(w http.ResponseWriter, raw string) ([]int64, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	var out []int64
+	for _, p := range strings.Split(raw, ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(p), 10, 64)
+		if err != nil || id <= 0 {
+			writeError(w, http.StatusBadRequest, "ongeldige kamer")
+			return nil, false
+		}
+		out = append(out, id)
+	}
+	return out, true
 }
 
 // istaYear reads ?y= (0 or absent: the running period).
@@ -163,7 +193,8 @@ func (s *Server) istaWeeks(w http.ResponseWriter, r *http.Request) {
 }
 
 // istaCosts answers where a settlement period stands (?y=, 0 or absent:
-// the running one), or with ?from=&to=&bucket= the costs per bucket.
+// the running one), or with ?from=&to=&bucket= the costs per bucket, of the
+// address or with ?room= of one room (its radiators' units, no fixed part).
 func (s *Server) istaCosts(w http.ResponseWriter, r *http.Request) {
 	if !s.istaReady(w) {
 		return

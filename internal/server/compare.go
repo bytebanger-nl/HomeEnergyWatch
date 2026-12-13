@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
@@ -35,14 +34,11 @@ func (s *Server) compareYears(w http.ResponseWriter, r *http.Request) {
 		if !s.istaReady(w) {
 			return
 		}
-		var room int64
-		if v := q.Get("room"); v != "" {
-			if room, err = strconv.ParseInt(v, 10, 64); err != nil {
-				writeError(w, http.StatusBadRequest, "ongeldige kamer")
-				return
-			}
+		rooms, ok := istaRooms(w, q.Get("room")) // a room's radiators: id[,id...]
+		if !ok {
+			return
 		}
-		res, err = s.Compare.Heating(r.Context(), q.Get("cuid"), room, view, time.Now())
+		res, err = s.Compare.Heating(r.Context(), q.Get("cuid"), rooms, view, time.Now())
 		if errors.Is(err, compare.ErrUnavailable) {
 			writeError(w, http.StatusServiceUnavailable, "vergelijking niet beschikbaar")
 			return
