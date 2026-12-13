@@ -250,7 +250,7 @@ func (m *MeteoAlarm) Alerts(ctx context.Context, area Area) (AlertSet, error) {
 	if err != nil && ctx.Err() == nil && !errors.Is(err, ErrDailyCap) {
 		var jerr error
 		if set, jerr = m.fromJSON(ctx, area); jerr != nil {
-			return AlertSet{}, err
+			return AlertSet{}, errors.Join(jerr, err)
 		}
 		err = nil
 	}
@@ -396,12 +396,20 @@ func (m *MeteoAlarm) detail(ctx context.Context, url string) (*capMsg, error) {
 // gave is older than the last answer, so it would turn back time.
 var errStaleFallback = errors.New("meteoalarm: json fallback older than the last check")
 
+// jsonTimeout bounds the request for the JSON feed (within the two
+// minutes of the alerts job).
+const jsonTimeout = 90 * time.Second
+
 func (m *MeteoAlarm) fromJSON(ctx context.Context, area Area) (AlertSet, error) {
 	if m.json != nil && m.now().Sub(m.jsonAt) < jsonEvery && m.jsonAt.Before(m.lastOK) {
 		return AlertSet{}, errStaleFallback
 	}
 	if m.json == nil || m.now().Sub(m.jsonAt) >= jsonEvery {
-		resp, err := get(ctx, m.HTTP, SourceMeteoAlarm, m.base()+"/api/v1/warnings/feeds-"+m.country(), http.Header{"Accept": {"application/json"}}, false)
+		// the feed is about 9 MB and the server takes 15-30 s to send it:
+		// more than the usual request timeout
+		hc := *clientOr(m.HTTP)
+		hc.Timeout = jsonTimeout
+		resp, err := get(ctx, &hc, SourceMeteoAlarm, m.base()+"/api/v1/warnings/feeds-"+m.country(), http.Header{"Accept": {"application/json"}}, false)
 		if err != nil {
 			return AlertSet{}, err
 		}
