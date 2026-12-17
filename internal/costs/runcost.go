@@ -3,9 +3,11 @@ package costs
 import (
 	"context"
 	"math"
+	"sort"
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/history"
+	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -23,6 +25,8 @@ type slot struct {
 	year       int
 	cumI, cumE float64
 	unsure     bool
+	forecast   bool
+	band       *[2]float64
 }
 
 // PriceSet is the energy prices of [From, To) of one meter, read in one
@@ -62,6 +66,9 @@ type Run struct {
 // QuarterPrice is what one more kWh imported costs in one quarter hour, given
 // the meter's real net-metering position there.
 type QuarterPrice struct {
+	Forecast   bool
+	Band       *[2]float64
+	ImportEUR  float64 // all-in contract tariff before individual netting
 	Start      time.Time
 	Contract   string // the contract that applies (empty without one)
 	ContractID int64
@@ -133,12 +140,16 @@ func (s PriceSet) Quarters() []QuarterPrice {
 	out := make([]QuarterPrice, 0, len(s.slots))
 	for i := range s.slots {
 		sl := &s.slots[i]
-		qp := QuarterPrice{Start: sl.start}
+		qp := QuarterPrice{Start: sl.start, Forecast: sl.forecast, Band: sl.band}
 		if sl.contract != nil {
 			qp.Contract, qp.ContractID, qp.Dynamic = sl.contract.Name, sl.contract.ID, sl.contract.Type == TypeDynamic
 		}
 		r := s.runAt(i, []float64{1})
 		qp.EURPerKWh, qp.Known = r.EUR, r.Known
+		qp.ImportEUR = r.EUR
+		if r.Netted {
+			qp.ImportEUR, _ = importUnit(sl.start, sl.contract, s.power, s.loc)
+		}
 		out = append(out, qp)
 	}
 	return out
@@ -261,17 +272,18 @@ func (c *Calculator) UnitPrices(ctx context.Context, t time.Time) (UnitPrices, e
 	if err != nil {
 		return out, err
 	}
-	loc := c.loc()
+	return tar.unit(t, c.loc()), nil
+}
+
+func (tar tariffs) unit(t time.Time, loc *time.Location) UnitPrices {
+	var out UnitPrices
 	contract := tar.timeline.At(t.In(loc).Format(dateLayout))
 	if contract == nil {
-		return out, nil
+		return out
 	}
-	one := 1.0
-	var b Bucket
-	quarter(&b, store.Quarter{Start: t, ImportKWh: &one}, contract, tar.power, nil, 0, 0, loc, 0)
-	out.ElectricityEUR, out.HasElectricity = electricityNet(&b), b.Missing.Prices == 0
+	out.ElectricityEUR, out.HasElectricity = importUnit(t, contract, tar.power, loc)
 	out.GasEUR, out.HasGas = gasUnit(t, contract, tar.gas, loc)
-	return out, nil
+	return out
 }
 
 // gasUnit prices one m³ of gas used at t through quarter(): what it costs
@@ -313,4 +325,87 @@ func (c *Calculator) GasUnitPrices(ctx context.Context, from, to time.Time) (fun
 		}
 		return gasUnit(t, contract, gas, loc)
 	}, nil
+}
+
+func importUnit(t time.Time, c *Contract, power []store.MarketPrice, loc *time.Location) (float64, bool) {
+	one := 1.0
+	var b Bucket
+	quarter(&b, store.Quarter{Start: t, ImportKWh: &one}, c, power, nil, 0, 0, loc, 0)
+	return electricityNet(&b), b.Missing.Prices == 0
+}
+
+// WithForecast makes a private advice snapshot. Never mutate the billing,
+// history or automation inputs. Keep each complete projection as one hour.
+// For a partially published hour only fill its still missing quarters.
+func (s PriceSet) WithForecast(r *prices.Release, now time.Time) PriceSet {
+	if !r.Fresh(now) {
+		return s
+	}
+	s.slots = append([]slot(nil), s.slots...)
+	// netWalk has consumed the preceding months. Only copy the advice horizon.
+	first := sort.Search(len(s.power), func(i int) bool { return s.power[i].Start.Add(s.power[i].Duration).After(s.From.Truncate(time.Hour)) })
+	original := s.power[first:]
+	today, _ := prices.DayBounds(now)
+	limit := today.In(prices.Amsterdam).AddDate(0, 0, prices.ForecastDays+1)
+	var extra []store.MarketPrice
+	for _, h := range r.Hours {
+		end := h.Start.Add(time.Hour)
+		if end.Before(s.From) || !h.Start.Before(s.To) || !h.Start.Before(limit) {
+			continue
+		}
+		var missing []store.MarketPrice
+		for t := h.Start; t.Before(end); t = t.Add(SlotStep) {
+			if _, ok := priceAt(original, t); !ok && !t.Before(now) {
+				missing = append(missing, store.MarketPrice{Start: t, Duration: SlotStep, Value: h.Value * 1000, Source: "RuneFlow"})
+			}
+		}
+		if len(missing) == 0 {
+			continue
+		}
+		complete := len(missing) == 4
+		if complete {
+			missing = missing[:1]
+			missing[0].Duration = time.Hour
+		}
+		extra = append(extra, missing...)
+		for t := h.Start; t.Before(end); t = t.Add(SlotStep) {
+			if t.Before(s.From) || !t.Before(s.To) {
+				continue
+			}
+			sl := &s.slots[int(t.Sub(s.From)/SlotStep)]
+			if sl.contract == nil || sl.contract.Type != TypeDynamic {
+				continue
+			}
+			_, actual := priceAt(original, t)
+			sl.forecast = !t.Before(now) && (sl.contract.Electricity.Hourly || !actual)
+			if complete && h.Band != nil {
+				var band [2]float64
+				for i, v := range h.Band {
+					p := missing[0]
+					p.Value = v * 1000
+					band[i], _ = importUnit(t, sl.contract, []store.MarketPrice{p}, s.loc)
+				}
+				sl.band = &band
+			}
+		}
+	}
+	if len(extra) > 0 {
+		s.power = append(original[:len(original):len(original)], extra...)
+		sort.Slice(s.power, func(i, j int) bool { return s.power[i].Start.Before(s.power[j].Start) })
+	}
+	return s
+}
+
+// UnitRange prices the dashboard in one read, also for fixed contracts
+// without market data and gas days spanning a contract change.
+func (c *Calculator) UnitRange(ctx context.Context, from, to time.Time) (Timeline, []UnitPrices, error) {
+	tar, err := c.tariffsAt(ctx, from.Truncate(time.Hour), to.Add(time.Hour))
+	if err != nil {
+		return nil, nil, err
+	}
+	var out []UnitPrices
+	for t := from; t.Before(to); t = t.Add(SlotStep) {
+		out = append(out, tar.unit(t, c.loc()))
+	}
+	return tar.timeline, out, nil
 }

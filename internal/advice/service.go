@@ -14,6 +14,7 @@ import (
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/costs"
+	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -24,8 +25,9 @@ const settingKey = "advice"
 // caller resolved, the appliances with their published profiles (one read,
 // no measurements), devices and the user's feedback.
 type Env struct {
-	Calc  *costs.Calculator
-	Meter string // the P1 meter whose net-metering position prices the energy
+	Forecast prices.Outlook
+	Calc     *costs.Calculator
+	Meter    string // the P1 meter whose net-metering position prices the energy
 	// Appliances returns the appliances with their effective profiles.
 	Appliances func(ctx context.Context) ([]appliance.Effective, error)
 	// Device looks a device up (nil: device links are not checked).
@@ -144,6 +146,8 @@ var batteryMissing = []string{
 // Result is the advice at one moment. It is valid until ValidUntil, the next
 // quarter hour: after that it is recomputed, and must not be shown as current.
 type Result struct {
+	Forecast *ForecastInfo `json:"forecast,omitempty"`
+	Week     []PriceDay    `json:"week,omitempty"`
 	// ImportOnly is the assumption the costs rest on: the meter takes power from
 	// the grid only. Without it every cost is a scenario.
 	ImportOnly bool      `json:"import_only"`
@@ -271,9 +275,14 @@ func Build(ctx context.Context, env Env, set Settings, now time.Time, loc *time.
 	y, m, d := now.In(loc).Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, loc)
 	days := []time.Time{today, today.AddDate(0, 0, 1)}
-	// prices to the last moment a run of tomorrow can end, and back to the
+	// Prices through the last overnight run and back to the
 	// start of the gas day (heating compares the gas day)
-	end := today.AddDate(0, 0, 3)
+	if set.RuneFlow {
+		for len(days) <= prices.ForecastDays {
+			days = append(days, today.AddDate(0, 0, len(days)))
+		}
+	}
+	end := today.AddDate(0, 0, len(days)+1)
 	gasFrom := gasDayStart(now, loc)
 	gasTo := gasFrom.AddDate(0, 0, 1)
 	from := start
@@ -287,6 +296,15 @@ func Build(ctx context.Context, env Env, set Settings, now time.Time, loc *time.
 
 	res := &Result{ImportOnly: set.ImportOnly, Now: now, ValidUntil: start.Add(costs.SlotStep), Timezone: loc.String(), Profiles: []ProfileAdvice{},
 		Battery: BatteryStatus{Status: "niet_beschikbaar", Missing: batteryMissing}, HeatingFrom: gasFrom, HeatingTo: gasTo}
+	if set.RuneFlow {
+		res.Forecast = forecastInfo(env.Forecast, now)
+		if r := env.Forecast.Release; r.Fresh(now) {
+			prices = prices.WithForecast(r, now)
+			if expiry := r.Expires(); expiry.Before(res.ValidUntil) {
+				res.ValidUntil = expiry
+			}
+		}
+	}
 	var upcoming []costs.QuarterPrice
 	for _, q := range prices.Quarters() {
 		if !q.Start.Before(start) {
@@ -294,6 +312,13 @@ func Build(ctx context.Context, env Env, set Settings, now time.Time, loc *time.
 		}
 	}
 	res.PricesKnownTo = firstUnknown(upcoming)
+	res.Week = priceDays(days, upcoming, prices, set.Heating)
+	// Keep today and tomorrow available as before. Do not offer uncovered
+	// trailing days. A partial final day still has its own coverage and gaps.
+	for len(days) > 2 && res.Week[len(days)-1].Known == 0 {
+		days = days[:len(days)-1]
+		res.Week = res.Week[:len(days)]
+	}
 
 	apps, err := env.Appliances(ctx)
 	if err != nil {
@@ -428,7 +453,7 @@ func usualDays(e appliance.Effective, minSaving float64, prices costs.PriceSet, 
 	plan := Plan(j, prices, days, now, loc)
 	out := make([]DayAdvice, 0, len(plan.Days))
 	for _, d := range plan.Days {
-		u := DayAdvice{Day: d.Day, Reason: ReasonNoFeasible, Usual: d.Usual}
+		u := DayAdvice{Day: d.Day, Reason: ReasonNoFeasible, Usual: d.Usual, Forecast: d.Forecast, Provisional: d.Provisional}
 		if d.ReferenceKind == RefUsual {
 			u.Reason, u.Reference, u.ReferenceKind = ReasonOK, d.Reference, RefUsual
 		}
@@ -516,8 +541,11 @@ func priceSource(upcoming []costs.QuarterPrice) PriceSource {
 		if q.Known {
 			ps.KnownQuarters++
 		}
-		if q.Dynamic {
+		if q.Dynamic && ps.Market == "vast tarief" {
 			ps.Market = "dag-vooruit NL"
+		}
+		if q.Forecast {
+			ps.Market = "dag-vooruit NL en RuneFlow (uurgemiddelden)"
 		}
 		if q.Contract != "" && !seen[q.Contract] {
 			seen[q.Contract] = true
@@ -529,6 +557,9 @@ func priceSource(upcoming []costs.QuarterPrice) PriceSource {
 		ps.KnownTo = *firstUnknown(upcoming)
 	case len(upcoming) > 0:
 		ps.KnownTo = upcoming[len(upcoming)-1].Start.Add(costs.SlotStep)
+	}
+	if len(ps.Contracts) == 0 {
+		ps.Market = "onbekend"
 	}
 	return ps
 }
@@ -573,6 +604,7 @@ func heating(prices costs.PriceSet, a HeatingAssumptions, from, to time.Time) (*
 	}
 	var elecSum float64
 	elecN := 0
+	forecast := false
 	contracts := map[int64]bool{}
 	for _, q := range prices.Quarters() {
 		if q.Start.Before(from) || !q.Start.Before(to) {
@@ -581,6 +613,7 @@ func heating(prices costs.PriceSet, a HeatingAssumptions, from, to time.Time) (*
 		if !q.Known {
 			return nil, "no_prices"
 		}
+		forecast = forecast || q.Forecast
 		elecSum += q.EURPerKWh
 		elecN++
 		contracts[q.ContractID] = true
@@ -589,6 +622,7 @@ func heating(prices costs.PriceSet, a HeatingAssumptions, from, to time.Time) (*
 		return nil, "no_prices"
 	}
 	h := CompareHeating(HeatingPrices{GasEURPerM3: gasSum / float64(gasN), ElecEURPerKWh: elecSum / float64(elecN)}, a)
+	h.Forecast = forecast
 	h.ContractSwitch = len(contracts) > 1
 	return &h, "ok"
 }

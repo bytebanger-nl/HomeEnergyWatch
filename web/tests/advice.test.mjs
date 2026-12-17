@@ -429,3 +429,32 @@ test("a scenario under import-only names the netting position, never asks to tur
   assert.doesNotMatch(only, /teruglevering die nog niet bekend/);
   assert.equal(adv.conditionalWhy(true).includes("Instellingen"), false);
 });
+
+test("RuneFlow distinguishes a mixed day, gaps and missing tariffs", () => {
+  const day = "2026-12-19";
+  const p = { day, known: 95, forecast: 20, total: 96 };
+  assert.equal(adv.priceState(p), "Gemengd · deels onbekend");
+  assert.equal(adv.priceState({ known: 0 }), "Ontbrekend");
+  assert.equal(adv.priceState({ ...p, known: 96, forecast: 96 }), "Voorspeld");
+  assert.equal(adv.priceState({ ...p, known: 96, forecast: 0 }), "Bevestigd");
+  assert.match(adv.dayPriceNote({ week: [p] }, day), /Voorlopig.*RuneFlow/);
+  assert.deepEqual(adviceDays({ week: [p] }, day), [day]);
+});
+
+test("quality separates prediction coverage from eligible reference pairs", () => {
+  const q = { expected: 23, excluded: 1, missing_forecast: 2, missing_reference: 3, pending: 18, count: 0 };
+  const line = adv.qualityText(q, 7);
+  for (const part of ["D+7", "21/23", "2 zonder voorspelling", "3 zonder referentie", "18 in afwachting", "1 uitgesloten"]) assert.ok(line.includes(part));
+  assert.doesNotMatch(line, /MAE|bias|NaN/);
+  assert.match(adv.qualityText({ ...q, count: 1, pending: 17, mae: .02, bias: -.02 }, 1), /MAE.*bias/);
+});
+
+test("appliance selector and details reach D+7", () => {
+  const week = Array.from({ length: 8 }, (_, i) => ({ day: "2026-06-" + (10 + i), known: 96, forecast: 96, total: 96 }));
+  const state = { ...STATES.keep, result: { ...STATES.keep.result, week } };
+  const m = tileModel(state, now, () => null, week[7].day);
+  assert.deepEqual(m.days.slice(0, 3).map(d => d.label), ["Vandaag", "Morgen", "Overmorgen"]);
+  assert.equal(m.day, week[7].day);
+  assert.equal(new Set(m.days.map(d => d.label)).size, 8);
+  assert.equal(adviceDays(state.result, week[0].day).at(-1), week[7].day);
+});

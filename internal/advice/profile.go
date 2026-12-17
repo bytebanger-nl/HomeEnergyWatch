@@ -80,6 +80,7 @@ type HeatingAssumptions struct {
 
 // Settings are the saved advice settings (one JSON value in the settings table).
 type Settings struct {
+	RuneFlow bool `json:"runeflow,omitempty"`
 	// Meter is the P1 meter whose net-metering position prices the energy.
 	// Empty: the only P1 meter of the gateway (refused when there are several).
 	Meter string `json:"meter,omitempty"`

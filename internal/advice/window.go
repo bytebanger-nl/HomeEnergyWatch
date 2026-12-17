@@ -100,6 +100,7 @@ type Range struct {
 // A shift is advised only when Best is neither and the smallest saving over
 // all scenarios reaches the threshold.
 type DayAdvice struct {
+	Forecast    bool    `json:"forecast,omitempty"`
 	Day         string  `json:"day"`
 	Reason      string  `json:"reason"`
 	Best        *Window `json:"best"`
@@ -288,8 +289,8 @@ func (j Job) variant(dim string, lo bool) scenario {
 // fits when a run of the p90 duration lies inside a window and outside the
 // quiet hours and ends by the deadline of its day: an overrun never breaks a
 // hard condition. Every candidate is priced as a whole scenario by
-// prices.Run. Fitting and decided are separate: a fitting run that ends after
-// the first unknown price is neither best nor reference.
+// prices.Run. A gap blocks decisions for the rest of that local day.
+// A later day with its own coverage can still be compared independently.
 func Plan(j Job, prices costs.PriceSet, days []time.Time, now time.Time, loc *time.Location) Outlook {
 	var first []costs.QuarterPrice
 	start := ceilQuarter(now)
@@ -312,12 +313,18 @@ func Plan(j Job, prices costs.PriceSet, days []time.Time, now time.Time, loc *ti
 	central := scen[0]
 	k90 := max(j.Quarters[0], j.Quarters[1], j.Quarters[2])
 	type cand struct {
-		w       Window
-		decided bool
+		w        Window
+		decided  bool
+		forecast bool
 	}
 	var all []cand
+	var gapDay string
 	for i := 0; i+k90 <= len(first); i++ {
 		s := first[i].Start
+		day := s.In(loc).Format("2006-01-02")
+		if !first[i].Known {
+			gapDay = day
+		}
 		if !j.fits(s, k90, loc) {
 			continue
 		}
@@ -326,7 +333,13 @@ func Plan(j Job, prices costs.PriceSet, days []time.Time, now time.Time, loc *ti
 			continue
 		}
 		w := Window{Start: s, End: s.Add(time.Duration(j.Quarters[1]) * costs.SlotStep), EUR: r.EUR, Netted: r.Netted, Conditional: r.Conditional}
-		all = append(all, cand{w: w, decided: r.Known && !s.Add(time.Duration(k90)*costs.SlotStep).After(decidedUntil)})
+		forecast := false
+		covered := gapDay != day
+		for _, q := range first[i : i+k90] {
+			covered = covered && q.Known
+			forecast = forecast || q.Forecast
+		}
+		all = append(all, cand{forecast: forecast, w: w, decided: r.Known && covered})
 	}
 
 	out := Outlook{DecidedUntil: decidedUntil, Days: make([]DayAdvice, 0, len(days))}
@@ -343,6 +356,7 @@ func Plan(j Job, prices costs.PriceSet, days []time.Time, now time.Time, loc *ti
 				undecided++
 				continue
 			}
+			da.Forecast = da.Forecast || c.forecast
 			decided = append(decided, c.w)
 		}
 		if len(decided) > 0 {
@@ -361,7 +375,7 @@ func Plan(j Job, prices costs.PriceSet, days []time.Time, now time.Time, loc *ti
 		switch {
 		case da.Best != nil:
 			da.Reason = ReasonOK
-			da.Provisional = undecided > 0
+			da.Provisional = undecided > 0 || da.Forecast
 			j.decide(&da, prices, scen)
 		case feasible == 0:
 			da.Reason = ReasonNoFeasible

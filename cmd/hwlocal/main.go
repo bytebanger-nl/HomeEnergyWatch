@@ -638,7 +638,8 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	pricesSaved := func(from time.Time) { calc.Invalidate("", from) }
+	adviceChanged := func() { hub.Publish(gateway.Event{Type: "advice_prices"}) }
+	pricesSaved := func(from time.Time) { calc.Invalidate("", from); adviceChanged() }
 	priceSvc := &prices.Service{Store: st, Commodity: prices.Electricity, Sources: sources, Log: log, BackfillFrom: since, OnSaved: pricesSaved}
 	go priceSvc.Run(ctx)
 	gasSvc := &prices.Service{Store: st, Commodity: prices.Gas, Sources: gas, Log: log, BackfillFrom: since, OnSaved: pricesSaved}
@@ -694,7 +695,13 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	go backups.Run(ctx)
 
+	flow := &prices.RuneFlow{Store: st, OnChange: adviceChanged}
+	go flow.Run(ctx, func(ctx context.Context) bool {
+		cfg, err := advice.LoadStored(ctx, st)
+		return err == nil && cfg.Settings.RuneFlow
+	})
 	srv := &server.Server{
+		RuneFlow:       flow,
 		Reports:        reports,
 		Backups:        backups,
 		Appliances:     appliances,

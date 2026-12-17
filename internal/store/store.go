@@ -754,6 +754,13 @@ var migrations = []string{
 		cost_measured   REAL,
 		coverage        REAL
 	);`,
+	// Immutable RuneFlow releases. One payload per generation, never a market price.
+	`CREATE TABLE runeflow (
+		generated INTEGER PRIMARY KEY,
+		fetched INTEGER NOT NULL,
+		issue_day TEXT NOT NULL,
+		payload BLOB NOT NULL
+	);`,
 }
 
 // migrate brings the schema up to date. Before changing an existing

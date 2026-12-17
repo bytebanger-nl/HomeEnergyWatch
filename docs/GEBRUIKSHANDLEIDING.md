@@ -134,8 +134,9 @@ ista-gegevens die nog niet binnen zijn ook niet: die komen vanzelf.
 
 De stroomprijs per kwartier voor vandaag en, vanaf ongeveer 13:00, morgen. Het
 huidige kwartier is oranje, verstreken kwartieren zijn lichter. Met een
-contract ingevoerd is dit wat jij betaalt (marktprijs met btw, opslag en
-energiebelasting); zonder contract de kale marktprijs.
+contract zie je het variabele tarief inclusief btw, opslag en energiebelasting.
+Ook een vast tarief en normaal- en daluren volgen je contract. Ontbreekt het
+tarief of contract, dan blijft de prijs onbekend.
 
 - **Stroom / Gas** wisselt tussen de stroomgrafiek en de gasprijs per gasdag
   (06:00 tot 06:00).
@@ -177,7 +178,9 @@ rood), dan staat die bovenaan de tegel, met wanneer hij geldt. Kon de app de
 waarschuwingen niet ophalen, dan staat er *Waarschuwingen onbekend*: kijk
 dan bij twijfel op knmi.nl. De app maakt zelf nooit een waarschuwing.
 
-**Details.** Met *Details* open je het weer op een eigen pagina: bovenaan de
+**Weer.** Open **Weer** in de hoofdnavigatie, tik op de weertegel of kies
+*Weer bekijken* bij Klimaatadvies. De pagina werkt ook zonder Energieadvies.
+Je ziet onder meer de
 neerslag van de komende 2 uur (een grafiek van de intensiteit in mm per uur,
 het totaal en de piek, de buien en droge perioden met begin en einde, en
 met *Per 5 minuten als tabel* de intensiteit en de hoeveelheid per 5
@@ -595,7 +598,39 @@ tijdvensters, stille uren, uiterlijk klaar om) en of je een melding wilt.
 
 #### Adviezen
 
-Kies **Vandaag** of **Morgen**. Elk apparaat dat je volgt staat er altijd,
+Kies **Vandaag** of **Morgen**. Voor een weekoverzicht zet je onder
+**Energieadvies › Instellingen › Meter en contract** de stroomprijsverwachting
+van RuneFlow aan en kies je **Opslaan**. Het ophalen kan een minuut duren.
+De bron is gratis voor privégebruik. Voor commercieel gebruik is een
+[licentie](https://runeflow.eu/docs/) nodig.
+
+Bij voldoende prijsdekking kies je direct uit vandaag en de zeven
+volgende kalenderdagen. De prijsverwachting blijft bruikbaar
+tot maximaal zestien uur na aanmaak. Dat is een voorlopige grens van HEW.
+De laatste controle kan recenter zijn dan het model. Bij een storing blijft
+de vorige versie binnen die grens bruikbaar zolang er uren beschikbaar zijn.
+
+De dagknoppen tonen de gemiddelde afnameprijs in €/kWh over de beschikbare
+kwartieren. Open een dag voor het voordeligste volledige klokuur en de
+uurprijzen. **Gemengd** betekent dat een deel van de prijzen bevestigd is.
+**Voorlopig** betekent dat het advies nog kan veranderen. De band bij een
+voorspelling geeft een indicatie van de onzekerheid. Controleer het advies
+opnieuw zodra de marktprijzen zijn gepubliceerd. Alleen dan kan een advies
+op bevestigde prijzen berusten. Je tijdvensters, stille uren en uiterste
+eindtijden blijven gelden. Een dag kiezen geeft geen toestemming om een
+apparaat te starten.
+
+Bij **Klimaatadvies** zie je ook de verwarmingstarieven voor de week.
+Zonder bekend gastarief of ingestelde aannames ontbreekt de vergelijking.
+Het comfortadvies zelf blijft binnen de komende 24 uur. Onder **Kwaliteit
+van de voorspellingen** bij Adviezen zie je per dag vooruit de gemiddelde
+absolute fout (MAE), de gemiddelde afwijking (bias) en het aantal vergeleken
+uren. De dekking geeft aan hoeveel van de meetbare uren een voorspelling
+hadden. Al bekende en te laat ontvangen uren vallen erbuiten. Een voorspelling
+kan nog wachten op een marktprijs. Ontbreekt na afloop de volledige marktprijs,
+dan zie je dat apart. Wacht met conclusies tot er voldoende vergelijkingen zijn.
+
+Elk apparaat dat je volgt staat er altijd,
 ook als er niets te verschuiven valt, met:
 
 - **Gebruikelijk**: wanneer je het die dag meestal start (geleerd uit het

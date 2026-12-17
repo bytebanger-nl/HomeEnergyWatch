@@ -10,14 +10,14 @@
 // user reads is built by pure functions, so the tests check exactly that
 // text.
 import { h, api, clockOf, clockText, dayKey, onOffSwitch, sentences } from "./util.js";
-import { sharedAdviceFeed, createAdviceSettings, isCurrent, refreshNotice, conditionalWhy } from "./advicefeed.js";
+import { forecastSource, sharedAdviceFeed, createAdviceSettings, isCurrent, refreshNotice, conditionalWhy } from "./advicefeed.js";
 import { track } from "./unsaved.js";
 import {
   renderAppliances, applianceApi, ROUTE as APPLIANCES, DEFAULT_TZ, typeInfo, chip,
   progressText, summaryLine, STATUS, WEEKDAYS, MAX_MIN_SAVING_EUR,
 } from "./appliances.js";
 import { iconSpan } from "./icons.js";
-import { renderZones, zonesCard, comfortCard, comfortView } from "./climate.js";
+import { renderZones, zonesCard, comfortCard, comfortView, table } from "./climate.js";
 import { climateSection, tileLines as climateTileLines } from "./climateadvice.js";
 import {
   span, nextDay, savingText, rangeText, runLengthText, confidenceChip, DECISIVE, dayOutcome, dayOutcomes, dayPriceNote, weekdayName,
@@ -177,6 +177,7 @@ export function priceText(price, tz, today) {
 /** When the advice is from, until when it is valid, and until when the prices are known. */
 export function freshnessText(res, tz, today) {
   const at = clockOf(res.now, tz);
+  if (res.week?.length) return "Advies van " + at + ", geldig tot " + clockText(res.valid_until, tz, today) + ". Bedragen per kWh zijn inclusief btw, opslag en belasting.";
   const known = res.prices_known_to
     ? `Prijzen zijn bekend tot ${clockText(res.prices_known_to, tz, today)}; runs die later eindigen worden niet vergeleken.`
     : "Alle prijzen tot de horizon zijn bekend.";
@@ -192,7 +193,7 @@ export function heatingText(res, tz, today) {
   const hz = res.heating;
   return {
     ok: true,
-    verdict: `${VERDICT[hz.verdict]}.`,
+    verdict: `${hz.forecast ? "Voorlopig · " : ""}${VERDICT[hz.verdict]}.`,
     text: `Een scenario bij een gelijkmatige warmtevraag over de ${period}, geen actueel advies: het hangt af van hoeveel warmte je werkelijk nodig hebt en wanneer.`,
     gas: eur3.format(hz.gas_eur_per_useful_kwh),
     pump: eur3.format(hz.pump_eur_per_useful_kwh),
@@ -220,15 +221,16 @@ const TILE_ROWS = 4; // more appliances than this fold into "Nog N apparaten"
 // the tone of a conclusion as a chip (the text says it, the colour only helps)
 const CONCLUSION_TONE = { good: "ok", ok: "ok", warn: "warn", muted: "muted", stale: "muted" };
 
-/** "Vandaag" or "Morgen" for a day of the advice. */
-const dayButton = (day, today) => (day === today ? "Vandaag" : "Morgen");
+/** Share the local day labels between the dashboard and the full advice. */
+const dayButton = (day, today, tz) => day === today ? "Vandaag" : day === nextDay(today) ? "Morgen"
+  : day === nextDay(nextDay(today)) ? "Overmorgen" : dayLabel(day, tz);
 
 /**
  * What the tile shows: { state, title, sub, rows, notes, add, days, day,
  * dayNote }. state: loading, error, A1 (no appliances), stale, or advice:
  * then rows holds the outcome of every tracked appliance on day (#191),
- * also when none needs a shift, and days the days to choose (Vandaag,
- * Morgen). Every text is a string, never null, undefined or NaN. input: the
+ * also when none needs a shift, and days lists the available local dates.
+ * Every text is a string, never null, undefined or NaN. input: the
  * feed state ({result, appliances, error}), now, device(id), the live view
  * of a meter (for an offline note), and the day the user chose.
  */
@@ -264,7 +266,7 @@ export function tileModel({ result, appliances, error }, now = Date.now(), devic
   const day = days.includes(chosen) ? chosen : days[0];
   const rows = dayOutcomes(result, appliances, day, { tz, now, current, importOnly: !!result.import_only });
   return { ...empty, notes, state: "advice", rows, day, dayNote: dayPriceNote(result, day),
-    days: days.map((x) => ({ day: x, label: dayButton(x, today) })) };
+    days: days.map((x) => ({ day: x, label: dayButton(x, today, tz) })) };
 }
 
 /** The times of one outcome: the usual and the advised moment with their costs, as label, time and cost. */
@@ -292,8 +294,7 @@ function tileRow(o) {
 
 /**
  * The tile's content for a model: no null or undefined ever reaches the DOM,
- * and the link has its own line. choose(day) switches between today and
- * tomorrow (null: no switch).
+ * and the link has its own line. choose(day) switches between visible days (null: no switch).
  */
 export function tileContent(m, choose = null) {
   const head = h("div", { class: "label secondary" }, h("span", {}, "Energieadvies"));
@@ -405,7 +406,7 @@ function adviceCard(pa, d, appliance, ctx) {
   const rows = [];
   for (const [k, v, c] of timeRows(o)) rows.push([k, h("span", {}, h("b", {}, v), c ? ` · ${c}` : "")]);
   if (o.duration) rows.push(["Duur", o.duration]);
-  if (good || o.kind === "provisional_shift") rows.push(["Besparing", `${savingText(d)}${isNum(pa.min_saving_eur) ? ` (drempel ${eur.format(pa.min_saving_eur)})` : ""}`]);
+  if (good || o.kind === "provisional_shift") rows.push([d.forecast ? "Geschat voordeel" : "Besparing", `${savingText(d)}${isNum(pa.min_saving_eur) ? ` (drempel ${eur.format(pa.min_saving_eur)})` : ""}`]);
   rows.push(["Waarom", sentences(o.reason, o.extra)]);
   // the pattern stays visible when shifting is off (#191 SA R3)
   if (pa.status === "ok" || pa.status === "not_shiftable") rows.push(["Patroon", patternText(pa, d, tz, today)]);
@@ -472,14 +473,61 @@ function heatingCard(res, tz, today) {
 }
 
 /**
- * The days the advice covers that the user can choose: today, and tomorrow
+ * Available local days, with a fallback for older gateways: today and tomorrow
  * when the advice covers it (#191: also before its prices are known; each
  * appliance then says so, and dayPriceNote says how far the prices reach).
  */
 export function adviceDays(res, today) {
+  if (res.week?.length) return res.week.map((p) => p.day);
   const tomorrow = nextDay(today);
   const covered = (res.profiles || []).some((pa) => (pa.days || []).some((d) => d.day === tomorrow));
   return covered ? [today, tomorrow] : [today];
+}
+
+export function priceState(p) {
+  if (!p?.known) return "Ontbrekend";
+  const state = !p.forecast ? "Bevestigd" : p.forecast === p.known ? "Voorspeld" : "Gemengd";
+  return state + (p.known < p.total ? " · deels onbekend" : "");
+}
+
+export function qualityText(q, day) {
+  const coverage = q.expected ? (q.expected - q.missing_forecast) + "/" + q.expected + " uur voorspeld" : "geen meetbare uren";
+  const stats = q.count ? "MAE " + eur3.format(q.mae) + "/kWh · bias " + eur3.format(q.bias) + "/kWh" + (q.count < 24 ? " · weinig gegevens" : "") : "nog geen foutmeting";
+  return ["D+" + day, coverage, q.count + " vergeleken", stats, q.pending + " in afwachting",
+    q.missing_forecast + " zonder voorspelling", q.missing_reference + " zonder referentie", q.excluded + " uitgesloten"].join(" · ");
+}
+
+function priceOutlook(res, p, tz, current) {
+  const f = res.forecast;
+  const w = p.cheapest;
+  const lines = [
+    h("div", { class: "appl-card-head" }, h("h3", {}, "Contractprijzen · " + dayLabel(p.day, tz)), h("span", { class: "appl-spacer" }),
+      chip(current ? priceState(p) : "Verouderd", !current || p.forecast || !p.known ? "warn" : "ok")),
+    h("p", {}, isNum(p.average) ? "Gemiddeld " + eur3.format(p.average) + "/kWh · " + p.known + " van " + p.total + " resterende kwartieren" : "Geen stroomtarief beschikbaar. Controleer je contract en de prijsdekking."),
+    h("p", { class: "sub" }, "Gas vanaf 06:00 · " + (isNum(p.gas) ? eur3.format(p.gas) + "/m³" : "tarief onbekend")),
+  ];
+  if (current && w) {
+    lines.push(h("p", {}, h("b", {}, p.forecast ? "Voorlopig · " : ""), "Voordeligste beschikbare klokuur ", h("b", {}, span(w, tz, p.day)), " · " + eur3.format(w.eur) + "/kWh",
+      p.band ? " (indicatieve band " + p.band.map((v) => eur3.format(v)).join(" – ") + "/kWh)" : ""));
+  }
+  if (p.hours?.length && current) {
+    const clock = new Intl.DateTimeFormat("nl-NL", { timeZone: tz, hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+    lines.push(h("details", {}, h("summary", {}, "Uurprijzen en onzekerheid"),
+      table(["Start", "Per kWh", "Status", "Indicatieve band"], p.hours.map((hour) => [
+        clock.format(new Date(hour.start)), isNum(hour.average) ? eur3.format(hour.average) : "–",
+        priceState({ known: isNum(hour.average) ? 4 : 0, total: 4, forecast: hour.forecast }),
+        hour.band ? hour.band.map((v) => eur3.format(v)).join(" – ") : "–",
+      ]), "Contracttarieven per klokuur")));
+  }
+  if (p.heating && current) lines.push(h("p", { class: "sub" }, (p.heating.forecast ? "Voorlopig · " : "") + "Bij gelijkmatige warmtevraag · " + VERDICT[p.heating.verdict]));
+  if (f) {
+    lines.push(h("p", { class: "hint" }, forecastSource(f, tz)));
+    if (p.forecast) lines.push(h("p", { class: "hint" }, "Voorlopig · één uurgemiddelde voor vier kwartieren. De prijs kan hoger of lager uitvallen."));
+    lines.push(h("details", {}, h("summary", {}, "Kwaliteit van de voorspellingen"),
+      h("p", { class: "hint" }, "Eerste generatie per dag, ontvangen vóór 12.00 uur op de dag vóór levering. Al bekende en te laat ontvangen uren zijn uitgesloten. MAE is de gemiddelde absolute fout. Positieve bias betekent te hoog voorspeld."),
+      ...f.quality.map((q, i) => h("p", { class: "hint" }, qualityText(q, i + 1)))));
+  }
+  return h("section", { class: "card climate-card" }, ...lines);
 }
 
 /** The content of Adviezen for one day of an answer. */
@@ -487,12 +535,16 @@ export function adviceContent(res, appliances, day, ctx) {
   const { tz, today, now, current, types } = ctx;
   const byId = new Map((appliances?.appliances || []).map((a) => [a.id, a]));
   const out = [h("p", { class: "sub" }, `${freshnessText(res, tz, today)} ${assumptionText(res)}`)];
+  const selected = res.week?.find((p) => p.day === day);
+  if (selected) out.push(priceOutlook(res, selected, tz, current));
   // the price basis is the meter's, so the same for every appliance: said once
-  const prices = [...new Set((res.profiles || []).filter((pa) => pa.status === "ok" && pa.price).map((pa) => priceText(pa.price, tz, today)))];
+  const prices = [...new Set((res.profiles || []).filter((pa) => pa.status === "ok" && pa.price).map(({ price }) =>
+    selected ? "Contracten in de adviesperiode · " + (price.contracts?.join(", ") || "onbekend") + ". Kosten per run inclusief eventuele saldering, zonder vaste kosten."
+      : priceText(price, tz, today)))];
   for (const p of prices) out.push(h("p", { class: "hint" }, p));
   if (!current) out.push(h("p", { class: "form-error" }, "Dit advies is verlopen of kon niet worden ververst: de vensters hieronder zijn niet meer uitvoerbaar."));
   const note = dayPriceNote(res, day);
-  if (note) out.push(h("p", { class: "advice-note" }, note));
+  if (note && !selected?.forecast) out.push(h("p", { class: "advice-note" }, note));
   const cards = [];
   const shown = new Set();
   for (const pa of res.profiles || []) {
@@ -516,7 +568,7 @@ export function adviceContent(res, appliances, day, ctx) {
       h("a", { class: "btn primary", href: `${APPLIANCES}/nieuw` }, "Apparaat toevoegen")));
   }
   out.push(h("div", { class: "advice-cards" }, ...cards));
-  out.push(heatingCard(res, tz, today));
+  if (day === today || !res.forecast) out.push(heatingCard(res, tz, today));
   out.push(h("section", { class: "card" }, h("h3", {}, "Batterij"),
     h("p", { class: "secondary" }, "Niet beschikbaar: er is nog geen onderbouwd model. Er ontbreekt:"),
     h("ul", {}, ...(res.battery?.missing || []).map((m) => h("li", {}, m)))));
@@ -551,8 +603,14 @@ function adviceSection(body, ctx) {
       const firm = days.find((x) => (res.profiles || []).some((pa) => (pa.days || []).some((d) => d.day === x && dayLine(d, tz, today, { now, current }).tone === "good")));
       day = firm || days[0];
     }
-    seg.replaceChildren(...days.map((x) => h("button", { type: "button", "aria-pressed": String(x === day), onclick: () => { day = x; draw(); } },
-      x === today ? "Vandaag" : "Morgen")));
+    seg.replaceChildren(...days.map((x, i) => {
+      const price = res.week?.[i];
+      return h("button", { type: "button", "aria-pressed": String(x === day), onclick: () => { day = x; draw(); } },
+      dayButton(x, today, tz),
+      res.week?.length > 2 ? h("small", {}, current && isNum(price.average) ? eur3.format(price.average) : "Onbekend") : null,
+      res.week?.length > 2 ? h("small", {}, current ? priceState(price) : "Verouderd") : null);
+    }));
+    seg.classList.toggle("advice-week", days.length > 2);
     const focus = content.contains(document.activeElement);
     content.replaceChildren(...adviceContent(res, st.appliances, day, { tz, today, now, current, importOnly: !!res?.import_only, types: st.appliances?.types || [], devices: ctx.devices() }));
     if (focus) title.focus();
@@ -610,22 +668,26 @@ function heatingForm(commit) {
 /** The meter choice: automatic (the only P1 meter) or one of several, and whether only grid power is used. */
 function meterForm(commit) {
   const select = h("select", { "aria-label": "P1-meter" });
+  const flow = h("input", { type: "checkbox" });
   const importOnly = h("input", { type: "checkbox", "aria-label": "Alleen stroom van het net" });
   const error = h("p", { class: "form-error", role: "alert", hidden: true });
   const form = h("form", { class: "card advice-form" },
     h("h3", {}, "Meter en contract"),
+    h("label", { class: "check" }, flow, "Stroomprijsverwachting van RuneFlow (NL)"),
+    h("p", { class: "hint" }, "Uurprijzen tot zeven dagen vooruit voor dynamische contracten. Gratis voor privégebruik. Commercieel gebruik vereist een licentie van RuneFlow."),
     field("P1-meter voor de prijsberekening", select, "Alleen nodig bij meerdere P1-meters; anders de enige meter"),
     h("label", { class: "check" }, importOnly, "Alleen stroom van het net (geen zonnepanelen, geen batterij)"),
-    h("p", { class: "hint" }, "Alleen dan is een kostprijs definitief. Zonder dit vinkje is elk advies een scenario. De prijzen komen uit je contracten (Kosten › Contracten)."),
+    h("p", { class: "hint" }, "Zonder dit vinkje is elk advies een scenario. Voorspelde bedragen blijven voorlopig. De prijzen komen uit je contracten (Kosten › Contracten)."),
     error,
     h("div", { class: "row" }, h("button", { class: "btn primary", type: "submit" }, "Opslaan")));
   const guard = track(form);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const sent = guard.begin();
-    commit((s) => ({ ...s, meter: select.value, import_only: importOnly.checked }), error, () => guard.saved(sent));
+    commit((s) => ({ ...s, meter: select.value, runeflow: flow.checked, import_only: importOnly.checked }), error, () => guard.saved(sent));
   });
-  const show = (meters, current, only) => {
+  const show = (meters, current, only, enabled) => {
+    flow.checked = !!enabled;
     select.replaceChildren(h("option", { value: "" }, "Automatisch (de enige P1-meter)"),
       ...meters.map((m) => h("option", { value: m.id }, m.name)));
     select.value = current || "";
@@ -793,7 +855,7 @@ function settingsSection(body, ctx) {
   Promise.all([client.load(), api("GET", "/api/devices").catch(() => [])])
     .then(([cfg, devices]) => {
       if (stopped) return;
-      meter.show((devices || []).filter((d) => d.kind === "p1"), cfg.settings.meter, cfg.settings.import_only);
+      meter.show((devices || []).filter((d) => d.kind === "p1"), cfg.settings.meter, cfg.settings.import_only, cfg.settings.runeflow);
       heating.show(cfg.settings.heating);
       learning.showSettings(cfg.settings, cfg.limits);
     })
@@ -827,6 +889,7 @@ let focusBack = null; // the section whose menu link gets the focus back after "
  * known (a socket then reads "Stekker" and can get a draft automation).
  */
 export function renderAdvice(view, sub = "", rest = "", meters = {}) {
+  if (sub === "weer" || sub === "weerdetails" || (sub === "klimaat" && rest === "weer")) { location.replace("#/weer"); return; }
   const phone = globalThis.matchMedia?.(NARROW);
   const chosen = SECTIONS.find((s) => s.key === (PART_OF[sub] || sub)) || null;
   const shownKey = () => {

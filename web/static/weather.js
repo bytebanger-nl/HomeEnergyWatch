@@ -417,7 +417,7 @@ export function tileContent(m) {
   out.push(h("div", { class: "wx-src" }, ...src));
   out.push(h("div", { class: "advice-tile-acts" },
     m.state === "error" || m.state === "off" ? h("a", { class: "btn-link", href: SETTINGS_ROUTE }, "Weerinstellingen") : null,
-    m.state !== "off" ? h("a", { class: "btn-link", href: ROUTE }, "Details") : null));
+    h("a", { class: "btn-link", href: ROUTE }, "Weer bekijken")));
   return out;
 }
 
@@ -432,6 +432,9 @@ export function weatherTile(opts) {
     key: "weather", label: "Weer", size: "m", atEnd: true,
     make() {
       const node = h("section", { class: "card tile wx-tile", "aria-label": "Weer" });
+      node.addEventListener("click", (e) => {
+        if (!e.target.closest("a, button, input, select")) location.hash = ROUTE;
+      });
       const draw = () => node.replaceChildren(...tileContent(tileModel(opts.summary(), { tz: opts.tz() || DEFAULT_TZ })));
       draw();
       const timer = setInterval(draw, AGE_REDRAW_MS);

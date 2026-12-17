@@ -66,6 +66,7 @@ type Server struct {
 	Ista *ista.Service
 	// Compare sets the running period next to earlier years (optional).
 	Compare   *compare.Service
+	RuneFlow  *prices.RuneFlow
 	Prices    *prices.Service // optional, electricity
 	GasPrices *prices.Service // optional
 	Contracts *costs.Contracts
@@ -778,6 +779,46 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 		AllIn    *float64  `json:"all_in_eur_m3,omitempty"`
 		Contract string    `json:"contract,omitempty"`
 		Source   string    `json:"source"`
+	}
+	if r.URL.Query().Get("tariffs") == "1" && s.Costs != nil {
+		if to.Sub(from) > 50*time.Hour {
+			writeError(w, http.StatusBadRequest, "maximaal twee dagen")
+			return
+		}
+		tl, units, e := s.Costs.UnitRange(r.Context(), from, to)
+		if e != nil {
+			writeError(w, http.StatusInternalServerError, "tarieven niet beschikbaar")
+			return
+		}
+		loc := s.Costs.Loc
+		if loc == nil {
+			loc = prices.Amsterdam
+		}
+		type tariff struct {
+			Start    time.Time `json:"start"`
+			End      time.Time `json:"end"`
+			Contract string    `json:"contract"`
+			Hourly   bool      `json:"hourly,omitempty"`
+			Power    *float64  `json:"all_in_ct,omitempty"`
+			Gas      *float64  `json:"all_in_eur_m3,omitempty"`
+		}
+		var electricity, gasDays []tariff
+		for i, u := range units {
+			t := from.Add(time.Duration(i) * costs.SlotStep)
+			p := tariff{Start: t, End: t.Add(costs.SlotStep), Contract: tl.ElectricityType(t, loc), Hourly: tl.HourlyAt(t, loc)}
+			if u.HasElectricity {
+				ct := 100 * u.ElectricityEUR
+				p.Power = &ct
+			}
+			electricity = append(electricity, p)
+			g := tariff{Start: t, End: p.End, Contract: tl.GasType(t, loc)}
+			if u.HasGas {
+				g.Gas = &u.GasEUR
+			}
+			gasDays = append(gasDays, g)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"prices": electricity, "gas": gasDays})
+		return
 	}
 	var timeline costs.Timeline
 	if s.Contracts != nil {

@@ -20,6 +20,7 @@ type Case struct {
 
 // Heating is the comparison of gas and a heat pump per useful kWh of heat.
 type Heating struct {
+	Forecast            bool    `json:"forecast,omitempty"`
 	GasEURPerUsefulKWh  float64 `json:"gas_eur_per_useful_kwh"`
 	PumpEURPerUsefulKWh float64 `json:"pump_eur_per_useful_kwh"`
 	// BreakevenElecEUR is the electricity price at which both cost the same

@@ -848,7 +848,7 @@ input.port { width: 6.5em; }
 
 /* the tile (A1–A5) */
 .advice-tile { display: flex; flex-direction: column; }
-.advice-tile .label { justify-content: space-between; }
+.advice-tile .label { justify-content: space-between; flex-wrap: wrap; gap: 6px; }
 .advice-tile p { margin: 8px 0 0; }
 .advice-tile-lines { list-style: none; margin: 8px 0 0; padding: 0; }
 .advice-tile-lines li { padding: 6px 0; border-top: 1px solid var(--border); font-size: 14px; }
@@ -1465,3 +1465,8 @@ details.climate-card > summary { cursor: pointer; color: var(--accent); font-wei
 .climate-legend .key-box { opacity: .6; }
 .climate-proposal { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .climate-proposal p { margin: 0; }
+
+.wx-tile { cursor: pointer; }
+.advice-week { width: 100%; }
+.advice-week button { flex: 1 1 76px; }
+.advice-week small { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; }

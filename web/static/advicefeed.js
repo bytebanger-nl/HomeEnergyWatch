@@ -18,11 +18,25 @@ import { clockOf } from "./util.js";
 
 /**
  * Whether the advice may be acted on now: it was answered, it is not stale
- * (its validity runs to the next quarter hour), and the last refresh succeeded.
+ * (a forecast can expire before the next quarter hour), and the last refresh succeeded.
  * Shared by every screen of the advice (the tile, Adviezen, Klimaatadvies).
  */
 export function isCurrent(res, now, refreshError) {
   return !refreshError && !!res && now < Date.parse(res.valid_until);
+}
+
+export function forecastSource(f, tz) {
+  const stamp = (v) => new Date(v).toLocaleString("nl-NL", { timeZone: tz, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const parts = ["RuneFlow NL"];
+  if (f.generated_at) {
+    parts.push("model " + f.model, "gemaakt " + stamp(f.generated_at), "ontvangen " + stamp(f.fetched_at));
+    if (f.expires_at) parts.push("bruikbaar tot " + stamp(f.expires_at) + " (voorlopige grens)");
+    parts.push("bron tot " + stamp(f.until));
+  } else parts.push("nog geen gegevens");
+  if (f.checked_at) parts.push("laatste controle " + stamp(f.checked_at));
+  if (f.failed) parts.push("ophalen mislukt");
+  if (f.stale) parts.push("verouderd, buiten gebruik");
+  return parts.join(" · ");
 }
 
 /** Why a cost is a scenario (feed-in not known yet), the same words for appliances and climate. */
@@ -82,7 +96,10 @@ export function createAdviceFeed({ api, now = () => Date.now(), schedule = setTi
 
   function arm() {
     if (timer) unschedule(timer);
-    timer = cards.size ? schedule(refresh, msToNextQuarter(now())) : null;
+    const at = now();
+    const expiry = Date.parse(state.result?.forecast?.expires_at) - at;
+    const wait = msToNextQuarter(at);
+    timer = cards.size ? schedule(refresh, expiry > 0 ? Math.min(wait, expiry + 250) : wait) : null;
   }
 
   return {

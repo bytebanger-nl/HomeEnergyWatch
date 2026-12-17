@@ -98,13 +98,16 @@ export function usualOfDay(d, tz) {
  * the tile and Adviezen, so both say the same.
  */
 export function dayPriceNote(res, day) {
+  const p = res?.week?.find((x) => x.day === day);
+  if (p?.forecast) return "Voorlopig · RuneFlow, voorspelde uurprijzen. Controleer opnieuw na publicatie.";
+  if (p) return !p.known ? "Geen contractprijzen beschikbaar." : p.known < p.total ? "Onvolledige prijzen. Alleen uitvoerbare vensters vóór het eerste ontbrekende tarief tellen mee." : "";
   if (!res?.prices_known_to) return "";
   const known = Date.parse(res.prices_known_to);
   const tz = res.timezone || "Europe/Amsterdam";
   const today = dayKey(res.now || Date.now(), tz);
   const start = (key) => Date.parse(zonedISO(key, "00:00", tz));
   if (known >= start(nextDay(day))) return "";
-  const which = day === today ? "vandaag" : "morgen";
+  const which = day === today ? "vandaag" : day === nextDay(today) ? "morgen" : day;
   if (known <= start(day) || (day === today && known <= Date.parse(res.now))) {
     return `De prijzen voor ${which} zijn nog niet bekend${which === "morgen" ? " (meestal na 13:00)" : ""}. Zonder prijzen noemen we geen tijd of kosten.`;
   }
@@ -216,6 +219,8 @@ export function dayOutcome(pa, d, a, ctx) {
         short: `${direction} starten is goedkoper door lagere stroomprijzen`,
         reason: `${passed ? "Je gebruikelijke tijd is vandaag voorbij. " : ""}Het goedkoopste moment binnen je voorwaarden: ${vs}.${netted(d.best)}` };
     }
+    if (d.forecast) return { ...shifted, kind: "provisional_shift", tone: "warn", conclusion: "Voorlopig · mogelijk " + shifted.saving + " goedkoper",
+      short: "Gebaseerd op voorspelde uurprijzen", reason: "Naar verwachting " + vs + ". Controleer de definitieve prijs voor je start." };
     return { ...shifted, kind: "provisional_shift", tone: "warn", conclusion: `Voorlopig ${eur.format(d.saving_eur)} goedkoper`,
       short: "Goedkoper met de bekende prijzen; kan nog goedkoper worden",
       reason: `Het goedkoopste moment met de prijzen die al bekend zijn: ${vs}, in elk scenario. Het kan nog goedkoper worden zodra alle prijzen van deze dag bekend zijn; tot dan is het voorlopig en komt er geen melding.${netted(d.best)}` };
@@ -242,6 +247,7 @@ export function dayOutcome(pa, d, a, ctx) {
       short: "Hangt af van teruglevering; nog geen zeker advies",
       reason: `${conditionalWhy(importOnly)}, dus geen verschuiving.${netted(ref)}` };
   }
+  if (d.forecast) return { ...base, kind: "provisional", tone: "warn", conclusion: "Voorlopig", short: "Voorspelde uurprijzen", reason: "Geen overtuigend voordeel op basis van de prijsverwachting." };
   if (d.provisional) {
     return { ...base, kind: "provisional", tone: "warn", conclusion: "Voorlopig", hint: maybe, short: "Nog onvoldoende prijzen bekend",
       reason: `${maybe ? `${maybe} ` : ""}Nog niet alle prijzen voor andere runs van deze dag zijn bekend; het advies kan nog veranderen.${netted(ref)}` };

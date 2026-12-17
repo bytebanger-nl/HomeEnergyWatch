@@ -11,7 +11,7 @@ import { h, api, clockOf, clockText, dayKey, sentences, keepUi } from "./util.js
 import { chip } from "./appliances.js";
 import { ageText } from "./weather.js";
 import { timeChart } from "./charts.js";
-import { sharedAdviceFeed, isCurrent, refreshNotice, conditionalWhy } from "./advicefeed.js";
+import { forecastSource, sharedAdviceFeed, isCurrent, refreshNotice, conditionalWhy } from "./advicefeed.js";
 import {
   DEFAULT_TZ, ZONES, COMFORT, NEW, SOURCE_KIND, sourceName, progressText, kpiRow, table, tempText, minutesText, daysText,
   thermalApi, tzOf, onThermal, failText, indoorNow, outdoorNow, nextTarget, zoneChip, sensorText,
@@ -389,6 +389,7 @@ export function adviceCard(entry, opts = {}) {
   const reliability = reliabilityText(entry?.learning || view, opts.profile || null);
   const id = entry.zone_id;
   const kids = [
+    entry.forecast ? h("p", { class: "advice-note" }, "Voorlopig · RuneFlow, voorspelde uurgemiddelden") : null,
     head.kicker ? h("div", { class: "sub" }, head.kicker) : null,
     h("div", { class: "appl-card-head" }, h("h3", {}, head.title), h("span", { class: "appl-spacer" }), chip(...head.chip)),
     head.sub ? h("p", { class: "sub" }, head.sub) : null,
@@ -446,7 +447,7 @@ export function tileLines(result, now = Date.now()) {
     const state = entryState(e);
     if (state === "advice") {
       const a = e.advice;
-      lines.push({ name: e.zone, text: [actText(e, a, tz, now).replace(/ in plaats van [0-9:]+$/, "").replace(/^./, (c) => c.toLowerCase()),
+      lines.push({ name: e.zone, text: [e.forecast ? "Voorlopig" : "", actText(e, a, tz, now).replace(/ in plaats van [0-9:]+$/, "").replace(/^./, (c) => c.toLowerCase()),
         e.target ? tempText(e.target.target_c) + " om " + clockOf(e.target.at, tz) + " verwacht" : "",
         isNum(a.expected_advantage?.median) ? "ca. " + euroText(a.expected_advantage.median) + " verwacht voordeel" : ""].filter(Boolean).join(" · "),
       hint: [isNum(a.expected_advantage?.conservative) ? "Conservatief scenario " + euroText(Math.max(0, a.expected_advantage.conservative)) : "",
@@ -454,7 +455,7 @@ export function tileLines(result, now = Date.now()) {
     } else if (state === "prognosis") {
       const p = e.prognosis;
       const reach = p.at_target && e.target ? tempText(e.target.target_c) + " om " + clockOf(e.target.at, tz) + (p.at_target.conservative >= e.target.target_c - GOAL_TOL_C ? " haalbaar met je eigen schema" : " verwacht " + tempC(p.at_target.median)) : "";
-      lines.push({ name: e.zone, text: ["geen besparingsadvies", reach, p.warm_up?.minutes ? "opwarmen ±" + minutesText(p.warm_up.minutes).replace(" uur", " u") : ""].filter(Boolean).join(" · "),
+      lines.push({ name: e.zone, text: [e.forecast ? "Voorlopig" : "", "geen besparingsadvies", reach, p.warm_up?.minutes ? "opwarmen ±" + minutesText(p.warm_up.minutes).replace(" uur", " u") : ""].filter(Boolean).join(" · "),
         hint: [isNum(p.expected_kwh) ? "Prognose · verwacht " + kwhText(p.expected_kwh) + (isNum(p.expected_cost) ? ", ca. " + euroText(p.expected_cost) : "") : "",
           reliabilityText(e.learning).replace(/^B/, "b")].filter(Boolean).join(" · ") });
     } else if (state === "unrepresentative") {
@@ -561,8 +562,9 @@ export function climateSection(body, ctx = {}) {
   const notice = h("p", { class: "form-error", role: "alert", hidden: true });
   // the advice's own state: a failed refresh (the shared notice) or a climate advice the gateway could not make
   const feedNotice = h("p", { class: "form-error", role: "status", hidden: true });
+  const outlook = h("div", {});
   const content = h("div", { class: "climate" }, h("p", { class: "secondary" }, "Laden…"));
-  body.append(h("div", { class: "vk-head" }, title, h("span", { class: "appl-spacer" }), pick), notice, feedNotice, content);
+  body.append(h("div", { class: "vk-head" }, title, h("a", { class: "btn-link", href: "#/weer" }, "Weer bekijken"), h("span", { class: "appl-spacer" }), pick), notice, feedNotice, content, outlook);
   ctx.titleFocus?.(title);
   let res = null, feedState = null, stopped = false, loadedAt = 0, weatherHours = [];
   const profiles = new Map(); // zone id → its profile (for the reliability), read once per load
@@ -612,6 +614,19 @@ export function climateSection(body, ctx = {}) {
     const now = Date.now();
     const result = feedState?.result || null;
     const current = isCurrent(result, now, feedState?.error);
+    outlook.replaceChildren();
+    if (current && result?.forecast && result.week?.length) {
+      const f = result.forecast;
+      outlook.append(h("section", { class: "card climate-card" }, h("h3", {}, "Verwarmen deze week"),
+        h("p", { class: "hint" }, forecastSource(f, tz) + ". Voorspelde uurprijzen zijn voorlopig. Het comfortadvies kijkt maximaal 24 uur vooruit."),
+        table(["Dag", "Stroom per kWh", "Gas per m³ vanaf 06:00", "CV / warmtepomp"], result.week.map((p) => [
+          new Date(p.day + "T12:00Z").toLocaleDateString("nl-NL", { weekday: "short", day: "numeric", timeZone: tz }),
+          isNum(p.average) ? eur.format(p.average) + (p.forecast ? " · voorlopig" : "") + (p.known < p.total ? " · onvolledig" : "") : "Onbekend",
+          isNum(p.gas) ? eur.format(p.gas) : "Onbekend",
+          p.heating ? eur.format(p.heating.gas_eur_per_useful_kwh) + " / " + eur.format(p.heating.pump_eur_per_useful_kwh) : "Geen vergelijking",
+        ]), "Variabele contractprijzen en verwarmingsscenario"),
+        h("p", { class: "hint" }, "Gemiddelde stroomprijs over de beschikbare kwartieren. Vergelijking per kWh nuttige warmte bij gelijkmatige vraag, alleen met ingestelde aannames en volledige dagprijzen.")));
+    }
     const failed = result?.climate_status === "error";
     feedNotice.textContent = feedState?.error ? refreshNotice(feedState, result?.timezone || tz)
       : failed ? sentences(result.climate_reason || "Het klimaatadvies kon niet worden berekend", "De andere adviezen blijven geldig") : "";

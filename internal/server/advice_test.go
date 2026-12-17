@@ -261,12 +261,15 @@ func TestAdviceImportOnlyIsStoredAndReported(t *testing.T) {
 func TestAdviceFeedback(t *testing.T) {
 	_, _, h := adviceServer(t)
 	id, _ := createAppliance(t, h, vaatwasser)
-	today := time.Now().UTC().Format(time.DateOnly)
+	now := time.Now().In(prices.Amsterdam)
+	today := now.Format(time.DateOnly)
 	for _, c := range []struct {
 		body string
 		code int
 	}{
 		{`{"appliance_id":"` + id + `","day":"` + today + `","verdict":"planned"}`, http.StatusNoContent},
+		{`{"appliance_id":"` + id + `","day":"` + now.AddDate(0, 0, 7).Format(time.DateOnly) + `","verdict":"planned"}`, http.StatusNoContent},
+		{`{"appliance_id":"` + id + `","day":"` + now.AddDate(0, 0, 8).Format(time.DateOnly) + `","verdict":"planned"}`, http.StatusBadRequest},
 		{`{"appliance_id":"` + id + `","day":"` + today + `","verdict":"maybe"}`, http.StatusBadRequest},
 		{`{"appliance_id":"` + id + `","day":"2020-01-01","verdict":"done"}`, http.StatusBadRequest},
 		{`{"appliance_id":"missing","day":"` + today + `","verdict":"done"}`, http.StatusNotFound},
@@ -389,5 +392,18 @@ func TestAdviceClimateEmpty(t *testing.T) {
 	}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Climate == nil || len(res.Climate) != 0 {
 		t.Fatalf("advice: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestDashboardTariffsWithoutMarketData(t *testing.T) {
+	_, _, handler := adviceServer(t)
+	w := do(handler, "GET", "/api/prices?tariffs=1&from=2025-12-31T23:45:00Z&to=2026-01-01T00:15:00Z", "127.0.0.1:1", "", nil)
+	var got struct {
+		Prices []struct {
+			Price *float64 `json:"all_in_ct"`
+		} `json:"prices"`
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Prices) != 2 || got.Prices[0].Price != nil || got.Prices[1].Price == nil || *got.Prices[1].Price != 40 {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }

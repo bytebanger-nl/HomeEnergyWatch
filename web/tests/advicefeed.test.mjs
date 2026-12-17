@@ -3,7 +3,7 @@
 // revision-checked settings client.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createAdviceFeed, createAdviceSettings, msToNextQuarter, QUARTER_MS, CHANGE_DEBOUNCE_MS, profilesMoved } from "../static/advicefeed.js";
+import { forecastSource, createAdviceFeed, createAdviceSettings, msToNextQuarter, QUARTER_MS, CHANGE_DEBOUNCE_MS, profilesMoved } from "../static/advicefeed.js";
 
 /** A fake scheduler: schedule() records the callback, run() fires the pending one. */
 function fakeTimers() {
@@ -187,4 +187,17 @@ test("saving before loading is refused without a request", async () => {
   const client = createAdviceSettings({ api: async (...a) => { calls.push(a); return {}; } });
   await assert.rejects(client.save({}), /nog niet geladen/);
   assert.equal(calls.length, 0);
+});
+
+test("a failed poll preserves the generation deadline and refreshes before the quarter", async () => {
+  const timers = fakeTimers();
+  const forecast = { generated_at: "2026-12-16T19:10:00Z", fetched_at: "2026-12-16T19:15:00Z", checked_at: "2026-12-17T11:00:00Z",
+    expires_at: "2026-12-17T11:10:00Z", until: "2026-12-25T23:00:00Z", model: "test", failed: true };
+  const text = forecastSource(forecast, "Europe/Amsterdam");
+  assert.match(text, /gemaakt.*20:10.*ontvangen.*20:15.*bruikbaar tot.*12:10.*bron tot.*laatste controle.*12:00.*mislukt/);
+  const feed = createAdviceFeed({ api: async () => ({ forecast }), now: () => Date.parse(forecast.checked_at), ...timers });
+  const unsubscribe = feed.subscribe(() => {});
+  await feed.refresh();
+  assert.equal(timers.pending()[0].ms, 600250);
+  unsubscribe();
 });

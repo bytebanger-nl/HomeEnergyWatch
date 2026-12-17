@@ -18,7 +18,7 @@ type TabOrder struct {
 }
 
 // fixedTabs are the routes of the tab row besides the own plugin tabs.
-var fixedTabs = []string{"dashboard", "verbruik", "meldingen", "automatisering", "apparaten", "klimaat", "instellingen"}
+var fixedTabs = []string{"dashboard", "verbruik", "meldingen", "automatisering", "apparaten", "klimaat", "weer", "instellingen"}
 
 // maxTabOrder bounds the order's length (fixed tabs plus own tabs, with room
 // for keys of deleted tabs).

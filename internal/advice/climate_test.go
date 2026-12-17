@@ -894,3 +894,55 @@ func TestClimateAfterrunOverlapIndicative(t *testing.T) {
 		}
 	}
 }
+
+func TestRuneFlowClimateAndApplianceRepriced(t *testing.T) {
+	ctx := context.Background()
+	d := day(2027, 1, 12)
+	now := d.Add(18 * time.Hour)
+	st, calc := worldStore(t, d)
+	f := &fakeClimate{zone: climateZone(), in: climateInputs(now, now.Add(-time.Minute), climateModel(true))}
+	r := &prices.Release{Generated: now.Add(-time.Hour), Fetched: now}
+	var actual []store.MarketPrice
+	for i := range 48 {
+		at := now.Add(time.Duration(i) * time.Hour)
+		v := .15
+		if i >= 8 && i < 10 {
+			v = .01
+		} else if i >= 10 && i < 15 {
+			v = .60
+		}
+		r.Hours = append(r.Hours, prices.ForecastHour{Start: at, Value: v})
+		actual = append(actual, store.MarketPrice{Start: at, Value: v * 1000, Duration: time.Hour})
+	}
+	env := Env{Calc: calc, Meter: "p1", Climate: f, Forecast: prices.Outlook{Release: r}, Appliances: func(context.Context) ([]appliance.Effective, error) { return nil, nil }}
+	build := func() (*Result, DayAdvice) {
+		res, err := Build(ctx, env, Settings{ImportOnly: true, RuneFlow: true}, now, ams)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set, err := calc.PriceSet(ctx, "p1", now, now.Add(48*time.Hour), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		j := job(4)
+		j.Deadline = "12:00"
+		pa := Plan(j, set.WithForecast(r, now), []time.Time{d.AddDate(0, 0, 1)}, now, ams).Days[0]
+		if pa.Best == nil || pa.Best.End.Hour() > 12 {
+			t.Fatalf("deadline: %+v", pa)
+		}
+		return res, pa
+	}
+	res, pa := build()
+	c := res.Climate[0]
+	if len(res.Week) != 3 || res.Week[1].Forecast != 96 || res.Week[1].Gas != nil || !c.Forecast || c.Gate != ClimateIndicative || c.Advice == nil || !pa.Forecast || !pa.Provisional || pa.ShiftAdvised {
+		t.Fatalf("before: %s %s %+v", c.Gate, c.Reason, pa)
+	}
+	if err := st.SavePrices(ctx, prices.Market, actual); err != nil {
+		t.Fatal(err)
+	}
+	after, confirmed := build()
+	ac := after.Climate[0]
+	if ac.Forecast || ac.Gate != ClimateFirm || ac.PriceRevision == c.PriceRevision || confirmed.Forecast || confirmed.Provisional || !near(pa.Best.EUR, confirmed.Best.EUR) {
+		t.Fatalf("after: %s %s %+v", ac.Gate, ac.Reason, confirmed)
+	}
+}

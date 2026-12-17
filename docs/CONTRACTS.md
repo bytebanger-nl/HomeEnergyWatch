@@ -389,3 +389,24 @@ de saldering van af en worden dus ook opnieuw berekend.
 - Staffels energiebelasting, een waarschuwing
   als een vaste terugleververgoeding onder de wettelijke 50% van het kale
   leveringstarief ligt (2027–2029).
+
+## Contractprijzen voor advies en dashboard
+
+De prijskaart leest via `Calculator.UnitRange` een tarief per kwartier.
+De prijs van één extra kWh vóór individuele saldering volgt `importUnit`
+en de gasprijs volgt `gasUnit`. Beide gebruiken `quarter`. Het advies
+gebruikt dezelfde contracttijdlijn. Een scenario in `PriceSet.Run` neemt
+ook de werkelijke salderingspositie en de invloed van eerdere kwartieren
+van die run mee. Vaste lasten maken geen deel uit van een verschuiving.
+
+RuneFlow levert EUR/kWh exclusief belastingen. Alleen in de tijdelijke
+adviesset wordt het marktdeel naar EUR/MWh omgerekend. Officiële prijzen
+winnen per interval, ook bij gedeeltelijke uurdekking. Bij uurafrekening
+wordt het samengestelde uur pas gewaardeerd als alle kwartieren beschikbaar
+zijn. Onder- en bovengrens doorlopen dezelfde tariefberekening voor volledig
+voorspelde uren. De prognosetabel staat los van `prices` en de kostencache.
+
+De adviesset gebruikt alleen een geldige generatie en kapt voorspellingen
+af om 00.00 uur Nederlandse tijd aan het begin van D+8. Ontbrekende
+intervallen blijven onbekend. Kwaliteitsmeting vergelijkt uitsluitend
+groothandelsprijzen in `internal/prices`. Zie de [meetmethode](onderzoek/194-runeflow.md).

@@ -257,10 +257,9 @@ kwartier voor vandaag en morgen (morgen zodra de prijzen bekend zijn, voor
 stroom ± 13:00), met het huidige kwartier in oranje. Gas heeft één prijs per
 gasdag: tot 06:00 zie je dus die van de dag ervoor. Worden beide getoond, dan kies je met **Stroom** / **Gas** welke
 grafiek. Heb je onder **Verbruik en Kosten** een contract ingevoerd, dan is dat de prijs
-die je betaalt (marktprijs met btw, opslag en energiebelasting); anders de
-kale marktprijs. Een onderdeel met een vast contract (bij een gesplitst
-contract per onderdeel) laat het dashboard weg: de marktprijs zegt dan niets
-over wat je betaalt. Het goedkoopste uur staat er alleen bij een dynamisch
+die je betaalt inclusief btw, opslag en energiebelasting. Het dashboard volgt
+ook vaste en normaal-/daltarieven. Onbekende tarieven blijven leeg.
+Het goedkoopste uur staat er alleen bij een dynamisch
 stroomcontract.
 Nederland zit in de Europese marktkoppeling, dus EnergyZero, Nord Pool, EPEX
 en ENTSO-E geven exact dezelfde NL-stroomprijs.
@@ -1087,6 +1086,55 @@ regel geactiveerd. Het scherm (`#/advies`) heeft vier onderdelen: *Adviezen*,
 *Apparaten en profielen* (ook de klimaatzones en hun thermisch profiel) en
 *Instellingen* (ook het comfort per zone).
 
+### Stroomprijsverwachting en weer
+
+Met `runeflow: true` in de bestaande adviesinstellingen (standaard uit)
+haalt de gateway [RuneFlow NL wholesale](https://runeflow.eu/docs/) op.
+De bron ontvangt geen metergegevens, locaties of contracten. Voorspellingen
+zijn © Thomas Phil. Niet-commercieel gebruik is gratis, commercieel gebruik
+vereist een licentie. Het gaat alleen om elektriciteit. Dynamisch gas volgt
+de gepubliceerde gasdagen, vast gas het geldende contract.
+
+De provider in `internal/prices` controleert elke 15 minuten de JSON en
+vraagt alleen voor een nieuwe versie de optionele CSV met prijsbanden op.
+Na fouten wacht hij 30 en daarna 60 minuten. De laatste versie blijft
+bruikbaar tot maximaal zestien uur na aanmaak of het eerdere einde van de
+brondekking. De voorlopige grens volgt uit de langste geplande pauze
+inclusief wintertijd en drie uur marge. Zie de [broncontrole](onderzoek/194-runeflow.md).
+Een herhaalde versie verschuift de grens niet. De API onderscheidt
+`generated_at`, eerste ontvangst `fetched_at`, laatste poging `checked_at`,
+`expires_at`, het exclusieve broneinde `until` en ophaalfouten `failed`.
+Een storing is zichtbaar. Een verouderde versie telt niet mee.
+De gateway gebruikt Nederlandse lokale dagen en bewaart UTC-uren.
+Een uurgemiddelde blijft één voorspelling bij de kwartieroptimalisatie.
+Alleen voor het advies vult `costs.PriceSet.WithForecast` ontbrekende
+toekomstige intervallen aan. De kostenhistorie, regels en aansturing lezen
+uitsluitend de gebruikelijke bronnen. Een prijswijziging ververst het
+gedeelde advies via het bestaande gebeurtenissenkanaal.
+
+SQLite bewaart de oorspronkelijke prognoses per generatie maximaal 40 dagen
+bij doorlopende verversing. De nieuwste versie voedt het advies. De eerste
+bewaarde versie per Nederlandse generatiedag voedt de kwaliteitsmeting.
+D+1 is de volgende lokale dag, D+7 de zevende. Alleen dezelfde dag vers
+ontvangen generaties met vastgelegde publicatiestatus tellen mee. Uren
+met al bekende tarieven bij ontvangst en uren waarvoor de eerste ontvangst
+op of na 12.00 uur Nederlandse tijd op de dag vóór levering valt, zijn
+uitgesloten (`excluded`). De registratie legt hiervoor ook de door RuneFlow
+bevestigde uren en lokaal bekende marktperioden vast. Eerdere archieven
+zonder dit bewijs blijven leesbaar en leveren geen score.
+
+Per horizon is de dekking het aantal voorspelde uren gedeeld door alle
+toelaatbare uren (`expected`, inclusief `missing_forecast`). Voor elk voorspeld
+uur is er precies één status. Het wacht op een volledige referentie
+(`pending`), is verstreken zonder volledige referentie (`missing_reference`)
+of is vergeleken (`count`). Alleen volledige, tijdgewogen NL-DA-uren tellen
+mee voor MAE en bias (voorspeld min werkelijk) in €/kWh. Bij nul paren
+hebben beide velden geen betekenis. De app toont dan geen foutmeting.
+
+De hoofdpagina **Weer** gebruikt dezelfde route `#/weer`, locatie,
+weerbron en updates als de dashboardtegel. Ook `#/advies/weer` verwijst
+ernaar. De weerservice werkt onafhankelijk van de prijsverwachting.
+
 ### Apparaten en profielen
 
 Een apparaat heeft een naam (1 tot 60 tekens, uniek), een soort en een manier
@@ -1274,7 +1322,8 @@ dan krijg je een melding en wordt niets overschreven.
 
 ### Adviezen
 
-Voor vandaag en morgen zoekt het advies per apparaat met verbruik per cyclus
+Voor vandaag en morgen (met RuneFlow tot zeven kalenderdagen vooruit)
+zoekt het advies per apparaat met verbruik per cyclus
 de goedkoopste start. Morgen is altijd te kiezen; zolang de prijzen daarvoor
 niet (helemaal) bekend zijn, staat dat erbij en noemt het advies voor die runs
 geen tijd en geen bedrag.
@@ -1314,7 +1363,7 @@ schuift dat uur op (02:30 wordt 03:30).
 tijdvenster valt, buiten de stille uren blijft, hoogstens het maximale uitstel
 na de referentie (hieronder) begint en vóór *klaar om* van zijn startdag klaar
 is. Elk kwartier van de run moet daaraan voldoen, en de run moet eindigen
-vóór het eerste kwartier zonder bekende prijs. De duur telt daarbij in hele
+vóór het eerste kwartier zonder bekende prijs vanaf die dag. Een volgende dag begint met een nieuwe dekkingscontrole. De duur telt daarbij in hele
 kwartieren, naar boven afgerond: een run van 50 minuten neemt 4 kwartieren in
 beslag, een van 61 minuten 5. De geleerde duur zie je wel op de minuut. Een
 uitloop breekt zo nooit een harde voorwaarde.
@@ -2417,7 +2466,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `POST /api/devices` `{"host"}` | apparaat toevoegen op IP |
 | `GET /api/outages?device&days=30` | wanneer een apparaat (HomeWizard of plugin; zonder `device` alle apparaten) niet bereikbaar was in de laatste `days` dagen, nieuwste eerst: `count`, `unread`, `total_s`, `to` en `outages` (`device_id`, `start`, `end` (leeg: nog steeds), `cut` (de gateway stopte tijdens de storing), `message`, `read`) |
 | `POST /api/outages/read` `{"device","until"}` | storingen (van één apparaat of alle) die vóór `until` begonnen als gelezen markeren |
-| `GET /api/advice` | energieadvies: per apparaat (`appliance`: `id`, `type`, `icon`; de naam staat in `profile.name`, de stand in `status`) het advies voor vandaag en morgen met `confidence`, `usual` (het gebruikelijke moment), per dag `saving_range`, `scenarios`, `decisive` (welke onzekerheid beslist), `reference_kind` (`usual` of `earliest`; ontbreekt op een dag zonder referentie), `feedback` en `usual` (de gebruikelijke start op die dag: `state` `priced` (de referentie), `passed` (vandaag al voorbij), `unpriced` (prijzen nog niet bekend), `outside` (past niet in de voorwaarden), `not_used` (het weekpatroon toont die weekdag geen gebruik; dan nooit `shift_advised`), `none` (patroon, maar geen vaste tijd die dag) of `unknown` (geen patroon); met `start` en `end` bij de eerste vier; `null` bij een apparaat zonder advies; `not_used` vraagt minstens 3 hele gemeten dagen van die weekdag), `provisional_shift` (voorlopig, maar binnen de bekende prijzen in elk scenario minstens de drempel goedkoper; nooit een melding), `why` (het oordeel van de gateway op een dag met een beste run: `shift`, `cheapest` (de referentie is het goedkoopst, ook bij minder dan een cent verschil), `below_threshold`, `uncertain` (met `decisive`) of `incomplete` (niet elk scenario te prijzen); schermen zetten dit alleen in woorden), `run_anyway` (op een `not_used`-dag mag de vaste goedkoopste run genoemd worden voor wie het toch gebruikt); bij `status` `not_shiftable` per dag alleen `usual` en, als die beslist is, de `reference` van de gebruikelijke start (nooit `best` of een besparing); per apparaat `min_saving_eur` (de drempel van een verschuiving; ontbreekt zonder advies); daarnaast `appliances_learning`, `status_counts`, de verwarmingsvergelijking en tot wanneer de prijzen bekend zijn. Leest alleen gepubliceerde profielen, nooit kwartier- of minuutdata. `climate` (altijd een lijst; `climate_status` is `ok`, of `error` met `climate_reason` als het klimaatadvies niet berekend kon worden: dan is de lijst leeg en blijft de rest van het advies staan) geeft per klimaatzone de `prognosis` met het eigen schema (verwachte binnentemperatuur op het doel per scenario waar het model niet slechter is dan een eenvoudige voorspelling, `warm_up`, `expected_kwh`, `expected_cost`; wat niet betrouwbaar is staat op `null` met een `*_reason`; verwachte energie en kosten blijven ook staan waar de temperatuurcurve verborgen is), de `reference`, het `advice` en de `alternatives` (eerder of later starten binnen de flexibiliteit, tijdelijk niet verwarmen boven het nachtminimum, voorkoelen; CV alleen met gemeten CV-kosten, anders `compared: false` met de reden) met per scenario (`median`, `conservative`, `favourable`) de temperatuur op het doel en aan het eind, `expected_kwh` (inclusief vasthouden, naloop en een verrekend tekort aan het eind), `expected_cost` (via de kostenberekening) en `expected_advantage`; verder `gate` (`firm`: het conservatieve scenario haalt het doel en houdt minstens max(€ 0,10, je drempel) en 10 % voordeel; `indicative`: alleen de mediaan; `none`), `reason_code` en `reason` (`conditional`: de kosten hangen af van teruglevering die nog niet bekend is, dan hooguit `indicative` en `conditional: true` op het advies; `afterrun`: de naloop van een bron valt samen met een andere bron die aan staat, een combinatie die nooit zo gemeten is, dan hooguit `indicative` en `afterrun_overlap: true` op het pad), `sensor` (`class` en `representative`; een niet-representatieve sensor zoals de retourlucht van een airco geeft `reason_code` `sensor` en geen prognose), `energy_origin` op de prognose en de strategieën (`learned`, of `manual`/`pinned`: verbruik en bedrag rusten op je eigen waarde, een aanname), `valid_until`, `forecast_id` en de revisies van weer, profiel en prijzen. Geen percentages en nooit "bespaard" (alleen-lezen; legt de getoonde prognose en het advies vast) |
+| `GET /api/advice` | energieadvies: per apparaat (`appliance`: `id`, `type`, `icon`; de naam staat in `profile.name`, de stand in `status`) het advies voor vandaag en morgen of vandaag plus maximaal zeven dagen met RuneFlow (`week`, `forecast`) met `confidence`, `usual` (het gebruikelijke moment), per dag `saving_range`, `scenarios`, `decisive` (welke onzekerheid beslist), `reference_kind` (`usual` of `earliest`; ontbreekt op een dag zonder referentie), `feedback` en `usual` (de gebruikelijke start op die dag: `state` `priced` (de referentie), `passed` (vandaag al voorbij), `unpriced` (prijzen nog niet bekend), `outside` (past niet in de voorwaarden), `not_used` (het weekpatroon toont die weekdag geen gebruik; dan nooit `shift_advised`), `none` (patroon, maar geen vaste tijd die dag) of `unknown` (geen patroon); met `start` en `end` bij de eerste vier; `null` bij een apparaat zonder advies; `not_used` vraagt minstens 3 hele gemeten dagen van die weekdag), `provisional_shift` (voorlopig, maar binnen de bekende prijzen in elk scenario minstens de drempel goedkoper; nooit een melding), `why` (het oordeel van de gateway op een dag met een beste run: `shift`, `cheapest` (de referentie is het goedkoopst, ook bij minder dan een cent verschil), `below_threshold`, `uncertain` (met `decisive`) of `incomplete` (niet elk scenario te prijzen); schermen zetten dit alleen in woorden), `run_anyway` (op een `not_used`-dag mag de vaste goedkoopste run genoemd worden voor wie het toch gebruikt); bij `status` `not_shiftable` per dag alleen `usual` en, als die beslist is, de `reference` van de gebruikelijke start (nooit `best` of een besparing); per apparaat `min_saving_eur` (de drempel van een verschuiving; ontbreekt zonder advies); daarnaast `appliances_learning`, `status_counts`, de verwarmingsvergelijking en tot wanneer de prijzen bekend zijn. Leest alleen gepubliceerde profielen, nooit kwartier- of minuutdata. `climate` (altijd een lijst; `climate_status` is `ok`, of `error` met `climate_reason` als het klimaatadvies niet berekend kon worden: dan is de lijst leeg en blijft de rest van het advies staan) geeft per klimaatzone de `prognosis` met het eigen schema (verwachte binnentemperatuur op het doel per scenario waar het model niet slechter is dan een eenvoudige voorspelling, `warm_up`, `expected_kwh`, `expected_cost`; wat niet betrouwbaar is staat op `null` met een `*_reason`; verwachte energie en kosten blijven ook staan waar de temperatuurcurve verborgen is), de `reference`, het `advice` en de `alternatives` (eerder of later starten binnen de flexibiliteit, tijdelijk niet verwarmen boven het nachtminimum, voorkoelen; CV alleen met gemeten CV-kosten, anders `compared: false` met de reden) met per scenario (`median`, `conservative`, `favourable`) de temperatuur op het doel en aan het eind, `expected_kwh` (inclusief vasthouden, naloop en een verrekend tekort aan het eind), `expected_cost` (via de kostenberekening) en `expected_advantage`; verder `gate` (`firm`: het conservatieve scenario haalt het doel en houdt minstens max(€ 0,10, je drempel) en 10 % voordeel; `indicative`: alleen de mediaan; `none`), `reason_code` en `reason` (`conditional`: de kosten hangen af van teruglevering die nog niet bekend is, dan hooguit `indicative` en `conditional: true` op het advies; `afterrun`: de naloop van een bron valt samen met een andere bron die aan staat, een combinatie die nooit zo gemeten is, dan hooguit `indicative` en `afterrun_overlap: true` op het pad), `sensor` (`class` en `representative`; een niet-representatieve sensor zoals de retourlucht van een airco geeft `reason_code` `sensor` en geen prognose), `energy_origin` op de prognose en de strategieën (`learned`, of `manual`/`pinned`: verbruik en bedrag rusten op je eigen waarde, een aanname), `valid_until`, `forecast_id` en de revisies van weer, profiel en prijzen. Geen percentages en nooit "bespaard" (alleen-lezen; legt de getoonde prognose en het advies vast) |
 | `GET /api/advice/settings`, `PUT /api/advice/settings` `{"revision","settings":{"meter","import_only","heating","learn_new","notify_default","min_saving_eur"}}` | meter, alleen-afname-verklaring, verwarmingsaannames en de standaarden voor apparaten opslaan: `learn_new` (nieuw apparaat leert meteen; standaard `true`; geldt als `learning` bij `POST /api/appliances` ontbreekt), `notify_default` (standaard `false`; geldt als `notify` ontbreekt) en `min_saving_eur` (drempel voor apparaten zonder eigen drempel, 0–10, standaard 0,05). GET geeft ze altijd met waarde; een PUT zonder deze velden laat ze staan (gevalideerd; `400` met de reden; `409` als de instellingen intussen zijn gewijzigd). **Verouderd:** `profiles`. GET geeft één release lang de uit de apparaten afgeleide `profiles` terug met `"profiles_deprecated": true`; een PUT met ongewijzigde `profiles` wordt geaccepteerd (de profielen worden genegeerd), met gewijzigde `profiles` volgt `409` ("Profielen worden nu beheerd onder Apparaten en profielen; herlaad de app."). Profielen beheer je onder `/api/appliances` |
 | `POST /api/advice/feedback` `{"appliance_id","day","verdict"}` | oordeel over een advies (`relevant`, `not_relevant`, `planned`, `done`; het laatste telt, bewaard 400 dagen); `204`, `400` bij een onbekend oordeel of een dag buiten de periode, `404` bij een onbekend apparaat |
 | `GET /api/appliances` | de apparaten van het energieadvies (`appliances`: `id`, `name`, `type`, `usage`, `revision`, `source`, `activity` (`{"plugin_device_id","name"}`: de bron van activiteit met de naam van het plugin-apparaat, leeg als dat nu niet bekend is; of `null`), `learning`, `status` (`auto`, `learning`, `manual`, `mixed` of `relearning`: opnieuw analyseren na een andere meter, een ander type of gebruik, of een heranalyse; een geregistreerd of beoordeeld gebruiksmoment doet dat niet; tot die analyse klaar is tellen de eerder geleerde waarden niet, handmatige en standaardwaarden wel; de registraties blijven bewaard), `attention` (altijd een lijst; `["migration"]` zolang een omgezet apparaat waarden heeft om te controleren, anders `[]`), `confidence`, `summary` (met `active_hours_day`: uren aan per dag, of `null`; en `per_week_bound`: `"min"` als `per_week` een ondergrens is uit alleen registraties, anders weggelaten; ook met `per_week` `null` als de registraties nog minder dan een dag beslaan), `shift_off_reason` (`"migration"` als de omzetting verschuiven heeft uitgezet; blijft na het wegklikken van de melding en verdwijnt pas als de gebruiker verschuiven aanzet; anders weggelaten), `progress`, `analysed_at`), de `types` met hun typische bandbreedte, de `activity_sources` (airco's die bron van activiteit kunnen zijn: `id`, `name`, `plugin`, `linked_meter_id`: de gekoppelde meter of `null`; altijd een lijst) en de `limits` (`max_appliances` 20, `max_windows` 4, `max_registrations_per_day` 48; `max_appliances` geldt voor toevoegen, de omzetting van oude profielen kan er meer brengen) |
@@ -2442,6 +2491,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/history/grid?device&from&to&points` | spanning, stroom en vermogen per fase (`phases`, `points`; alleen binnen de bewaartermijn van de minuutgegevens) en netgebeurtenissen (`events`: `sag`, `swell`, `power_fail`, `long_power_fail`) |
 | `GET /api/boiler?device&from&to` | *CV-ketel*: het gas van P1-meter `device` (`from`/`to` RFC 3339, hooguit 8 dagen; alleen binnen de bewaartermijn van de minuutgegevens) per 5 minuten, boven 48 uur per uur (`step_s`): `points` (`t`, `heating_l`, `water_l`, `unknown_l` (alle drie `null` als het gas niet bekend is), `demand_pct`: de hoogste warmtevraag, `eur`: wat het bekende gas van het punt kostte, `null` zonder prijs), `zones` (de namen van de tado-zones) en `coarse` (`true`: de meter meldt gas maar eens per uur; dan geen verdeling en geen brandbeurten) en `summary` (`heating_l`, `water_l`, `unknown_l`, `heating_eur`, `water_eur`, `unknown_eur` (incl. btw, zonder vaste kosten; `null` als een stap met gas van dat deel geen contract of marktprijs heeft), `demand_pct`, `full_l_per_h`, `burn_pct`, `burns`, `burn_min`, `burn_span_min`, `minutes`) |
 | `POST /api/import?dry_run&device` (CSV als body) | historie importeren; `409` met `candidates` als het apparaat gekozen moet worden |
+| `GET /api/prices?tariffs=1` | dashboardtarieven per kwartier, zonder prognoses, maximaal 50 uur. Ontbrekende `all_in_ct` of `all_in_eur_m3` betekent onbekend |
 | `GET /api/prices?from&to` | marktprijzen stroom (`prices`, `eur_mwh`) en gas (`gas`, `eur_m3`), met contract ook wat je betaalt (`all_in_ct`, `all_in_eur_m3`) en het contracttype van die periode (`contract`: `dynamic`/`fixed`); standaard vandaag en morgen |
 | `POST /api/prices/fetch?date&energy` | prijzen van een dag nu ophalen (`energy=gas` voor gas) |
 | `GET /api/contracts` | alle contracten |

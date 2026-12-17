@@ -87,8 +87,11 @@ bijbetaalt, en welk voorschot je nodig hebt. Vergelijk je contract met
 
 ### 🏷️ Dynamische prijzen
 Day-ahead-stroomprijzen per kwartier en de gasprijs per gasdag, voor vandaag
-en morgen, als kale marktprijs of als wat *jij* betaalt (met opslag,
-energiebelasting en btw). Bronnen: EnergyZero, Nord Pool en ENTSO-E.
+en morgen. Het dashboard toont je variabele contractprijs inclusief opslag,
+energiebelasting en btw. Bronnen zijn EnergyZero, Nord Pool en ENTSO-E.
+In Energieadvies kun je [RuneFlow](https://runeflow.eu/docs/) aanzetten voor
+voorlopige uurprijzen tot zeven dagen vooruit. **Weer** staat ook zelfstandig
+in de hoofdnavigatie.
 
 ### 🔔 Meldingen en ⚙️ automatisering
 Pushmeldingen op elke waarde: *wasmachine klaar*, *negatieve stroomprijs*,

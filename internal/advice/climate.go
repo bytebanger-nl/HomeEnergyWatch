@@ -189,6 +189,7 @@ type ClimatePrognosis struct {
 // ClimatePrice is the all-in price of one more kWh in a quarter hour of
 // the window (nil: not known), for the price panel.
 type ClimatePrice struct {
+	Forecast  bool      `json:"forecast,omitempty"`
 	Start     time.Time `json:"start"`
 	EURPerKWh *float64  `json:"eur_per_kwh"`
 }
@@ -205,6 +206,7 @@ type ClimateLearning struct {
 // alternatives over one window with an equal end state, the gate and its
 // reason, and the revisions of weather, profile and prices it rests on.
 type ClimateAdvice struct {
+	Forecast   bool      `json:"forecast,omitempty"`
 	ZoneID     string    `json:"zone_id"`
 	Zone       string    `json:"zone"`
 	Gate       string    `json:"gate"`
@@ -340,7 +342,7 @@ func priceRevision(prices costs.PriceSet, from, to time.Time, meter string, impo
 		if q.Start.Before(from) || !q.Start.Before(to) {
 			continue
 		}
-		fmt.Fprintf(&b, "|%d:%d:%v:%.6f", q.Start.Unix(), q.ContractID, q.Known, q.EURPerKWh)
+		fmt.Fprintf(&b, "|%d:%d:%v:%v:%.6f", q.Start.Unix(), q.ContractID, q.Known, q.Forecast, q.EURPerKWh)
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:8])
@@ -771,9 +773,10 @@ func decideClimate(z thermal.ZoneView, ref thermal.Prediction, in thermal.Inputs
 		if q.Start.Before(in.AsOf.Truncate(costs.SlotStep)) || !q.Start.Before(ca.WindowTo) {
 			continue
 		}
-		cp := ClimatePrice{Start: q.Start}
+		ca.Forecast = ca.Forecast || q.Forecast
+		cp := ClimatePrice{Start: q.Start, Forecast: q.Forecast}
 		if q.Known {
-			cp.EURPerKWh = fp(math.Round(q.EURPerKWh*10000) / 10000)
+			cp.EURPerKWh = fp(math.Round(q.ImportEUR*10000) / 10000)
 		}
 		ca.Prices = append(ca.Prices, cp)
 	}
@@ -881,7 +884,7 @@ func decideClimate(z thermal.ZoneView, ref thermal.Prediction, in thermal.Inputs
 	for i := range alts {
 		st := &alts[i]
 		w.price(st, &reference)
-		st.Gate = w.gateOf(st, &reference, minSaving, firmAllowed)
+		st.Gate = w.gateOf(st, &reference, minSaving, firmAllowed && !ca.Forecast)
 		switch {
 		case st.Gate == ClimateNone:
 		case best == nil || rank(st) > rank(best):
@@ -909,6 +912,9 @@ func decideClimate(z thermal.ZoneView, ref thermal.Prediction, in thermal.Inputs
 		ca.ReasonCode = ClimateReasonUncertain
 		ca.Reason = fmt.Sprintf("Indicatief: mogelijk %s–%s verwacht voordeel, onzeker (het conservatieve scenario haalt het doel of de drempel niet).",
 			euro(math.Max(0, deref(adv.ExpectedAdvantage.Conservative))), euro(math.Max(deref(adv.ExpectedAdvantage.Median), deref(adv.ExpectedAdvantage.Favourable))))
+		if ca.Forecast {
+			ca.Reason = "Voorlopig advies op basis van voorspelde stroomprijzen."
+		}
 		if !firmAllowed {
 			ca.ReasonCode = ClimateReasonCoupled
 			ca.Reason = "Indicatief: de zone is gekoppeld aan een andere zone, daarom geen stellig advies."

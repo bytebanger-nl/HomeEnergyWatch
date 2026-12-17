@@ -226,6 +226,8 @@ function connect() {
       emit({ type: "thermal", id: event.data?.id ?? null, revision: event.data?.revision ?? null });
     } else if (event.type === "ista") {
       emit({ type: "ista" }); // new heating data from mijn.ista.nl
+    } else if (event.type === "advice_prices") {
+      sharedAdviceFeed(api).changed();
     } else if (event.type === "appliances") {
       // an appliance was changed or its profile newly learned: the advice and the
       // appliance list are fetched again (once for a burst), the open profile follows
@@ -316,7 +318,7 @@ const routes = {
   advies: (v, sub, rest) => renderAdvice(v, sub, rest, { devices: () => state.devices, devicesLoaded: devicesReady(),
     plugins: () => state.plugins, weather: () => state.weather, tz: () => state.info?.time_zone, subscribe }),
   berichten: renderBerichten, // opened from the icon in the header, not a tab
-  // opened from the weather tile, not a tab
+  // Weather is independent of advice and plugin devices.
   weer: (v) => renderWeather(v, { subscribe, tz: () => state.info?.time_zone }),
 };
 let cleanup = null;

@@ -27,6 +27,7 @@ func (s *Server) routeAdvice(mux *http.ServeMux) {
 func (s *Server) adviceEnv(set advice.Settings) (advice.Env, int, string) {
 	env := advice.Env{
 		Calc:       s.Costs,
+		Forecast:   s.RuneFlow.Snapshot(),
 		Appliances: s.applianceList,
 		Device:     s.deviceLookup(),
 		Feedback:   advice.FeedbackSince(s.Costs.Store),

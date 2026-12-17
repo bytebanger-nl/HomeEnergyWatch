@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
+	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
 
@@ -42,7 +43,7 @@ func SaveFeedback(ctx context.Context, st FeedbackStore, applianceID, day, verdi
 		return InvalidError{errors.New("De dag is JJJJ-MM-DD.")}
 	}
 	floor := now.Add(-FeedbackRetention).In(loc).Format("2006-01-02")
-	if day < floor || d.After(now.AddDate(0, 0, 2)) {
+	if day < floor || d.After(now.In(loc).AddDate(0, 0, prices.ForecastDays)) {
 		return InvalidError{errors.New("De dag ligt buiten de periode van het advies.")}
 	}
 	err = st.SaveAdviceFeedback(ctx, store.AdviceFeedback{ApplianceID: applianceID, Day: day, Verdict: verdict, At: now}, floor)
