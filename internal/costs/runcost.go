@@ -252,6 +252,8 @@ func electricityNet(b *Bucket) float64 {
 // position (an extra kWh is priced as bought): the rules compare price
 // levels. Runs are priced by PriceSet.Run instead. Fixed costs are left out.
 type UnitPrices struct {
+	Forecast       bool
+	Band           *[2]float64
 	ElectricityEUR float64 // per kWh
 	GasEUR         float64 // per m³
 	// HasElectricity and HasGas are false without a contract for the day or
@@ -398,14 +400,28 @@ func (s PriceSet) WithForecast(r *prices.Release, now time.Time) PriceSet {
 
 // UnitRange prices the dashboard in one read, also for fixed contracts
 // without market data and gas days spanning a contract change.
-func (c *Calculator) UnitRange(ctx context.Context, from, to time.Time) (Timeline, []UnitPrices, error) {
+func (c *Calculator) UnitRange(ctx context.Context, from, to time.Time, r *prices.Release, now time.Time) (Timeline, []UnitPrices, error) {
 	tar, err := c.tariffsAt(ctx, from.Truncate(time.Hour), to.Add(time.Hour))
 	if err != nil {
 		return nil, nil, err
 	}
+	// Dashboard tariffs need only contracts and market prices, no meter history.
+	set := PriceSet{From: from, To: to, loc: c.loc(), power: tar.power}
+	if r.Fresh(now) {
+		for t := from; t.Before(to); t = t.Add(SlotStep) {
+			set.slots = append(set.slots, slot{contract: tar.timeline.At(t.In(set.loc).Format(dateLayout))})
+		}
+		set = set.WithForecast(r, now)
+		tar.power = set.power
+	}
 	var out []UnitPrices
 	for t := from; t.Before(to); t = t.Add(SlotStep) {
-		out = append(out, tar.unit(t, c.loc()))
+		u := tar.unit(t, set.loc)
+		if u.HasElectricity && len(set.slots) > 0 {
+			sl := set.slots[len(out)]
+			u.Forecast, u.Band = sl.forecast, sl.band
+		}
+		out = append(out, u)
 	}
 	return tar.timeline, out, nil
 }

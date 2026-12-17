@@ -1107,7 +1107,7 @@ Een herhaalde versie verschuift de grens niet. De API onderscheidt
 Een storing is zichtbaar. Een verouderde versie telt niet mee.
 De gateway gebruikt Nederlandse lokale dagen en bewaart UTC-uren.
 Een uurgemiddelde blijft één voorspelling bij de kwartieroptimalisatie.
-Alleen voor het advies vult `costs.PriceSet.WithForecast` ontbrekende
+Voor advies en de optionele prijsverwachting op het dashboard vult `costs.PriceSet.WithForecast` ontbrekende
 toekomstige intervallen aan. De kostenhistorie, regels en aansturing lezen
 uitsluitend de gebruikelijke bronnen. Een prijswijziging ververst het
 gedeelde advies via het bestaande gebeurtenissenkanaal.
@@ -2491,6 +2491,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/history/grid?device&from&to&points` | spanning, stroom en vermogen per fase (`phases`, `points`; alleen binnen de bewaartermijn van de minuutgegevens) en netgebeurtenissen (`events`: `sag`, `swell`, `power_fail`, `long_power_fail`) |
 | `GET /api/boiler?device&from&to` | *CV-ketel*: het gas van P1-meter `device` (`from`/`to` RFC 3339, hooguit 8 dagen; alleen binnen de bewaartermijn van de minuutgegevens) per 5 minuten, boven 48 uur per uur (`step_s`): `points` (`t`, `heating_l`, `water_l`, `unknown_l` (alle drie `null` als het gas niet bekend is), `demand_pct`: de hoogste warmtevraag, `eur`: wat het bekende gas van het punt kostte, `null` zonder prijs), `zones` (de namen van de tado-zones) en `coarse` (`true`: de meter meldt gas maar eens per uur; dan geen verdeling en geen brandbeurten) en `summary` (`heating_l`, `water_l`, `unknown_l`, `heating_eur`, `water_eur`, `unknown_eur` (incl. btw, zonder vaste kosten; `null` als een stap met gas van dat deel geen contract of marktprijs heeft), `demand_pct`, `full_l_per_h`, `burn_pct`, `burns`, `burn_min`, `burn_span_min`, `minutes`) |
 | `POST /api/import?dry_run&device` (CSV als body) | historie importeren; `409` met `candidates` als het apparaat gekozen moet worden |
+| `GET /api/prices?tariffs=1&forecast=1` | Zonder expliciete periode, bij zichtbare tegel Energieadvies en ingeschakelde RuneFlow, bevat de stroomreeks bij een geldige generatie vandaag t/m D+7. Per kwartier geven `day`, `forecast` en de optionele `band_ct` de Nederlandse dag, voorlopige status en indicatieve grenzen in ct/kWh. Gas behoudt de oorspronkelijke periode. |
 | `GET /api/prices?tariffs=1` | dashboardtarieven per kwartier, zonder prognoses, maximaal 50 uur. Ontbrekende `all_in_ct` of `all_in_eur_m3` betekent onbekend |
 | `GET /api/prices?from&to` | marktprijzen stroom (`prices`, `eur_mwh`) en gas (`gas`, `eur_m3`), met contract ook wat je betaalt (`all_in_ct`, `all_in_eur_m3`) en het contracttype van die periode (`contract`: `dynamic`/`fixed`); standaard vandaag en morgen |
 | `POST /api/prices/fetch?date&energy` | prijzen van een dag nu ophalen (`energy=gas` voor gas) |

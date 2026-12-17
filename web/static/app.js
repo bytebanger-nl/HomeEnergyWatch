@@ -227,6 +227,7 @@ function connect() {
     } else if (event.type === "ista") {
       emit({ type: "ista" }); // new heating data from mijn.ista.nl
     } else if (event.type === "advice_prices") {
+      emit({ type: "advice_prices" });
       sharedAdviceFeed(api).changed();
     } else if (event.type === "appliances") {
       // an appliance was changed or its profile newly learned: the advice and the

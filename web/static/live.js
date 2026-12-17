@@ -83,7 +83,7 @@ function standardTiles() {
     { key: "heating", label: "Verwarming dit seizoen", size: "m", make: heatingCard }, // ista: hidden without heating data
     {
       key: "prices", label: "Prijzen", size: "full",
-      make() { const p = priceCard(); p.start(); return { node: p.node, stop: p.stop }; },
+      make() { const p = priceCard(); p.start(); return p; },
     },
     adviceTile({ device: (id) => state.devices.get(id) }),
     { key: "devices", label: "Apparaten", size: "full", make: devicesTile },

@@ -288,6 +288,7 @@ export function columnChart(container, opts) {
   observe(container, render);
 }
 
+let patternId = 0;
 function drawColumns(container, opts) {
   const width = Math.max(container.clientWidth, 200);
   const height = opts.height || 220;
@@ -327,6 +328,14 @@ function drawColumns(container, opts) {
     el("line", { x1: mx, x2: mx, y1: m.top, y2: m.top + ph, class: "crosshair" }, svg);
     if (opts.markerLabel) text(svg, mx, m.top - 1, opts.markerLabel);
   }
+  let hatch;
+  if (opts.buckets.some((b) => b.hatched)) {
+    const id = "hatch-" + ++patternId;
+    const pattern = el("pattern", { id, width: 6, height: 6, patternUnits: "userSpaceOnUse" }, el("defs", {}, svg));
+    el("rect", { width: 6, height: 6, fill: "#91d4ff" }, pattern);
+    el("path", { d: "M-1 1L1 -1M0 6L6 0M5 7L7 5", stroke: "#397fae", "stroke-width": 1.5 }, pattern);
+    hatch = "url(#" + id + ")";
+  }
   const up = opts.series.filter((s) => s.sign >= 0 && !s.total);
   const down = opts.series.filter((s) => s.sign < 0 && !s.total);
   const totals = opts.series.filter((s) => s.total);
@@ -359,7 +368,7 @@ function drawColumns(container, opts) {
         if (v == null) return;
         const offset = (first + j - (lanes - 1) / 2) * (barW + 2);
         const current = i === opts.markerIndex && opts.markerColor;
-        const mark = column(center + offset, sign * v, current ? opts.markerColor : s.color);
+        const mark = column(center + offset, sign * v, current ? opts.markerColor : b.hatched ? hatch : s.color);
         if (mark) {
           if (s.total) mark.classList.add("total");
           if (opts.markIncomplete && b.complete === false) mark.classList.add("incomplete");
@@ -385,7 +394,7 @@ function drawColumns(container, opts) {
     const label = opts.tickLabel ? opts.tickLabel(b, i, n) : null;
     if (label && i % labelEvery === 0) text(svg, center, height - 6, label);
     const hit = el("rect", { x: m.left + band * i, y: m.top, width: band, height: ph, fill: "transparent", tabindex: 0 }, svg);
-    const rows = opts.series.filter((s) => b.values[s.key] != null).map((s) => ({ color: s.color, value: opts.format(b.values[s.key]), label: s.name }));
+    const rows = opts.series.filter((s) => b.values[s.key] != null).map((s) => ({ color: b.hatched ? "#91d4ff" : s.color, value: opts.format(b.values[s.key]), label: b.label || s.name }));
     const show = (cx, cy) => { marks.forEach((mk) => mk.classList.add("hover")); showTooltip(cx, cy, opts.title(b), rows); };
     const hide = () => { marks.forEach((mk) => mk.classList.remove("hover")); hideTooltip(); };
     hit.addEventListener("pointermove", (e) => show(e.clientX, e.clientY));

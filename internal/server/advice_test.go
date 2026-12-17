@@ -407,3 +407,46 @@ func TestDashboardTariffsWithoutMarketData(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+func TestDashboardForecastOptIn(t *testing.T) {
+	s, _, handler := adviceServer(t)
+	s.Now = func() time.Time { return time.Date(2026, 3, 28, 8, 0, 0, 0, prices.Amsterdam) }
+	check := func(query string, want bool) {
+		t.Helper()
+		w := do(handler, "GET", "/api/prices?tariffs=1"+query, "127.0.0.1:1", "", nil)
+		var got struct {
+			Forecast *struct{}
+			Prices   []struct{ Day string }
+			Gas      []struct{}
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || (got.Forecast != nil) != want || len(got.Prices) != 188 || len(got.Gas) != 188 {
+			t.Fatalf("status %d forecast %v prices %d gas %d", w.Code, got.Forecast, len(got.Prices), len(got.Gas))
+		}
+		if want && got.Prices[96].Day != "2026-03-29" {
+			t.Fatal("Dutch day boundary")
+		}
+	}
+	const opt = "&forecast=1"
+	layout, err := LoadDashboardLayout(filepath.Join(t.TempDir(), "layout.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.DashboardLayout = layout
+	if err := layout.set(keyLists{Order: []string{"advice"}}); err != nil {
+		t.Fatal(err)
+	}
+	check(opt, false)
+	rev, set := readRevision(t, handler)
+	set["runeflow"] = true
+	delete(set, "profiles")
+	body, _ := json.Marshal(map[string]any{"revision": rev, "settings": set})
+	if w := do(handler, "PUT", "/api/advice/settings", "127.0.0.1:1", string(body), nil); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	check("", false)
+	check(opt, true)
+	if err := layout.set(keyLists{Hidden: []string{"advice"}}); err != nil {
+		t.Fatal(err)
+	}
+	check(opt, false)
+}

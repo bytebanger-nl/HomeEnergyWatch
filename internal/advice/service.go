@@ -297,7 +297,7 @@ func Build(ctx context.Context, env Env, set Settings, now time.Time, loc *time.
 	res := &Result{ImportOnly: set.ImportOnly, Now: now, ValidUntil: start.Add(costs.SlotStep), Timezone: loc.String(), Profiles: []ProfileAdvice{},
 		Battery: BatteryStatus{Status: "niet_beschikbaar", Missing: batteryMissing}, HeatingFrom: gasFrom, HeatingTo: gasTo}
 	if set.RuneFlow {
-		res.Forecast = forecastInfo(env.Forecast, now)
+		res.Forecast = NewForecastInfo(env.Forecast, now)
 		if r := env.Forecast.Release; r.Fresh(now) {
 			prices = prices.WithForecast(r, now)
 			if expiry := r.Expires(); expiry.Before(res.ValidUntil) {

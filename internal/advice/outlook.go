@@ -17,7 +17,7 @@ type ForecastInfo struct {
 	Stale     bool       `json:"stale"`
 }
 
-func forecastInfo(o prices.Outlook, now time.Time) *ForecastInfo {
+func NewForecastInfo(o prices.Outlook, now time.Time) *ForecastInfo {
 	f := &ForecastInfo{Outlook: o}
 	if r := o.Release; r != nil && len(r.Hours) > 0 {
 		expiry := r.Expires()

@@ -239,6 +239,9 @@ input[type="url"], input[type="email"], input[type="search"], select {
 }
 
 .price-card { margin-top: 12px; }
+.price-days { margin: 4px 0 10px; }
+.price-days[hidden], .price-legend[hidden] { display: none; }
+.price-legend { margin-top: 6px; }
 .price-tiles { display: flex; gap: 12px 32px; flex-wrap: wrap; margin-bottom: 8px; }
 .price-tiles .label { font-size: 13px; }
 .price-tiles .value { font-size: 24px; font-weight: 600; }
@@ -368,6 +371,10 @@ input[type="url"], input[type="email"], input[type="search"], select {
 .price-switches [hidden] { display: none; }
 @media (max-width: 480px) {
   .price-head { flex-wrap: wrap; }
+  .segmented.price-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .segmented.price-days button { padding: 7px 1px; font-size: 13px; }
+  .price-days button:first-child { grid-column: 1 / -1; }
+  .segmented.price-days[hidden] { display: none; }
   .price-switches { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; }
 }
 .price-card > .chart-sub { margin-bottom: 8px; }

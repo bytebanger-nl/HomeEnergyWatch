@@ -130,9 +130,12 @@ ista-gegevens die nog niet binnen zijn ook niet: die komen vanzelf.
 
 ### Energieprijzen
 
-![De stroomprijs per kwartier voor vandaag en morgen, met de prijs nu en het goedkoopste uur](img/handleiding/dash-prijzen.png)
+![Bevestigde stroomprijzen voor vandaag en gearceerde voorspellingen voor morgen](img/handleiding/dash-prijzen.png)
 
-De stroomprijs per kwartier voor vandaag en, vanaf ongeveer 13:00, morgen. Het
+[Bekijk de mobiele grafiek](img/handleiding/dash-prijzen-mobiel.png)
+
+De grafiek toont de beschikbare stroomprijzen. Zodra de marktprijzen voor
+morgen bekend zijn, komen ze erbij. Het
 huidige kwartier is oranje, verstreken kwartieren zijn lichter. Met een
 contract zie je het variabele tarief inclusief btw, opslag en energiebelasting.
 Ook een vast tarief en normaal- en daluren volgen je contract. Ontbreekt het
@@ -142,7 +145,21 @@ tarief of contract, dan blijft de prijs onbekend.
   (06:00 tot 06:00).
 - **15 min / Uur**: rekent je leverancier per uur af, kies dan *Uur*; de app
   begint met wat je bij je contract hebt gekozen.
-- **Goedkoopste uur**: alleen bij een dynamisch stroomcontract.
+- **Goedkoopste uur** geldt voor de gekozen periode bij een dynamisch
+  stroomcontract. Bij een verwachte prijs staat er *voorspeld*.
+
+Staat de tegel **Energieadvies** op je dashboard en heb je onder
+**Energieadvies › Instellingen › Meter en contract** RuneFlow aangevinkt?
+Dan zie je bij een dynamisch contract ook voorlopige uurprijzen. De
+lichtblauwe arcering markeert voorspellingen. Tik op een balk of beweeg
+de muis erover voor de prijs en de indicatieve band, indien beschikbaar.
+In de kwartierweergave geldt dezelfde voorspelling voor vier kwartieren.
+
+Kies **Vandaag + morgen** voor het overzicht of een losse dag tot zeven
+dagen vooruit. Gepubliceerde tarieven vervangen de voorspellingen vanzelf.
+Verberg je Energieadvies of vink je RuneFlow uit, dan toont de grafiek
+alleen de bekende tarieven. Zonder prijzen voor morgen vult vandaag de
+hele grafiek. Ontbrekende uren tussen bekende prijzen blijven open.
 
 ### Weer
 

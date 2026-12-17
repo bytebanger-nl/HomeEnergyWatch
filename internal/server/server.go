@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bytebanger-nl/homeenergywatch/internal/advice"
 	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
 	"github.com/bytebanger-nl/homeenergywatch/internal/backup"
@@ -739,7 +740,8 @@ func todayAndTomorrow(now time.Time) (from, to time.Time) {
 // priceRange returns market prices of electricity (EUR/MWh) and gas
 // (EUR/m³); default: today and tomorrow (NL time).
 func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
-	from, to := todayAndTomorrow(time.Now())
+	now := s.now()
+	from, to := todayAndTomorrow(now)
 	var err error
 	if v := r.URL.Query().Get("from"); v != "" {
 		if from, err = time.Parse(time.RFC3339, v); err != nil {
@@ -785,7 +787,26 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "maximaal twee dagen")
 			return
 		}
-		tl, units, e := s.Costs.UnitRange(r.Context(), from, to)
+		var forecast *advice.ForecastInfo
+		var release *prices.Release
+		gasEnd := to
+		query := r.URL.Query()
+		if query.Get("forecast") == "1" && !query.Has("from") && !query.Has("to") && !slices.Contains(s.DashboardLayout.layout().Hidden, "advice") {
+			cfg, err := advice.LoadStored(r.Context(), s.Costs.Store)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "adviesinstellingen niet beschikbaar")
+				return
+			}
+			if cfg.Settings.RuneFlow {
+				outlook := s.RuneFlow.Snapshot()
+				forecast = advice.NewForecastInfo(outlook, now)
+				if outlook.Release.Fresh(now) {
+					release = outlook.Release
+					to = from.In(prices.Amsterdam).AddDate(0, 0, prices.ForecastDays+1)
+				}
+			}
+		}
+		tl, units, e := s.Costs.UnitRange(r.Context(), from, to, release, now)
 		if e != nil {
 			writeError(w, http.StatusInternalServerError, "tarieven niet beschikbaar")
 			return
@@ -795,12 +816,15 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 			loc = prices.Amsterdam
 		}
 		type tariff struct {
-			Start    time.Time `json:"start"`
-			End      time.Time `json:"end"`
-			Contract string    `json:"contract"`
-			Hourly   bool      `json:"hourly,omitempty"`
-			Power    *float64  `json:"all_in_ct,omitempty"`
-			Gas      *float64  `json:"all_in_eur_m3,omitempty"`
+			Day      string      `json:"day,omitempty"`
+			Forecast bool        `json:"forecast,omitempty"`
+			Band     *[2]float64 `json:"band_ct,omitempty"`
+			Start    time.Time   `json:"start"`
+			End      time.Time   `json:"end"`
+			Contract string      `json:"contract"`
+			Hourly   bool        `json:"hourly,omitempty"`
+			Power    *float64    `json:"all_in_ct,omitempty"`
+			Gas      *float64    `json:"all_in_eur_m3,omitempty"`
 		}
 		var electricity, gasDays []tariff
 		for i, u := range units {
@@ -809,15 +833,29 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 			if u.HasElectricity {
 				ct := 100 * u.ElectricityEUR
 				p.Power = &ct
+				p.Forecast = u.Forecast
+				if u.Band != nil {
+					p.Band = &[2]float64{100 * u.Band[0], 100 * u.Band[1]}
+				}
+			}
+			if forecast != nil {
+				p.Day = t.In(prices.Amsterdam).Format(time.DateOnly)
 			}
 			electricity = append(electricity, p)
+			if !t.Before(gasEnd) {
+				continue
+			}
 			g := tariff{Start: t, End: p.End, Contract: tl.GasType(t, loc)}
 			if u.HasGas {
 				g.Gas = &u.GasEUR
 			}
 			gasDays = append(gasDays, g)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"prices": electricity, "gas": gasDays})
+		out := map[string]any{"prices": electricity, "gas": gasDays}
+		if forecast != nil {
+			out["forecast"] = forecast
+		}
+		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	var timeline costs.Timeline

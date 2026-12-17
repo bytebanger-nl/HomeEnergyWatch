@@ -406,6 +406,11 @@ wordt het samengestelde uur pas gewaardeerd als alle kwartieren beschikbaar
 zijn. Onder- en bovengrens doorlopen dezelfde tariefberekening voor volledig
 voorspelde uren. De prognosetabel staat los van `prices` en de kostencache.
 
+De dashboardgrafiek gebruikt dezelfde tijdelijke set via `UnitRange` en
+`WithForecast`. Daarvoor zijn de contracten en marktprijzen voldoende,
+zonder meterhistorie. Alleen de expliciete dashboardaanvraag mag de cache
+gebruiken als de tegel Energieadvies zichtbaar is en RuneFlow aanstaat.
+
 De adviesset gebruikt alleen een geldige generatie en kapt voorspellingen
 af om 00.00 uur Nederlandse tijd aan het begin van D+8. Ontbrekende
 intervallen blijven onbekend. Kwaliteitsmeting vergelijkt uitsluitend

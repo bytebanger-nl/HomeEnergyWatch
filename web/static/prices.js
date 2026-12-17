@@ -20,7 +20,7 @@ function typeNow(rows, t) {
 }
 
 /** The cheapest consecutive hour (4 quarters) that has not ended yet. */
-function cheapestHour(prices, now) {
+export function cheapestHour(prices, now) {
   const q = prices.filter((p) => new Date(p.end).getTime() > now);
   let best = null;
   for (let i = 0; i + 3 < q.length; i++) {
@@ -28,7 +28,7 @@ function cheapestHour(prices, now) {
     // only consecutive quarter hours
     if (win.some((p, j) => priceCt(p) == null || j && new Date(p.start).getTime() !== new Date(win[j - 1].end).getTime())) continue;
     const avg = win.reduce((s, p) => s + priceCt(p), 0) / 4;
-    if (!best || avg < best.avg) best = { start: win[0].start, end: win[3].end, avg };
+    if (!best || avg < best.avg) best = { start: win[0].start, end: win[3].end, forecast: win.some((p) => p.forecast), avg };
   }
   return best;
 }
@@ -36,7 +36,7 @@ function cheapestHour(prices, now) {
 /**
  * Clock hours from quarters: the average of the four all-in prices. An hour that is not complete is left out.
  */
-function hours(qs) {
+export function hours(qs) {
   const out = [];
   for (let i = 0; i < qs.length; i++) {
     const s = new Date(qs[i].start);
@@ -46,7 +46,9 @@ function hours(qs) {
     if (win.length < 4 || new Date(win[3].end).getTime() !== end) continue;
     const avg = (f) => win.reduce((sum, p) => sum + f(p), 0) / 4;
     const allIn = win.every((p) => p.all_in_ct != null);
-    out.push({ ...win[0], end: new Date(end).toISOString(), all_in_ct: allIn ? avg((p) => p.all_in_ct) : undefined });
+    const forecast = allIn && win.some((p) => p.forecast);
+    const band = forecast && win.every((p) => p.band_ct) ? win[0].band_ct : null;
+    out.push({ ...win[0], forecast, band_ct: band, end: new Date(end).toISOString(), all_in_ct: allIn ? avg((p) => p.all_in_ct) : undefined });
   }
   return out;
 }
@@ -58,7 +60,24 @@ const ui = {
 
 const shortDay = (d) => dates.day(d).split(" ").slice(0, 2).join(" ");
 
+// Only trim the empty tail. Preserve gaps and the position of missing hours.
+export function pricedRows(rows, value = priceCt) {
+  return rows.slice(0, rows.findLastIndex((p) => value(p) != null) + 1);
+}
+
+export function forecastLabel(p) {
+  if (!p.forecast) return "";
+  return p.band_ct ? "Voorspeld · band " + p.band_ct.map((v) => ct.format(v)).join("–") + " ct/kWh"
+    : "Voorspeld · band onbekend";
+}
+
 export function priceCard() {
+  const selector = h("div", { class: "segmented price-days", role: "group", "aria-label": "Prijsperiode" });
+  const legend = h("div", { class: "hint price-legend" });
+  let selected = "";
+  let forecast = null;
+  let days = [];
+  let all = [];
   const now = h("div", { class: "value price-now" });
   const nowHint = h("div", { class: "hint" });
   const powerTile = h("div", {}, h("div", { class: "label secondary" }, "Stroom nu"), now, nowHint);
@@ -84,12 +103,12 @@ export function priceCard() {
     // title and toggle on one row, the explanation (longer for gas) below,
     // so the toggle stays in the same place for both
     h("div", { class: "chart-head price-head" }, h("h3", {}, "Energieprijzen"), h("div", { class: "price-switches" }, modes, intervals)),
-    sub,
+    selector, sub,
     h("div", { class: "price-tiles" }, powerTile, gasTile, cheapTile),
-    chart);
+    chart, legend);
 
   let timer = null;
-  let data = []; // electricity quarters of today and tomorrow
+  let data = []; // electricity quarters of the selected period
   let rows = []; // what is shown: data, or its clock hours
   let perHour = false;
   let gas = []; // gas quarters of today and tomorrow
@@ -97,13 +116,13 @@ export function priceCard() {
   const drawPowerTiles = (t, current) => {
     now.textContent = current?.all_in_ct != null ? ctText(priceCt(current)) : "–";
     const when = current ? `${dates.short(new Date(current.start))}–${dates.short(new Date(current.end))}` : "geen prijs voor nu";
-    nowHint.textContent = current?.all_in_ct != null ? when : "Contracttarief onbekend";
+    nowHint.textContent = current?.all_in_ct != null ? when + (current.forecast ? " · voorspeld" : "") : "Contracttarief onbekend";
     // per hour: the cheapest clock hour, else any four quarters in a row
     const best = perHour
-      ? rows.filter((p) => priceCt(p) != null && new Date(p.end).getTime() > t).reduce((b, p) => (!b || priceCt(p) < b.avg ? { start: p.start, end: p.end, avg: priceCt(p) } : b), null)
+      ? rows.filter((p) => priceCt(p) != null && new Date(p.end).getTime() > t).reduce((b, p) => (!b || priceCt(p) < b.avg ? { start: p.start, end: p.end, forecast: p.forecast, avg: priceCt(p) } : b), null)
       : cheapestHour(data, t);
     cheap.textContent = best ? ctText(best.avg) : "–";
-    cheapHint.textContent = best ? `${dates.day(new Date(best.start))} ${dates.short(new Date(best.start))}–${dates.short(new Date(best.end))}` : "";
+    cheapHint.textContent = best ? `${dates.day(new Date(best.start))} ${dates.short(new Date(best.start))}–${dates.short(new Date(best.end))}` + (best.forecast ? " · voorspeld" : "") : "";
   };
 
   const drawGasTile = (t) => {
@@ -117,7 +136,7 @@ export function priceCard() {
     const idx = current ? rows.indexOf(current) : -1;
     columnChart(chart, {
       label: o.label,
-      buckets: rows.map((p, i) => ({ start: p.start, now: i === idx, values: { price: o.value(p) } })),
+      buckets: rows.map((p, i) => ({ start: p.start, now: i === idx, hatched: p.forecast, label: forecastLabel(p), values: { price: o.value(p) } })),
       series: [{ key: "price", name: "Jouw prijs", color: o.color, sign: 1 }],
       format: (v) => v == null ? "onbekend" : o.format(v),
       axisFormat: o.axisFormat,
@@ -125,7 +144,8 @@ export function priceCard() {
       title: (b) => `${dates.day(new Date(b.start))} ${dates.short(new Date(b.start))}${b.now ? " (nu)" : ""}`,
       tickLabel: (b) => {
         const d = new Date(b.start);
-        return d.getMinutes() === 0 && d.getHours() % 6 === 0 ? (d.getHours() === 0 ? shortDay(d) : `${String(d.getHours()).padStart(2, "0")}:00`) : null;
+        const step = chart.clientWidth < 440 && rows.length > (perHour && mode === "power" ? 25 : 100) ? 12 : 6;
+        return d.getMinutes() === 0 && d.getHours() % step === 0 ? (d.getHours() === 0 ? shortDay(d) : `${String(d.getHours()).padStart(2, "0")}:00`) : null;
       },
       labelEvery: 1,
       markerIndex: idx,
@@ -140,18 +160,22 @@ export function priceCard() {
     const unit = perHour ? "uur" : "kwartier";
     sub.textContent = "Stroom per " + unit + " inclusief btw, opslag en belasting volgens je contract." +
       (contractHourly ? " Je contract rekent per uur af." : "") +
-      (rows.some((p) => priceCt(p) == null) ? " Lege perioden hebben geen bekend tarief." : "");
+      (!rows.length || rows.some((p) => priceCt(p) == null) ? " Lege perioden hebben geen bekend tarief." : "");
     drawChart(rows, current, { label: `Stroomprijs per ${unit}`, value: priceCt, color: "var(--accent)", format: ctText, axisFormat: (v) => ct.format(v) });
   };
 
   const drawGasChart = (t) => {
     sub.textContent = "Gas inclusief btw, opslag en belasting volgens je contract. De gasdag begint om 06:00." +
       (gas.some((p) => gasPrice(p) == null) ? " Lege perioden hebben geen bekend tarief." : "");
-    drawChart(gas, gas.find((p) => isNow(p, t)), { label: "Gasprijs per kwartier", value: gasPrice, color: "var(--gas)", format: gasEur, axisFormat: (v) => eur2.format(v) });
+    drawChart(pricedRows(gas, gasPrice), gas.find((p) => isNow(p, t)), { label: "Gasprijs per kwartier", value: gasPrice, color: "var(--gas)", format: gasEur, axisFormat: (v) => eur2.format(v) });
   };
 
   const draw = () => {
     const t = Date.now();
+    const power = mode === "power" || !gas.length;
+    selector.hidden = !power || !days.length;
+    data = !days.length ? all : all.filter((p) => selected && power ? p.day === selected : days.slice(0, 2).includes(p.day));
+    for (const b of selector.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.day === selected));
     const powerType = typeNow(data, t);
     const shown = { power: data.length > 0, gas: gas.length > 0 };
     node.hidden = !shown.power && !shown.gas;
@@ -169,25 +193,54 @@ export function priceCard() {
     intervals.hidden = m !== "power";
     for (const b of intervals.querySelectorAll("button")) b.setAttribute("aria-pressed", String((b.dataset.interval === "hour") === perHour));
     rows = perHour ? hours(data) : data;
-    if (!rows.length) rows = data;
+    rows = pricedRows(rows);
     const current = rows.find((p) => isNow(p, t));
-    if (shown.power) drawPowerTiles(t, current);
+    let actual = current;
+    if (!current && selected) {
+      const today = all.filter((p) => p.day === days[0]);
+      actual = (perHour ? hours(today) : today).find((p) => isNow(p, t));
+    }
+    const notes = [];
+    if (rows.some((p) => p.forecast)) notes.push("Gearceerd · RuneFlow-uurprijs, voorlopig" + (perHour ? "" : " (dezelfde voorspelling per kwartier)"));
+    if (forecast?.stale) notes.push("Voorspelling verlopen");
+    else if (forecast && !forecast.generated_at) notes.push("Nog geen voorspelling beschikbaar");
+    if (forecast?.failed) notes.push("Ophalen van voorspellingen mislukt");
+    legend.hidden = !power || !notes.length;
+    legend.textContent = notes.join(" · ");
+    if (shown.power) drawPowerTiles(t, actual);
     if (shown.gas) drawGasTile(t);
     if (m === "power") drawPowerChart(current, contractHourly); else drawGasChart(t);
   };
 
+  let request = 0;
+  let expiry;
   const load = async () => {
+    const id = ++request;
     try {
       // calendar quarters including any gas-day and contract boundary
-      const res = await api("GET", "/api/prices?tariffs=1");
-      data = res.prices || [];
+      const res = await api("GET", "/api/prices?tariffs=1&forecast=1");
+      if (id !== request) return;
+      clearTimeout(expiry);
+      forecast = res.forecast;
+      const left = Date.parse(forecast?.expires_at) - Date.now();
+      if (left > 0) expiry = setTimeout(load, left + 100);
+      all = res.prices || [];
+      days = forecast ? [...new Set(pricedRows(all).map((p) => p.day))] : [];
+      if (days.length < 2) days = [];
+      if (!days.includes(selected)) selected = "";
+      selector.replaceChildren(...(days.length ? ["", ...days] : []).map((day, i) =>
+        h("button", { type: "button", "data-day": day, onclick: () => { selected = day; draw(); } },
+          ["Vandaag + morgen", "Vandaag", "Morgen"][i] || shortDay(new Date(day + "T12:00Z")))));
       gas = res.gas || [];
       draw();
     } catch {
+      if (id !== request) return;
+      selector.hidden = legend.hidden = true;
       sub.textContent = "Tarieven niet actueel. Ophalen mislukt.";
       now.textContent = gasNow.textContent = cheap.textContent = "–";
       nowHint.textContent = gasHint.textContent = cheapHint.textContent = "";
-      data = gas = rows = [];
+      all = data = gas = rows = [];
+      forecast = null; days = [];
       chart.replaceChildren();
     }
   };
@@ -201,6 +254,17 @@ export function priceCard() {
     };
     tick();
   };
-  const stop = () => clearTimeout(timer);
-  return { node, start, stop };
+  let pending;
+  const update = ({ type }) => {
+    if (type !== "advice_prices" && type !== "appliances" && type !== "dashboard_layout") return;
+    clearTimeout(pending);
+    pending = setTimeout(load, 300);
+  };
+  const stop = () => {
+    request++;
+    clearTimeout(timer);
+    clearTimeout(expiry);
+    clearTimeout(pending);
+  };
+  return { node, start, stop, update };
 }

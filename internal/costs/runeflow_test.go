@@ -30,6 +30,23 @@ func TestForecastOnlyFillsMissingFuturePrices(t *testing.T) {
 	if _, ok := f.Gas(d); ok {
 		t.Fatal("gas inferred")
 	}
+	_, units, err := fx.c.UnitRange(ctx, d, set.To, r, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, q := range qs {
+		u := units[i]
+		if u.HasElectricity != q.Known || u.Forecast != q.Forecast || u.HasElectricity && !near(u.ElectricityEUR, q.ImportEUR) || u.HasGas {
+			t.Fatalf("%d: %+v %+v", i, u, q)
+		}
+	}
+	if units[4].Band == nil || *units[4].Band != *qs[4].Band || units[1].Band != nil {
+		t.Fatal("band")
+	}
+	_, expired, err := fx.c.UnitRange(ctx, d, set.To, r, r.Expires())
+	if err != nil || expired[4].HasElectricity {
+		t.Fatal("expired", err)
+	}
 	run, ok := f.Run(d, []float64{1, 1})
 	if !ok || !run.Known || !near(run.EUR, .24) {
 		t.Fatalf("%+v", run)
@@ -68,12 +85,12 @@ func TestForecastContractBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	qs = set.WithForecast(r, d).Quarters()
-	_, tariffs, err := fx.c.UnitRange(ctx, d, end)
+	_, tariffs, err := fx.c.UnitRange(ctx, d, end, r, d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range map[int]float64{0: .4225, 96: .31, 128: .41, 192: .29} {
-		if qs[i].Forecast || !qs[i].Known || !near(qs[i].ImportEUR, want) || !near(tariffs[i].ElectricityEUR, want) {
+		if tariffs[i].Forecast || qs[i].Forecast || !qs[i].Known || !near(qs[i].ImportEUR, want) || !near(tariffs[i].ElectricityEUR, want) {
 			t.Fatalf("%d: %+v %+v", i, qs[i], tariffs[i])
 		}
 	}
