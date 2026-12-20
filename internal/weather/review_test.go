@@ -3,7 +3,6 @@ package weather
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -297,79 +296,5 @@ func TestHoursGapOutage(t *testing.T) {
 	}
 	if n := ks.kdpCalls.Load() - calls; n != 2 {
 		t.Fatalf("%d requests in two runs (only the regular ones)", n)
-	}
-}
-
-// Reads as of a moment only see hours stored by then; a correction moves
-// the hour out of reads as of before it.
-func TestObservationsAsOf(t *testing.T) {
-	st := openStore(t)
-	t1 := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
-	clock := &testClock{t1}
-	s := &Service{Store: st, Log: slog.New(slog.DiscardHandler), Loc: time.UTC, Now: clock.now}
-	ctx := context.Background()
-	hour := t1.Add(-26 * time.Hour)
-	if err := s.saveObs(ctx, "knmi:260", []Obs{{At: hour, TempC: fptr(4), Origin: OriginMeasured, Source: SourceKDP}}); err != nil {
-		t.Fatal(err)
-	}
-	read := func(asOf time.Time) []Obs {
-		obs, err := AsOf(s, asOf).Observations(ctx, "knmi:260", hour.Add(-time.Hour), hour)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return obs
-	}
-	if len(read(t1.Add(-time.Minute))) != 0 || len(read(t1)) != 1 {
-		t.Fatal("hour seen before it was stored")
-	}
-	clock.add(24 * time.Hour)
-	if err := s.saveObs(ctx, "knmi:260", []Obs{{At: hour, TempC: fptr(4.3), Origin: OriginMeasured, Source: SourceKDP}}); err != nil {
-		t.Fatal(err)
-	}
-	if len(read(t1)) != 0 {
-		t.Fatal("the corrected value is seen as of before the correction")
-	}
-	if o := read(clock.t); len(o) != 1 || *o[0].TempC != 4.3 {
-		t.Fatalf("%+v", o)
-	}
-	if all, _ := s.Observations(ctx, "knmi:260", hour.Add(-time.Hour), hour); len(all) != 1 {
-		t.Fatal("plain read")
-	}
-}
-
-// The model-backtest mode reads observations stored later (a backfill)
-// but nothing after as-of; forecasts and forecast errors stay strict.
-func TestObservedAsOf(t *testing.T) {
-	st := openStore(t)
-	t1 := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
-	clock := &testClock{t1}
-	s := &Service{Store: st, Log: slog.New(slog.DiscardHandler), Loc: time.UTC, Now: clock.now}
-	ctx := context.Background()
-	asOf := t1.Add(-30 * 24 * time.Hour) // a month back, backfilled now
-	hour := asOf.Add(-time.Hour)
-	if err := s.saveObs(ctx, "knmi:260", []Obs{{At: hour, TempC: fptr(4), Origin: OriginMeasured, Source: SourceKDP},
-		{At: asOf.Add(time.Hour), TempC: fptr(5), Origin: OriginMeasured, Source: SourceKDP}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.saveForecast(ctx, &Forecast{Location: "knmi:260", Source: SourceOpenMeteo, IssuedAt: t1, FetchedAt: t1,
-		Hours: []Hour{{ValidAt: t1, TempC: fptr(1)}}}); err != nil {
-		t.Fatal(err)
-	}
-	strict, observed := AsOf(s, asOf), ObservedAsOf(s, asOf)
-	if o, err := strict.Observations(ctx, "knmi:260", hour.Add(-time.Hour), asOf); err != nil || len(o) != 0 {
-		t.Fatalf("strict: %v %v", o, err)
-	}
-	o, err := observed.Observations(ctx, "knmi:260", hour.Add(-time.Hour), asOf)
-	if err != nil || len(o) != 1 || *o[0].TempC != 4 {
-		t.Fatalf("observed: %v %v", o, err)
-	}
-	if _, err := observed.Observations(ctx, "knmi:260", hour, asOf.Add(time.Hour)); !errors.Is(err, ErrAfterAsOf) {
-		t.Fatalf("observed after as-of: %v", err)
-	}
-	if f, err := observed.ForecastAsOf(ctx, "knmi:260", time.Time{}); err != nil || f != nil {
-		t.Fatalf("observed sees a later forecast: %v %v", f, err)
-	}
-	if _, err := observed.ForecastErrors(ctx, "knmi:260", asOf.Add(time.Hour), time.Hour); !errors.Is(err, ErrAfterAsOf) {
-		t.Fatalf("observed forecast errors after as-of: %v", err)
 	}
 }

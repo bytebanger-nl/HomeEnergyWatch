@@ -2,7 +2,6 @@ package weather
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -184,22 +183,18 @@ func hoursService(t *testing.T, ks *knmiSim, clock *testClock, key *string) *Ser
 	b := &Budget{Name: "knmi-hours", Cap: HoursCap, Store: st, Loc: time.UTC, Now: clock.now}
 	return &Service{Store: st, Log: slog.New(slog.DiscardHandler), Loc: time.UTC, Now: clock.now,
 		Hours: &Measured{KDP: &KDP{BaseURL: ks.srv.URL, Key: func(context.Context) string { return *key }, HTTP: b.Client()},
-			Script: &KNMI{BaseURL: ks.srv.URL, HTTP: b.Client()}}, HoursBudget: b,
-		HoursOn: func(context.Context) bool { return true }}
+			Script: &KNMI{BaseURL: ks.srv.URL, HTTP: b.Client()}}, HoursBudget: b}
 }
 
 // The first run fetches the last 10 days and a chunk of history before
-// them; the next run that day only from the last stored hour; corrections
-// and new hours are reported once; the history stops at 400 days and the
-// daily cap holds.
+// them; the next run that day only from the last stored hour; the history
+// stops at 400 days and the daily cap holds.
 func TestServiceHours(t *testing.T) {
 	ks := newKNMISim(t)
 	t0 := time.Date(2026, 12, 12, 9, 30, 0, 0, time.UTC)
 	clock := &testClock{t0}
 	key := "k"
 	s := hoursService(t, ks, clock, &key)
-	var changed []time.Time
-	s.OnHours = func(location string, from time.Time) { changed = append(changed, from) }
 	ctx := context.Background()
 	s.runDue(ctx)
 	if n := ks.kdpCalls.Load(); n != 2 {
@@ -211,22 +206,15 @@ func TestServiceHours(t *testing.T) {
 	if !last.Equal(to) || !first.Equal(to.Add(-hoursLookback-hoursChunk+2*time.Hour)) {
 		t.Fatalf("span %v - %v", first, last)
 	}
-	if len(changed) != 2 || !changed[0].Equal(to.Add(-hoursLookback+time.Hour)) {
-		t.Fatalf("changed %v", changed)
-	}
 	st, _ := s.HoursStatus(ctx)
 	if st.State != "ok" || st.Source != SourceKDP || !st.Last.Equal(to) || st.Requests != 2 || st.Cap != HoursCap {
 		t.Fatalf("status %+v", st)
 	}
-	// 6 hours later: from the last stored hour, nothing changed
-	changed = nil
+	// 6 hours later: from the last stored hour
 	clock.add(6 * time.Hour)
 	s.runDue(ctx)
 	if n := ks.kdpCalls.Load(); n != 4 {
 		t.Fatalf("%d requests", n)
-	}
-	if len(changed) != 2 || !changed[0].Equal(to.Add(time.Hour)) {
-		t.Fatalf("changed after 6 h %v", changed)
 	}
 	// the cap: 8 a day, a backfill only while 3 are left
 	for i := 0; i < 10; i++ {
@@ -275,19 +263,17 @@ func TestHoursNeedsKey(t *testing.T) {
 	if st.State != "ok" || st.KeyError != "sleutel geweigerd (HTTP 403)" || st.Source != SourceKNMIScript {
 		t.Fatalf("status %+v", st)
 	}
-	s.HoursOn = func(context.Context) bool { return false }
+	s.ForecastOn = func(context.Context) bool { return false } // the hours follow the forecast
 	if st, _ := s.HoursStatus(ctx); st.State != StateOff {
 		t.Fatalf("off: %+v", st)
 	}
 }
 
 // A model value fills an hour without a measurement and never replaces one;
-// a measurement replaces a model value; a late correction is reported.
+// a measurement replaces a model value, and a late correction replaces it.
 func TestHourPrecedence(t *testing.T) {
 	st := openStore(t)
 	s := &Service{Store: st, Log: slog.New(slog.DiscardHandler), Loc: time.UTC}
-	var changed []time.Time
-	s.OnHours = func(_ string, from time.Time) { changed = append(changed, from) }
 	ctx := context.Background()
 	at := time.Date(2026, 12, 10, 5, 0, 0, 0, time.UTC)
 	f := &Forecast{Location: "knmi:260", Source: SourceOpenMeteo, FetchedAt: at.Add(10 * time.Minute),
@@ -296,8 +282,8 @@ func TestHourPrecedence(t *testing.T) {
 		t.Fatal(err)
 	}
 	obs, _ := s.Observations(ctx, "knmi:260", at.Add(-3*time.Hour), at.Add(2*time.Hour))
-	if len(obs) != 2 || obs[0].Origin != OriginModel || *obs[1].TempC != 3 || len(changed) != 0 {
-		t.Fatalf("model hours %+v %v", obs, changed)
+	if len(obs) != 2 || obs[0].Origin != OriginModel || *obs[1].TempC != 3 {
+		t.Fatalf("model hours %+v", obs)
 	}
 	measure := func(v float64) {
 		if err := s.saveObs(ctx, "knmi:260", []Obs{{At: at, TempC: fptr(v), Origin: OriginMeasured, Source: SourceKDP}}); err != nil {
@@ -311,89 +297,7 @@ func TestHourPrecedence(t *testing.T) {
 	}
 	measure(2.7) // corrected
 	obs, _ = s.Observations(ctx, "knmi:260", at.Add(-time.Hour), at)
-	if len(obs) != 1 || obs[0].Origin != OriginMeasured || *obs[0].TempC != 2.7 || len(changed) != 2 {
-		t.Fatalf("after measuring %+v %v", obs, changed)
-	}
-}
-
-// The as-of reader refuses later data, and a forecast as of a moment is the
-// same whether or not later revisions and observations are stored.
-func TestReaderAsOf(t *testing.T) {
-	st := openStore(t)
-	clock := &testClock{time.Date(2026, 12, 10, 6, 0, 0, 0, time.UTC)}
-	s := &Service{Store: st, Log: slog.New(slog.DiscardHandler), Loc: time.UTC, Now: clock.now}
-	ctx := context.Background()
-	save := func(temp float64) {
-		var hours []Hour
-		for i := 0; i < 48; i++ {
-			hours = append(hours, Hour{ValidAt: clock.t.Truncate(time.Hour).Add(time.Duration(i) * time.Hour), TempC: fptr(temp + float64(i)/10)})
-		}
-		if _, err := s.saveForecast(ctx, &Forecast{Location: "knmi:260", Source: SourceOpenMeteo, IssuedAt: clock.t, FetchedAt: clock.t, Hours: hours}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	save(5)
-	asOf := clock.t.Add(30 * time.Minute)
-	r := AsOf(s, asOf)
-	before, err := r.ForecastAsOf(ctx, "knmi:260", time.Time{})
-	if err != nil || before == nil {
-		t.Fatal(err)
-	}
-	clock.add(time.Hour)
-	save(9)
-	s.saveObs(ctx, "knmi:260", []Obs{{At: asOf.Add(time.Hour), TempC: fptr(1), Origin: OriginMeasured, Source: SourceKDP}})
-	after, err := r.ForecastAsOf(ctx, "knmi:260", asOf)
-	if err != nil || asJSON(t, after) != asJSON(t, before) {
-		t.Fatalf("not the same:\n%s\n%s", asJSON(t, before), asJSON(t, after))
-	}
-	if _, err := r.ForecastAsOf(ctx, "knmi:260", asOf.Add(time.Second)); !errors.Is(err, ErrAfterAsOf) {
-		t.Fatalf("later forecast: %v", err)
-	}
-	if _, err := r.Observations(ctx, "knmi:260", asOf.Add(-time.Hour), asOf.Add(time.Hour)); !errors.Is(err, ErrAfterAsOf) {
-		t.Fatalf("later observations: %v", err)
-	}
-	if obs, err := r.Observations(ctx, "knmi:260", asOf.Add(-time.Hour), asOf); err != nil || len(obs) != 0 {
-		t.Fatalf("observations up to as-of: %v %v", obs, err)
-	}
-	if _, err := r.ForecastErrors(ctx, "knmi:260", asOf.Add(time.Hour), 24*time.Hour); !errors.Is(err, ErrAfterAsOf) {
-		t.Fatalf("later errors: %v", err)
-	}
-}
-
-func asJSON(t *testing.T, v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
-// The forecast error is measured per lead time from stored revisions
-// against measured hours only.
-func TestForecastErrors(t *testing.T) {
-	st := openStore(t)
-	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	// the measurements are stored at as-of: a pair needs both known then
-	s := &Service{Store: st, Log: slog.New(slog.DiscardHandler), Loc: time.UTC, Now: func() time.Time { return t0.Add(30 * time.Hour) }}
-	ctx := context.Background()
-	var hours []Hour
-	for i := 0; i < 48; i++ {
-		hours = append(hours, Hour{ValidAt: t0.Add(time.Duration(i) * time.Hour), TempC: fptr(10 + float64(i/24))}) // day 2 one degree off
-	}
-	if _, err := s.saveForecast(ctx, &Forecast{Location: "knmi:260", Source: SourceOpenMeteo, IssuedAt: t0, FetchedAt: t0, Hours: hours}); err != nil {
-		t.Fatal(err)
-	}
-	var obs []Obs
-	for i := 0; i < 48; i++ {
-		obs = append(obs, Obs{At: t0.Add(time.Duration(i) * time.Hour), TempC: fptr(10), Origin: OriginMeasured, Source: SourceKDP})
-	}
-	obs = append(obs, Obs{At: t0.Add(50 * time.Hour), TempC: fptr(0), Origin: OriginModel, Source: SourceOpenMeteo})
-	s.saveObs(ctx, "knmi:260", obs)
-	e, err := s.ForecastErrors(ctx, "knmi:260", t0.Add(30*time.Hour), 7*24*time.Hour)
-	if err != nil || len(e) != 4 {
-		t.Fatal(e, err)
-	}
-	if e[0].N != 6 || e[0].MAE != 0 || e[2].N != 12 || e[3].N != 7 || e[3].MAE != 1 || e[3].Bias != 1 || e[3].P90 != 1 {
-		t.Fatalf("%+v", e)
+	if len(obs) != 1 || obs[0].Origin != OriginMeasured || *obs[0].TempC != 2.7 {
+		t.Fatalf("after measuring %+v", obs)
 	}
 }

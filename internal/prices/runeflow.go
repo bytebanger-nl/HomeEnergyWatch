@@ -169,7 +169,7 @@ func (s *RuneFlow) download(ctx context.Context, ext string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 }
 
-// RuneFlow has one writer. Advice requests only read immutable snapshots.
+// RuneFlow has one writer. Requests only read immutable snapshots.
 type RuneFlow struct {
 	HTTP     *http.Client
 	Store    *store.Store

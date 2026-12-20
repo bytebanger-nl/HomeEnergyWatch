@@ -2,11 +2,9 @@ package costs
 
 import (
 	"context"
-	"math"
 	"sort"
 	"time"
 
-	"github.com/bytebanger-nl/homeenergywatch/internal/history"
 	"github.com/bytebanger-nl/homeenergywatch/internal/prices"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
 )
@@ -15,229 +13,22 @@ import (
 // of the measurements and of the dynamic prices.
 const SlotStep = 15 * time.Minute
 
-// slot is one quarter hour of a PriceSet: the contract that applies, and the
-// net-metering position of the year (cumulative import and export) before it,
-// from the measured history. unsure: that position is not fully measured
-// since 1 January (a missing or partial quarter hour came before it).
+// slot is one quarter hour of a PriceSet: the contract that applies, and
+// whether its price comes from the forecast (with the forecast's band).
 type slot struct {
-	start      time.Time
-	contract   *Contract
-	year       int
-	cumI, cumE float64
-	unsure     bool
-	forecast   bool
-	band       *[2]float64
+	contract *Contract
+	forecast bool
+	band     *[2]float64
 }
 
-// PriceSet is the energy prices of [From, To) of one meter, read in one
-// snapshot. Every run a caller compares is priced from this set, through the
-// same quarter() rules as the cost overview.
+// PriceSet is the electricity market prices of [From, To) with the contract
+// of each quarter hour, read in one snapshot: what the dashboard tariffs
+// price through the same quarter() rules as the cost overview.
 type PriceSet struct {
 	From, To time.Time
 	slots    []slot
 	power    []store.MarketPrice
 	loc      *time.Location
-	// importOnly: the caller states the meter takes power from the grid only
-	// (no own generation or storage), also in the quarters that were not
-	// measured. Without that statement a run's cost rests on future export
-	// that is not known, so it is conditional (see conditional).
-	importOnly bool
-	gas        func(t time.Time) (float64, bool)
-}
-
-// Run is the cost of one run as a whole scenario: the energy per quarter hour
-// from its start, priced with the net-metering position that run creates. EUR
-// is the electricity cost of the run (supply, tax, VAT, less the feed-in
-// credit and netting), without fixed costs.
-type Run struct {
-	EUR float64
-	// Known: every quarter hour that uses energy has a known price.
-	Known bool
-	// Netted: part of the energy is netted against this year's feed-in.
-	Netted bool
-	// Conditional: the cost rests on something not known yet: the feed-in and
-	// own generation that come after the moment of the run, unless the caller
-	// stated the meter is import-only; and, before 2027, a netting position
-	// that is not fully measured and could still change the netting (see
-	// PriceSet.conditional). Not a final cost.
-	Conditional bool
-}
-
-// QuarterPrice is what one more kWh imported costs in one quarter hour, given
-// the meter's real net-metering position there.
-type QuarterPrice struct {
-	Forecast   bool
-	Band       *[2]float64
-	ImportEUR  float64 // all-in contract tariff before individual netting
-	Start      time.Time
-	Contract   string // the contract that applies (empty without one)
-	ContractID int64
-	Dynamic    bool    // the contract follows the market price
-	EURPerKWh  float64 // for one extra kWh, incl. VAT
-	Known      bool    // the price of that quarter hour is known
-}
-
-// PriceSet reads the inputs of the meter deviceID once and returns the
-// energy prices of [from, to). importOnly states that the meter takes power
-// from the grid only (see PriceSet.importOnly). Water has no energy prices: the
-// set is empty.
-func (c *Calculator) PriceSet(ctx context.Context, deviceID string, from, to time.Time, importOnly bool) (PriceSet, error) {
-	set := PriceSet{From: from, To: to, importOnly: importOnly}
-	if c.water() || !to.After(from) {
-		return set, nil
-	}
-	in, err := c.load(ctx, deviceID, from, to)
-	if err != nil {
-		return set, err
-	}
-	loc := c.loc()
-	set.loc, set.power = loc, in.power
-	set.slots = netWalk(in, from, to, loc)
-	set.gas = func(t time.Time) (float64, bool) {
-		contract := in.timeline.At(t.In(loc).Format(dateLayout))
-		if contract == nil {
-			return 0, false
-		}
-		return gasUnit(t, contract, in.gas, loc)
-	}
-	return set, nil
-}
-
-// netWalk goes through the quarter hours from 1 January to to, applying each
-// measured quarter to the net-metering position, and records the position
-// before every quarter hour from from on. Quarters that were not measured
-// completely make the position of their year unsure from there on.
-func netWalk(in *inputs, from, to time.Time, loc *time.Location) []slot {
-	measured := make(map[int64]store.Quarter, len(in.quarters))
-	for _, q := range in.quarters {
-		measured[q.Start.Unix()] = q
-	}
-	out := make([]slot, 0, max(0, int(to.Sub(from)/SlotStep)))
-	year := -1
-	var cumI, cumE float64
-	unsure := false
-	for t := floor(from, BucketYear, loc); t.Before(to); t = t.Add(SlotStep) {
-		if y := t.In(loc).Year(); y != year {
-			year, cumI, cumE, unsure = y, 0, 0, false // net metering runs per calendar year
-		}
-		q, ok := measured[t.Unix()]
-		contract := in.timeline.At(t.In(loc).Format(dateLayout))
-		if !t.Before(from) {
-			out = append(out, slot{start: t, contract: contract, year: year, cumI: cumI, cumE: cumE, unsure: unsure})
-		} else if !ok || q.Quality != history.QualityComplete {
-			unsure = true // history that is not measured completely
-		}
-		if ok {
-			cumI, cumE = quarter(&Bucket{}, q, contract, in.power, in.gas, cumI, cumE, loc, 0)
-		}
-	}
-	return out
-}
-
-// Quarters returns the quarter hours of [From, To), each with the price of one
-// extra kWh there.
-func (s PriceSet) Quarters() []QuarterPrice {
-	out := make([]QuarterPrice, 0, len(s.slots))
-	for i := range s.slots {
-		sl := &s.slots[i]
-		qp := QuarterPrice{Start: sl.start, Forecast: sl.forecast, Band: sl.band}
-		if sl.contract != nil {
-			qp.Contract, qp.ContractID, qp.Dynamic = sl.contract.Name, sl.contract.ID, sl.contract.Type == TypeDynamic
-		}
-		r := s.runAt(i, []float64{1})
-		qp.EURPerKWh, qp.Known = r.EUR, r.Known
-		qp.ImportEUR = r.EUR
-		if r.Netted {
-			qp.ImportEUR, _ = importUnit(sl.start, sl.contract, s.power, s.loc)
-		}
-		out = append(out, qp)
-	}
-	return out
-}
-
-// Gas returns the all-in price of one m³ of gas at t (as GasUnitPrices), for
-// t in [From, To).
-func (s PriceSet) Gas(t time.Time) (float64, bool) {
-	if s.gas == nil || t.Before(s.From) || !t.Before(s.To) {
-		return 0, false
-	}
-	return s.gas(t)
-}
-
-// Run prices a run that starts at start (a quarter hour of the set) and uses
-// kwh[j] in its j-th quarter hour, as one scenario. false when the run does not
-// lie inside the set.
-func (s PriceSet) Run(start time.Time, kwh []float64) (Run, bool) {
-	if start.Before(s.From) || len(kwh) == 0 {
-		return Run{}, false
-	}
-	d := start.Sub(s.From)
-	if d%SlotStep != 0 {
-		return Run{}, false
-	}
-	i := int(d / SlotStep)
-	if i+len(kwh) > len(s.slots) {
-		return Run{}, false
-	}
-	return s.runAt(i, kwh), true
-}
-
-// runAt prices kwh from slot i on. The net-metering position is carried from
-// quarter hour to quarter hour, so each quarter's netting sees the energy of
-// the quarters before it in the run; at a new calendar year the position is
-// the one the set holds for that year.
-func (s PriceSet) runAt(i int, kwh []float64) Run {
-	r := Run{Known: true}
-	var cumI, cumE float64
-	year := -1
-	for j, x := range kwh {
-		sl := &s.slots[i+j]
-		if sl.year != year {
-			cumI, cumE, year = sl.cumI, sl.cumE, sl.year
-		}
-		if x == 0 {
-			continue
-		}
-		q := store.Quarter{Start: sl.start}
-		imp := x
-		q.ImportKWh = &imp
-		var b Bucket
-		if sl.contract == nil {
-			r.Known = false
-			continue
-		}
-		n0 := math.Min(cumI, cumE)
-		nI, nE := quarter(&b, q, sl.contract, s.power, nil, cumI, cumE, s.loc, 0)
-		if b.Missing.Prices > 0 {
-			r.Known = false
-		}
-		r.EUR += electricityNet(&b)
-		if sl.year < NettingEndsYear && math.Min(nI, nE) > n0 {
-			r.Netted = true
-		}
-		if s.conditional(sl, cumI, cumE) {
-			r.Conditional = true
-		}
-		cumI, cumE = nI, nE
-	}
-	return r
-}
-
-// conditional reports whether the cost of energy in slot sl, with the
-// netting position cumI/cumE before it, rests on something not known yet.
-//   - Without the import-only statement the feed-in after the run is unknown.
-//   - With it, the only unknown is an unmeasured netting position, and only
-//     while netting applies (before NettingEndsYear). Import-only means the
-//     quarters that were not measured had no export either, so the year's
-//     export is exactly the measured cumE, and only the import is too low.
-//     The netting room min(import, export) is then already exact when
-//     cumE <= cumI: more import does not change it. A meter that never
-//     exported (cumE 0) is final, however much history is missing.
-func (s PriceSet) conditional(sl *slot, cumI, cumE float64) bool {
-	if !s.importOnly {
-		return true
-	}
-	return sl.year < NettingEndsYear && sl.unsure && cumE > cumI
 }
 
 // electricityNet is the electricity part of a bucket's total: supply and tax
@@ -250,7 +41,7 @@ func electricityNet(b *Bucket) float64 {
 // at a moment under the contract of that day, all-in: market price or fixed
 // rate, supplier markup, energy tax and VAT. It ignores the net-metering
 // position (an extra kWh is priced as bought): the rules compare price
-// levels. Runs are priced by PriceSet.Run instead. Fixed costs are left out.
+// levels. Fixed costs are left out.
 type UnitPrices struct {
 	Forecast       bool
 	Band           *[2]float64
@@ -336,7 +127,7 @@ func importUnit(t time.Time, c *Contract, power []store.MarketPrice, loc *time.L
 	return electricityNet(&b), b.Missing.Prices == 0
 }
 
-// WithForecast makes a private advice snapshot. Never mutate the billing,
+// WithForecast makes a private forecast snapshot. Never mutate the billing,
 // history or automation inputs. Keep each complete projection as one hour.
 // For a partially published hour only fill its still missing quarters.
 func (s PriceSet) WithForecast(r *prices.Release, now time.Time) PriceSet {
@@ -344,7 +135,7 @@ func (s PriceSet) WithForecast(r *prices.Release, now time.Time) PriceSet {
 		return s
 	}
 	s.slots = append([]slot(nil), s.slots...)
-	// netWalk has consumed the preceding months. Only copy the advice horizon.
+	// Only copy the forecast horizon, never the earlier market prices.
 	first := sort.Search(len(s.power), func(i int) bool { return s.power[i].Start.Add(s.power[i].Duration).After(s.From.Truncate(time.Hour)) })
 	original := s.power[first:]
 	today, _ := prices.DayBounds(now)

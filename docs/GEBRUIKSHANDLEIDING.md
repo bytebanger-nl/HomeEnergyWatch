@@ -148,16 +148,15 @@ tarief of contract, dan blijft de prijs onbekend.
 - **Goedkoopste uur** geldt voor de gekozen periode bij een dynamisch
   stroomcontract. Bij een verwachte prijs staat er *voorspeld*.
 
-Staat de tegel **Energieadvies** op je dashboard en heb je onder
-**Energieadvies › Instellingen › Meter en contract** RuneFlow aangevinkt?
-Dan zie je bij een dynamisch contract ook voorlopige uurprijzen. De
+Staat onder **Instellingen › Energie › RuneFlow** de prijsverwachting aan
+(zie [RuneFlow](#runeflow))? Dan zie je bij een dynamisch contract ook voorlopige uurprijzen. De
 lichtblauwe arcering markeert voorspellingen. Tik op een balk of beweeg
 de muis erover voor de prijs en de indicatieve band, indien beschikbaar.
 In de kwartierweergave geldt dezelfde voorspelling voor vier kwartieren.
 
 Kies **Vandaag + morgen** voor het overzicht of een losse dag tot zeven
 dagen vooruit. Gepubliceerde tarieven vervangen de voorspellingen vanzelf.
-Verberg je Energieadvies of vink je RuneFlow uit, dan toont de grafiek
+Zet je RuneFlow uit, dan toont de grafiek
 alleen de bekende tarieven. Zonder prijzen voor morgen vult vandaag de
 hele grafiek. Ontbrekende uren tussen bekende prijzen blijven open.
 
@@ -195,9 +194,8 @@ rood), dan staat die bovenaan de tegel, met wanneer hij geldt. Kon de app de
 waarschuwingen niet ophalen, dan staat er *Waarschuwingen onbekend*: kijk
 dan bij twijfel op knmi.nl. De app maakt zelf nooit een waarschuwing.
 
-**Weer.** Open **Weer** in de hoofdnavigatie, tik op de weertegel of kies
-*Weer bekijken* bij Klimaatadvies. De pagina werkt ook zonder Energieadvies.
-Je ziet onder meer de
+**Weer.** Open **Weer** in de hoofdnavigatie of tik op de weertegel. Je ziet
+onder meer de
 neerslag van de komende 2 uur (een grafiek van de intensiteit in mm per uur,
 het totaal en de piek, de buien en droge perioden met begin en einde, en
 met *Per 5 minuten als tabel* de intensiteit en de hoeveelheid per 5
@@ -216,9 +214,7 @@ postcode en huisnummer worden niet bewaard. De verwachting, de
 waarschuwingen en de neerslag gelden dan voor je eigen omgeving. De app
 noemt het dichtstbijzijnde KNMI-station; met *Kies …* en *Opslaan* gebruik
 je dat voor de metingen. **Wissen** zet het weer terug op de locatie van het
-station. Wat de klimaatzones geleerd hebben blijft staan als je je eigen
-locatie zet, wijzigt of wist; alleen een ander KNMI-station laat ze opnieuw
-leren. Daaronder kies je het
+station. Daaronder kies je het
 KNMI-station, zet je de weersverwachting, de waarschuwingen of de neerslag
 van de komende 2 uur aan of uit en
 zie je wanneer het weer voor het laatst ververst is. **Nu verversen** haalt
@@ -516,343 +512,6 @@ kosten.
 
 Een scenario is een terugblik met je echte verbruik; het telt nooit mee in je
 kosten of voorschot.
-
-### Energieadvies
-
-Wanneer draait een apparaat het goedkoopst? Open **Energieadvies** (de tegel op
-het dashboard of `#/advies`). Links staan vier onderdelen: **Adviezen**,
-**Klimaatadvies**, **Apparaten en profielen** en **Instellingen**. Op de
-telefoon kies je eerst het onderdeel; *‹ Energieadvies* brengt je terug.
-
-![Energieadvies: het advies per apparaat voor vandaag of morgen](img/handleiding/advies-adviezen.png)
-
-#### Apparaten en profielen
-
-Voeg per apparaat een profiel toe met **+ Apparaat toevoegen**: kies het soort
-apparaat (wasmachine, droger, vaatwasser, airco, boiler of overig) en waar het
-op zit.
-
-- **Een eigen meter** (een stekker of kWh-meter waar alleen dit apparaat op
-  zit): de app leert dan zelf hoeveel energie een keer draaien kost, hoe lang
-  het duurt, hoe vaak en op welke dagen en uren je het meestal gebruikt. Kies je
-  een meter met historie, dan zegt het formulier sinds wanneer die meet; na het
-  opslaan vult de app de waarden binnen een paar seconden zelf in uit (het
-  laatste jaar van) die metingen. De velden in het formulier zijn alleen voor
-  een eigen waarde; laat ze leeg om alles uit de metingen te halen. Vink
-  *Gedeelde meter* aan als er meer apparaten op dezelfde meter zitten; de app
-  gebruikt die meting dan niet en leert het patroon alleen uit je registraties.
-- **Geen meter**: vul zelf de energie per keer in (of het vermogen en de duur,
-  niet allebei) en eventueel hoe vaak en wanneer. Weet je de energie niet, dan
-  laat *Typische waarde tonen* de gangbare bandbreedte voor dat soort apparaat
-  zien. Pas als je op *Gebruik als schatting* klikt, rekent de app daarmee; het
-  profiel toont die waarde dan als *standaard geschat*, niet als meting.
-
-Bij een airco of andere verwarming of koeling leert de app het verbruik per dag
-en hoe dat met de buitentemperatuur meegaat. Daarvoor geeft het geen
-verschuifadvies. Heb je de airco ook als plugin gekoppeld, kies dan bij
-*Activiteit uit airco-plugin* welk apparaat het is: de app neemt dan de
-aan/uit-tijden en of hij verwarmde of koelde uit de airco. Dat zijn tijden,
-geen energiemeting. Is er in de plugin een stekker of meter aan de airco
-gekoppeld, dan stelt het formulier voor die als energiemeter te gebruiken.
-Zonder meter vul je het gemiddelde vermogen in; de app rekent dat maal de
-aan-uren uit de airco. Dat blijft een aanname (*opgegeven vermogen*).
-
-![De lijst met apparaten: status, betrouwbaarheid en de voortgang van het leren](img/handleiding/advies-apparaten.png)
-
-Een apparaat dat nog leert, toont hoeveel bruikbare cycli (of gemeten dagen) er
-al zijn en hoeveel er minstens nodig zijn. De status zegt waar de waarden
-vandaan komen: *Automatisch* (geleerd), *In opbouw*, *Handmatig* of *Gemengd*;
-eronder staat hoe zeker ze zijn: *Betrouwbaar*, *Redelijk* of *Aanname* (zonder
-meter). *Wordt opnieuw geanalyseerd* betekent dat de app opnieuw begint,
-bijvoorbeeld na een andere meter of een ander type, gewijzigde
-gebruiksmomenten of *Opnieuw analyseren*; tot de analyse klaar is, toont het
-profiel geen oude geleerde waarden.
-
-Kwam een apparaat uit je oude energieadvies, dan staat er soms *Uit oud
-profiel overgenomen — controleer* bij. Op het profiel staat dan welke oude
-waarden geen vaste plek kregen en waarom. Vul ze onder **Aanpassen** in en sla
-op, of kies *Gezien, melding sluiten*.
-
-Het **profiel** van een apparaat laat zien:
-
-- de belangrijkste waarden en een weekpatroon (dag × uur): donkerder is vaker,
-  gearceerd betekent *onbekend (niet gemeten)*, iets anders dan *gemeten, geen
-  gebruik*. Een rondje is een start die je zelf registreerde zonder meting;
-- het verbruik per maand, met een gestreepte staaf voor een maand die niet
-  helemaal gemeten is en een stippellijn voor een maand met alleen
-  registraties (*geen meting*);
-- waarden die alleen uit je registraties komen, zijn een ondergrens: *minstens
-  2× per week (alleen uit registraties)*, met *Aanname · laag* als
-  betrouwbaarheid. Een registratie bewijst dat je het apparaat gebruikte, niet
-  dat je het op andere momenten niet gebruikte;
-- bij verwarming en koeling het verbruik per dag naast de buitentemperatuur;
-  met een airco-plugin ook per moment of hij verwarmde of koelde, hoeveel uur
-  hij per dag en per week aan stond, en de temperatuurrelatie apart voor
-  verwarmen en koelen;
-- per waarde de herkomst (gemeten, handmatig, standaard) en de betrouwbaarheid.
-  Leert de app iets anders dan een vastgezette eigen waarde, dan staat dat
-  eronder (*automatisch: …*). **Vastzetten** houdt een waarde vast; **Terug
-  naar automatisch** laat de app hem weer leren;
-- *Hoe wordt dit berekend?*: welke periode, hoeveel cycli wegvielen door
-  meetgaten en welke regel een cyclus afbakent;
-- de **gebruiksmomenten**. Bij een gemeten moment kies je *Klopt* of *Klopt
-  niet*, *Corrigeren*, of onder ⋯ *Splitsen* en *Samenvoegen met vorige* (als
-  ze samen binnen een etmaal vallen). Een samengevoegd moment staat er nog met
-  *samengevoegd met …* en telt verder mee in het andere moment. Met
-  **Gebruik registreren** voeg je zelf een keer gebruik toe, bijvoorbeeld als
-  het apparaat geen meter heeft.
-
-![Het profiel van een apparaat met weekpatroon, maanden en waarden](img/handleiding/advies-profiel.png)
-
-Met ⋯ bovenaan het profiel pauzeer je het leren, laat je de app opnieuw
-analyseren of wis je de leerhistorie. Je eigen, vastgezette waarden blijven
-daarbij staan, tenzij je bij het wissen *Handmatige waarden en registraties
-bewaren* uitvinkt. **Aanpassen** opent het
-formulier; daar stel je ook in wanneer het apparaat mag draaien (tot vier
-tijdvensters, stille uren, uiterlijk klaar om) en of je een melding wilt.
-
-![Een apparaat aanpassen: soort, meter, waarden en wanneer het mag draaien](img/handleiding/advies-bewerken.png)
-
-#### Adviezen
-
-Kies **Vandaag** of **Morgen**. Voor een weekoverzicht zet je onder
-**Energieadvies › Instellingen › Meter en contract** de stroomprijsverwachting
-van RuneFlow aan en kies je **Opslaan**. Het ophalen kan een minuut duren.
-De bron is gratis voor privégebruik. Voor commercieel gebruik is een
-[licentie](https://runeflow.eu/docs/) nodig.
-
-Bij voldoende prijsdekking kies je direct uit vandaag en de zeven
-volgende kalenderdagen. De prijsverwachting blijft bruikbaar
-tot maximaal zestien uur na aanmaak. Dat is een voorlopige grens van HEW.
-De laatste controle kan recenter zijn dan het model. Bij een storing blijft
-de vorige versie binnen die grens bruikbaar zolang er uren beschikbaar zijn.
-
-De dagknoppen tonen de gemiddelde afnameprijs in €/kWh over de beschikbare
-kwartieren. Open een dag voor het voordeligste volledige klokuur en de
-uurprijzen. **Gemengd** betekent dat een deel van de prijzen bevestigd is.
-**Voorlopig** betekent dat het advies nog kan veranderen. De band bij een
-voorspelling geeft een indicatie van de onzekerheid. Controleer het advies
-opnieuw zodra de marktprijzen zijn gepubliceerd. Alleen dan kan een advies
-op bevestigde prijzen berusten. Je tijdvensters, stille uren en uiterste
-eindtijden blijven gelden. Een dag kiezen geeft geen toestemming om een
-apparaat te starten.
-
-Bij **Klimaatadvies** zie je ook de verwarmingstarieven voor de week.
-Zonder bekend gastarief of ingestelde aannames ontbreekt de vergelijking.
-Het comfortadvies zelf blijft binnen de komende 24 uur. Onder **Kwaliteit
-van de voorspellingen** bij Adviezen zie je per dag vooruit de gemiddelde
-absolute fout (MAE), de gemiddelde afwijking (bias) en het aantal vergeleken
-uren. De dekking geeft aan hoeveel van de meetbare uren een voorspelling
-hadden. Al bekende en te laat ontvangen uren vallen erbuiten. Een voorspelling
-kan nog wachten op een marktprijs. Ontbreekt na afloop de volledige marktprijs,
-dan zie je dat apart. Wacht met conclusies tot er voldoende vergelijkingen zijn.
-
-Elk apparaat dat je volgt staat er altijd,
-ook als er niets te verschuiven valt, met:
-
-- **Gebruikelijk**: wanneer je het die dag meestal start (geleerd uit het
-  weekpatroon), en wat een run dan kost;
-- **Vroegst** (alleen zonder vaste gebruikelijke tijd): het eerste moment dat
-  binnen je voorwaarden past, *ter vergelijking*. Dat is geen startadvies;
-- **Advies**: wanneer je het het beste start, met de geschatte kosten en de
-  **duur**. Het venster omvat de hele run, naar boven afgerond op kwartieren;
-  is het langer dan de duur zelf, dan staat er *duurt tot ca. … (ruim
-  genomen)*;
-- de **conclusie**: *€ 0,17 goedkoper* als verschuiven loont, of *Geen
-  verschuiving nodig*. Dan is je gebruikelijke tijd het advies. Zonder vaste
-  tijd heet dat *Geen duidelijk goedkoper moment*: je kiest zelf. Is een ander
-  moment net iets goedkoper, maar minder dan je minimale besparing, dan zegt
-  *Waarom* dat, en blijft niet verschuiven het advies;
-- **Waarom**, **Patroon**, **Onzekerheid** en **Bron**: de reden, je
-  vaakste moment van de week en de gebruikelijke start op de gekozen dag, de bandbreedte van de besparing en waar de cijfers
-  vandaan komen (*verbruik geleerd*, *handmatig* of *geschat*; *tijd geleerd* of
-  *geen vaste tijd*).
-
-Is er geen advies, dan staat er waarom, zonder verzonnen tijd of bedrag:
-
-- *Normaal niet op zaterdag*: volgens je weekpatroon gebruik je het apparaat
-  die dag niet, dus de app raadt niet aan het aan te zetten;
-- *vandaag voorbij* bij Gebruikelijk: je gebruikelijke tijd is al geweest.
-  Draai je het vandaag toch nog, dan staat erbij vanaf wanneer (*Nog
-  mogelijk*);
-- *Voorlopig € … goedkoper*: met de prijzen die al bekend zijn, is een ander
-  moment in elk scenario minstens je minimale besparing goedkoper. Dat staat
-  als advies, maar het kan nog goedkoper worden zodra alle prijzen van die
-  dag bekend zijn (geen melding). Is de besparing niet in elk scenario zeker,
-  dan staat het andere moment er alleen bij als *mogelijk goedkoper*;
-- *Verschuiven staat uit*: geen advies, maar je gebruikelijke tijd (met de
-  kosten als die bekend zijn) blijft zichtbaar;
-- *Gebruikelijke tijd valt buiten je voorwaarden* of *Prijs gebruikelijke
-  tijd nog onbekend*: dan staat er het vroegst mogelijke moment ter
-  vergelijking, met de reden;
-- *Prijzen nog niet bekend*: de prijzen voor morgen komen meestal na 13:00.
-  Zijn ze maar voor een deel bekend, dan staat bovenaan tot wanneer;
-- *Profiel in opbouw* of *Te weinig gegevens*: met de voortgang van het leren;
-- *Geen verschuifadvies* bij continu of variabel gebruik, zoals een airco.
-
-![Adviezen op de telefoon: per apparaat gebruikelijk, advies, duur, besparing en waarom](img/handleiding/advies-adviezen-telefoon.png)
-
-- Een advies met **voorlopig** of **scenario** erbij is nog niet zeker.
-  Voorlopig betekent dat niet alle prijzen voor een andere start bekend zijn.
-  Een scenario betekent dat de kosten afhangen van teruglevering die nog niet
-  bekend is; vink onder **Instellingen** *Alleen stroom van het net* aan als
-  dat voor je meter geldt, dan worden de bedragen definitief. Op een scenario
-  verschuif je niet.
-- Een venster dat al begonnen is of na *geldig tot* ligt, wordt niet als
-  actueel getoond.
-- Met de knoppen onder een advies laat je weten wat je ermee deed
-  (*Relevant*, *Niet relevant*, *Gepland*, *Uitgevoerd*).
-- Zit het apparaat op een schakelbare stekker, dan maakt
-  **Conceptautomatisering** een automatisering die de stekker op het
-  adviesmoment aanzet. Die is nog niet opgeslagen: controleer hem eerst. Een
-  apparaat start daar alleen van als het klaarstaat en na stroomuitval doorgaat.
-
-Het advies stuurt zelf niets aan: je zet het apparaat zelf aan.
-
-Op het dashboard laat de tegel *Energieadvies* hetzelfde advies kort zien: per
-apparaat een regel met de conclusie, de gebruikelijke en de geadviseerde tijd
-met de kosten, en hoe betrouwbaar het profiel is. Met **Vandaag** en
-**Morgen** wissel je van dag. Volg je meer dan vier apparaten, dan klap je de
-rest open onder *Nog … apparaten*. Daaronder staat per klimaatzone het advies
-of de prognose.
-
-![De tegel Energieadvies op het dashboard: per apparaat de gebruikelijke en de geadviseerde tijd](img/handleiding/advies-tegel.png)
-
-![De tegel Energieadvies op de telefoon](img/handleiding/advies-tegel-telefoon.png)
-
-Hoeft geen enkel apparaat te verschuiven, dan staan ze er toch allemaal, elk
-met zijn eigen conclusie:
-
-![De tegel Energieadvies zonder verschuiving: elk apparaat met zijn tijd en kosten](img/handleiding/advies-tegel-geen-verschuiving.png)
-
-#### Instellingen
-
-- **Leren**: met *Automatisch leren voor nieuwe apparaten met een meter* leert
-  een nieuw apparaat met een stekker of kWh-meter vanzelf. Zet je dit uit, dan
-  begint een nieuw apparaat met het leren op pauze. Per apparaat pauzeer of
-  hervat je het leren via ⋯ op zijn profiel; je eigen, handmatige waarden
-  blijven altijd staan.
-- **Meldingen**: *Melding bij een advies* is de standaard voor een nieuw
-  apparaat (uit, tenzij je hem aanzet), net als de **Minimale besparing**: een
-  verschuiving die minder oplevert, wordt niet geadviseerd. Per apparaat pas je
-  beide aan onder **Aanpassen**; de lijst *Per apparaat* laat zien wat elk
-  apparaat nu heeft. Je krijgt hooguit één melding per apparaat per dag,
-  alleen voor een zeker advies, ongeveer twee uur voor de goedkoopste start.
-- **Meter en contract**: de P1-meter voor de prijsberekening (alleen nodig bij
-  meer dan één) en *Alleen stroom van het net*.
-- **Comfort per zone**: de gewenste temperaturen en grenzen van elke
-  klimaatzone (zie [Klimaatadvies](#klimaatadvies)).
-- **Verwarming**: vergelijk gas met een warmtepomp. Dat is een scenario bij een
-  gelijkmatige warmtevraag, geen advies voor vandaag. Je vult daarvoor je eigen
-  aannames in.
-
-![Instellingen van Energieadvies: leren en meldingen](img/handleiding/advies-instellingen.png)
-
-#### Klimaatadvies
-
-Hoe warm is een kamer straks, hoe lang duurt opwarmen en kan het goedkoper?
-Daarvoor leert de app per **zone** (een ruimte met een temperatuursensor en
-de airco, radiator of CV die haar verwarmt of koelt) hoe snel ze opwarmt en
-afkoelt. Met de weersverwachting en de stroomprijzen per kwartier maakt hij
-daaruit een prognose bij je eigen schema, en waar het loont een advies om
-eerder of later te starten. De app stuurt niets aan: je zet de airco of
-verwarming zelf aan of past je eigen schema aan.
-
-**Zones.** Onder **Apparaten en profielen** staat onder je apparaten de lijst
-*Ruimtes en zones*. De app stelt zones voor uit je koppelingen (een airco met
-een kamersensor, een tado-zone, een radiator); met *Overnemen* of **Zone
-toevoegen** kies je de naam, de temperatuursensor van de ruimte en de bronnen.
-Een gekoppelde externe sensor (bijvoorbeeld tado) gaat voor de eigen sensor
-van de airco; de retourlucht van een airco meet tijdens verwarmen te hoog en
-geeft geen stellig advies. De CV is één bron voor de hele woning: kies *CV
-zonder meting* als je de ketel niet meet (bijvoorbeeld bij collectieve
-verwarming); hij telt dan alleen als achtergrondwarmte, zonder kosten. Zijn
-twee zones open met elkaar verbonden (trap, open deur), vink dan *Gekoppeld
-met een andere zone* aan: het advies blijft dan indicatief.
-
-**Thermisch profiel.** Klik op een zone voor wat de app leerde: hoe snel de
-kamer zonder verwarming afkoelt, hoeveel elke bron haar na 30 minuten, 1 uur
-en 2 uur opwarmt, de naloop na uitzetten en (alleen met een eigen meter) de
-energie per graad en per uur. Per waarde zie je de herkomst (*gemeten*,
-*handmatig*, *in opbouw*), de betrouwbaarheid en de spreiding. Zolang er minder
-dan vijf bruikbare momenten zijn, staat er hoeveel er al gezien zijn.
-**Vastzetten** houdt een waarde vast, **Eigen waarde** vult zelf een aanname
-in; met ⋯ pauzeer je het leren, laat je opnieuw analyseren of wis je wat
-geleerd is (je eigen waarden blijven staan, tenzij je dat uitvinkt).
-*Modelkwaliteit* vergelijkt de prognose met eenvoudige voorspellingen
-("gelijk blijven", "zelfde uur gisteren"); waar het model niet beter is,
-toont de app geen lijn. *Leerkwaliteit* rekent eerdere prognoses na tegen wat
-er werkelijk gemeten is; percentages verschijnen pas na 30 nagerekende
-prognoses.
-
-![Het thermisch profiel van een zone: waarden met herkomst en betrouwbaarheid](img/handleiding/advies-zone-profiel.png)
-
-**Comfort.** Onder **Instellingen** › *Comfort per zone* stel je per zone de
-gewenste temperatuur per tijdvak in (bijvoorbeeld ma–vr 07:00 20 °C en 22:30
-16 °C), de bandbreedte, een nachtminimum, een maximum bij koelen, perioden
-dat je weg bent en hoeveel eerder of later een bron mag starten. Zonder
-flexibiliteit is er alleen een prognose, geen advies. Met **Voorstel uit mijn
-apparaten** stelt de app een schema voor uit wat je airco, radiator of
-thermostaat in de laatste 4 weken meestal deed (werkdagen en het weekend apart,
-met op hoeveel dagen het zo was; *uit* wordt je nachtminimum). Pas na
-**Overnemen** en **Opslaan** wordt het je schema; controleer het eerst, want
-de stand van een apparaat is niet altijd wat je wilt. De app verandert je
-comfortgrenzen nooit zelf.
-
-![Comfort per zone: tijdvakken, grenzen en flexibiliteit](img/handleiding/advies-comfort.png)
-
-**Het advies.** Onder **Klimaatadvies** kies je de zone. Bovenaan staan de
-temperatuur binnen nu (met waar die vandaan komt: een externe kamersensor, de
-sensor in het apparaat of de retourlucht van de airco), buiten nu, de volgende
-gewenste temperatuur en hoe ver het profiel is. Daaronder:
-
-- **een advies**, bijvoorbeeld *Airco morgen 02:45 aanzetten in plaats van
-  04:15*, met het verwachte voordeel en het bedrag in het *conservatieve
-  scenario* (trage opwarming, kouder weer). Dat is een scenario, geen kans.
-  *Indicatief* betekent dat alleen het middenscenario het doel haalt;
-- of **Geen besparingsadvies, wel prognose**: de verwachte temperatuur op het
-  doel, de opwarmtijd, de energie en de verwachte kosten met je eigen schema,
-  met de reden waarom eerder of later starten niet loont. Wat niet
-  betrouwbaar te zeggen is, staat er als *onbekend* met de reden;
-- de tabel met de strategieën (je eigen schema, het advies en per soort het
-  beste alternatief; *Alle vergeleken startmomenten* toont ze allemaal; de CV
-  wordt niet vergeleken zolang zijn gas niet per graad gemeten is), hoe lang
-  het advies geldt, het risico en de betrouwbaarheid van het profiel
-  (*Betrouwbaarheid redelijk*);
-- drie grafieken onder elkaar op dezelfde tijdas: de buitenverwachting, de
-  stroomprijs per kwartier (gekleurd waar je eigen schema of het advies
-  verwarmt; een negatieve prijs staat onder de lijn van € 0, een onbekende
-  blijft leeg; heb je een CV, dan staat erbij waarom de gasprijs er niet in
-  staat) en binnen: de verwachte temperatuur met je eigen schema en met het
-  advies (gestreept), de band tussen het conservatieve en het gunstige
-  scenario, de comfortband op het doel, het nachtminimum en de gemeten
-  temperatuur nu (doorgetrokken). Is het model voor de zone nog niet beter
-  dan een eenvoudige voorspelling, dan blijft de binnenlijn leeg met de
-  reden erbij en is de temperatuur op het doel *onbekend*; de energie en de
-  kosten staan er wel.
-
-Rust de energie op een waarde die je zelf invulde (en nog niet op wat de
-app leerde), dan staat er *op basis van jouw aanname* bij. Hangen de kosten
-af van teruglevering die nog niet bekend is, dan is het advies hoogstens
-*indicatief*. Dat geldt ook als de naloop van een bron (een airco die na
-het uitzetten nog even doorblaast) samenvalt met een andere bron die aan
-staat, zoals de CV: die combinatie heeft de app nooit zo gemeten. Komt de temperatuur van een zone alleen van de retourlucht van
-de airco, dan staat er *Geen klimaatadvies mogelijk* met het label *Sensor
-niet representatief*: koppel dan een kamersensor.
-
-Bedragen zijn altijd *verwacht*: een verwacht voordeel is geen besparing. Wat
-je werkelijk deed en verbruikte, zie je achteraf bij het profiel
-(*gerealiseerd* alleen als je het advies volgde en het gemeten is). Is de
-weersverwachting niet actueel, dan geeft de app geen klimaatadvies; de andere
-adviezen blijven geldig.
-
-![Klimaatadvies: geen besparingsadvies, wel een prognose met energie, kosten en de strategieën](img/handleiding/advies-klimaat.png)
-
-De tegel *Energieadvies* op het dashboard toont per zone een regel met het
-advies of de prognose, of dat de app nog leert.
-
-De uitgebreide uitleg staat in de referentie, [HANDLEIDING.md](HANDLEIDING.md)
-(sectie *Energieadvies*).
 
 ---
 
@@ -1382,6 +1041,48 @@ van de tellerstand, of vraagt hij het je.
 - **Gateway**: de versie, hoe vaak er wordt uitgelezen en de tijdzone.
 - **Beveiliging**: zet een wachtwoord op de app, met sessies per apparaat en
   API-tokens voor andere programma's.
+
+### RuneFlow
+
+![RuneFlow onder Instellingen: de schakelaar, de status van de prijsverwachting en de kwaliteitsmeting](img/handleiding/instellingen-runeflow.png)
+
+[RuneFlow](https://runeflow.eu/docs/) is een openbare verwachting van de
+Nederlandse stroomprijzen. Staat RuneFlow aan, dan toont de grafiek
+[Energieprijzen](#energieprijzen) op het dashboard bij een dynamisch
+stroomcontract ook voorlopige uurprijzen voor de uren waarvan de marktprijs
+nog niet bekend is, tot zeven dagen vooruit (D+7). Die voorspelde uren zijn
+lichtblauw gearceerd. Gepubliceerde marktprijzen vervangen de voorspellingen
+vanzelf.
+
+**Aanzetten.** Open **Instellingen › Energie › RuneFlow** en zet de
+schakelaar aan. Standaard staat RuneFlow uit. Het eerste ophalen kan een
+minuut duren. RuneFlow krijgt geen metergegevens, locatie of contract van je.
+Had je RuneFlow al aangezet in een eerdere versie, dan staat het hier
+vanzelf aan.
+
+**Licentie.** De bron is gratis voor privégebruik. Voor commercieel gebruik
+is een [licentie](https://runeflow.eu/docs/) nodig.
+
+**Status.** Onder de schakelaar zie je welke verwachting de app gebruikt:
+wanneer ze is gemaakt, wanneer de app voor het laatst controleerde en tot
+wanneer ze bruikbaar is. Een verwachting blijft bruikbaar tot maximaal
+zestien uur na aanmaak; dat is een voorlopige grens van HEW. De laatste
+controle kan recenter zijn dan het model. Bij een storing blijft de vorige
+versie binnen die grens bruikbaar zolang er uren beschikbaar zijn. Is ze
+verouderd, dan staat dat erbij en toont het dashboard alleen de bekende
+tarieven.
+
+**Kwaliteit van de voorspellingen.** Per dag vooruit zie je de gemiddelde
+absolute fout (MAE), de gemiddelde afwijking (bias) en het aantal vergeleken
+uren. De dekking geeft aan hoeveel van de meetbare uren een voorspelling
+hadden. Alleen uren die vóór de veiling voorspeld waren tellen mee; al
+bekende en te laat ontvangen uren vallen erbuiten. Een voorspelling kan nog
+wachten op een marktprijs. Ontbreekt na afloop de volledige marktprijs, dan
+zie je dat apart. Wacht met conclusies tot er voldoende vergelijkingen zijn.
+
+Een voorspelling blijft een indicatie: de band bij een voorspelde prijs geeft
+de onzekerheid aan. RuneFlow stuurt niets aan. Je kosten, de prognose en je
+automatiseringen rekenen alleen met gepubliceerde prijzen.
 
 ### Rapporten en e-mail
 

@@ -40,13 +40,8 @@ export const ICONS = {
   trash: svgIcon('<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   plus: svgIcon('<path d="M12 5v14M5 12h14"/>'),
   user: svgIcon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
-  // Energieadvies: the appliance types (appliance.TypeInfo icon keys)
-  washer: svgIcon('<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13" r="4.5"/><path d="M7 6.5h3"/>'),
-  dryer: svgIcon('<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13" r="4.5"/><path d="M10 12c1-1 3 1 4 0M10 14.5c1-1 3 1 4 0"/>'),
-  dishwasher: svgIcon('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 8h16M8 12v6M12 12v6M16 12v6"/>'),
+  // the type icon of an air conditioner (Klimaat, klimaatview.js TYPE_ICON)
   airco: svgIcon('<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M6 10h12M8 16c0 2-2 2-2 4M12 16v4M16 16c0 2 2 2 2 4"/>'),
-  boiler: svgIcon('<rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M12 8.5c-1.6 1.9-1.6 3.6 0 5 1.6-1.4 1.6-3.1 0-5z"/><path d="M9.5 17.5h5"/>'),
-  plug: svgIcon('<path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/>'),
 };
 
 /** An icon in a span of class cls (default "settings-icon": 18 px, the secondary text colour). */

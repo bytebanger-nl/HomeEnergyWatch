@@ -1,4 +1,5 @@
-// Dashboard tariffs from the same quarter calculation as advice.
+// Dashboard tariffs from the gateway's quarter calculation (contracts), with the
+// RuneFlow forecast (runeflow.js) as hatched bars when it is turned on.
 import { columnChart } from "./charts.js";
 import { h, api, dates } from "./util.js";
 
@@ -76,6 +77,9 @@ export function priceCard() {
   const legend = h("div", { class: "hint price-legend" });
   let selected = "";
   let forecast = null;
+  // why an asked-for forecast is missing (e.g. an unreadable RuneFlow setting);
+  // the known tariffs are shown as usual
+  let forecastError = "";
   let days = [];
   let all = [];
   const now = h("div", { class: "value price-now" });
@@ -205,6 +209,7 @@ export function priceCard() {
     if (forecast?.stale) notes.push("Voorspelling verlopen");
     else if (forecast && !forecast.generated_at) notes.push("Nog geen voorspelling beschikbaar");
     if (forecast?.failed) notes.push("Ophalen van voorspellingen mislukt");
+    if (forecastError) notes.push(forecastError);
     legend.hidden = !power || !notes.length;
     legend.textContent = notes.join(" · ");
     if (shown.power) drawPowerTiles(t, actual);
@@ -222,6 +227,7 @@ export function priceCard() {
       if (id !== request) return;
       clearTimeout(expiry);
       forecast = res.forecast;
+      forecastError = res.forecast_error || "";
       const left = Date.parse(forecast?.expires_at) - Date.now();
       if (left > 0) expiry = setTimeout(load, left + 100);
       all = res.prices || [];
@@ -240,7 +246,7 @@ export function priceCard() {
       now.textContent = gasNow.textContent = cheap.textContent = "–";
       nowHint.textContent = gasHint.textContent = cheapHint.textContent = "";
       all = data = gas = rows = [];
-      forecast = null; days = [];
+      forecast = null; forecastError = ""; days = [];
       chart.replaceChildren();
     }
   };
@@ -256,7 +262,7 @@ export function priceCard() {
   };
   let pending;
   const update = ({ type }) => {
-    if (type !== "advice_prices" && type !== "appliances" && type !== "dashboard_layout") return;
+    if (type !== "prices") return; // new prices or a new RuneFlow forecast
     clearTimeout(pending);
     pending = setTimeout(load, 300);
   };

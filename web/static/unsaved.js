@@ -106,7 +106,7 @@ export async function saveTracked(guard, request, redraw) {
 
 /**
  * The lifecycle of an editor form (contracts and scenarios for energy, water
- * and ista, the appliances of Energieadvies).
+ * and ista).
  * Unsaved edits are what a save would send (payload()), so adding or
  * removing a row counts as much as typing; leaving the screen with them asks
  * first (unsaved.js), and data-dirty on the form marks its tab. submit(send)

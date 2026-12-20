@@ -14,8 +14,7 @@ const (
 	hoursEvery    = 6 * time.Hour
 	hoursLookback = 10 * 24 * time.Hour // once a day: KNMI corrects afterwards
 	// hoursBackfill is how far back the hours are fetched for a new
-	// location: as far as the plugin history the thermal model learns from
-	// (HWLOCAL_RETENTION_DAYS, 400 by default).
+	// location (as far as the default HWLOCAL_RETENTION_DAYS, 400).
 	hoursBackfill = 400 * 24 * time.Hour
 	hoursChunk    = 92 * 24 * time.Hour // one backfill request
 	// HoursCap is the daily cap of hour requests to the KNMI: 4 refreshes
@@ -33,9 +32,7 @@ func (s *Service) hoursOn(ctx context.Context) bool {
 	if s.Hours == nil {
 		return false
 	}
-	if s.HoursOn != nil {
-		return s.HoursOn(ctx)
-	}
+	// the hours are fetched with the forecast
 	return s.ForecastOn == nil || s.ForecastOn(ctx)
 }
 
@@ -152,19 +149,14 @@ func (s *Service) fetchHours(ctx context.Context, loc Location, from, to time.Ti
 	return s.saveObs(ctx, loc.MeasureKey(), obs)
 }
 
-// saveObs stores hours of the history (history: a MeasureKey) and reports
-// a new or corrected measurement to OnHours under that measurement key.
+// saveObs stores hours of the history (history: a MeasureKey).
 func (s *Service) saveObs(ctx context.Context, history string, obs []Obs) error {
 	now := s.now().UTC()
 	rows := make([]store.WeatherHour, len(obs))
 	for i, o := range obs {
 		rows[i] = store.WeatherHour{At: o.At, TempC: o.TempC, RadWM2: o.RadWM2, WindMS: o.WindMS, RH: o.RH, Origin: o.Origin, Source: o.Source, FetchedAt: now}
 	}
-	changed, err := s.Store.SaveWeatherHours(ctx, history, rows)
-	if err == nil && !changed.IsZero() && s.OnHours != nil {
-		s.OnHours(history, changed)
-	}
-	return err
+	return s.Store.SaveWeatherHours(ctx, history, rows)
 }
 
 // modelObs returns the first hours of a forecast run as model values for
@@ -223,16 +215,7 @@ func (s *Service) HoursStatus(ctx context.Context) (FeedStatus, error) {
 // Observations returns the hours of the history of a location ending in
 // (from, to], measured or model (Origin).
 func (s *Service) Observations(ctx context.Context, location string, from, to time.Time) ([]Obs, error) {
-	return s.ObservationsAsOf(ctx, location, from, to, time.Time{})
-}
-
-// ObservationsAsOf returns the hours of Observations that were stored at
-// or before asOf (zero: all): what a prognosis made at asOf could have
-// read. A KNMI correction overwrites an hour with a later fetch time, so
-// the hour drops out of reads as of before it instead of showing a value
-// not known then.
-func (s *Service) ObservationsAsOf(ctx context.Context, location string, from, to, asOf time.Time) ([]Obs, error) {
-	rows, err := s.Store.WeatherHoursAsOf(ctx, MeasureKeyOf(location), from, to, asOf)
+	rows, err := s.Store.WeatherHours(ctx, MeasureKeyOf(location), from, to)
 	if err != nil {
 		return nil, err
 	}

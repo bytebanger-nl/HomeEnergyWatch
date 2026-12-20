@@ -33,31 +33,9 @@ they can be made again after a UI change.
    P1-meter)* with control allowed (add the P1's API v2 on port 18443 by hand
    and pair it first); it opens the example from *Nieuwe automatisering*.
 
-   The `advies-*` shots need the energy advice set up by hand as well:
-
-   - under Energieadvies → Apparaten en profielen, an appliance *Wasmachine*
-     (type Wasmachine) on the socket `3c39e7a1b002` (the demo's
-     "Wasmachine"), with *Gedeelde meter* off, so it learns from the demo
-     history (give the background analysis a minute after adding it);
-   - one or two more appliances, for example a *Vaatwasser* without a meter
-     with the typical value accepted, so the list and the advice show more
-     than one status;
-   - under Energieadvies → Instellingen, *Alleen stroom van het net* ticked,
-     so the advice shows final amounts instead of scenarios;
-   - the tile *Energieadvies* switched on in the dashboard (Aanpassen; it
-     starts hidden).
-
-   The `advies-klimaat`, `advies-zone-profiel` and `advies-comfort` shots
-   need a climate zone: under Energieadvies → Apparaten en profielen →
-   *Ruimtes en zones*, take over the suggestion *Radiator badkamer* as
-   *Badkamer*, give it a comfort schedule with *Max. eerder starten* (under
-   Instellingen → Comfort per zone) and pin a few own values on its profile
-   (passive cooling, the rise after 1 hour, the energy per hour), so it gives a
-   prognosis before it has learned.
-
-   Take `advies-tegel` (and `advies-adviezen`) after 13:00, when
-   tomorrow's prices are known, so the tile shows a real advice instead of
-   "no prices for tomorrow yet".
+   `dash-prijzen` and `instellingen-runeflow` need RuneFlow switched on (Instellingen → Energie → RuneFlow); give it a minute
+   to fetch the forecast, so the price chart shows hatched forecast hours and
+   the card shows the status and the quality measurement.
 
 3. Shoot:
 

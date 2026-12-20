@@ -28,7 +28,7 @@ const maxTabOrder = 40
 // damaged file the order is the default one and the error is returned, so
 // the caller can warn and carry on.
 func LoadTabOrder(path string) (*TabOrder, error) {
-	f, err := loadKeyFile(path, checkTabOrder)
+	f, err := loadKeyFile(path, checkTabOrder, nil)
 	return &TabOrder{f}, err
 }
 

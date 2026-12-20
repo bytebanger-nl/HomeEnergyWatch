@@ -15,7 +15,8 @@ import (
 // Keys are the standard tiles (dashboardTiles) and "tile:<id>" for the
 // user's own tiles (/api/dashboard/tiles); the PWA places tiles missing from
 // the order (a new tile) at their default spot and skips keys of tiles that
-// no longer exist.
+// no longer exist. Keys of retired standard tiles (retiredTiles) in a stored
+// layout or a PUT are dropped silently.
 type DashboardLayout struct {
 	*keyFile
 }
@@ -25,12 +26,13 @@ type DashboardLayout struct {
 var dashboardTiles = []string{
 	"import", "export", "gas", "water", "tariff", "peak",
 	"costs-energy", "costs-electricity", "costs-gas", "costs-water", "heating",
-	"prices", "advice", "devices", "weather",
+	"prices", "devices", "weather",
 }
 
-// defaultHidden are the standard tiles that start hidden: the energy advice
-// is opt-in. They apply while the layout is the default one (nothing stored).
-var defaultHidden = []string{"advice"}
+// retiredTiles are former standard tiles: "advice", the energy advice
+// removed in #203. Layouts saved before still list them, so they are
+// dropped rather than refused.
+var retiredTiles = []string{"advice"}
 
 // maxDashboardKeys bounds each list: standard tiles plus own tiles, with
 // room for keys of deleted tiles.
@@ -40,8 +42,16 @@ const maxDashboardKeys = 80
 // On a damaged file the layout is the default one and the error is
 // returned, so the caller can warn and carry on.
 func LoadDashboardLayout(path string) (*DashboardLayout, error) {
-	f, err := loadKeyFile(path, checkDashboardLayout)
+	f, err := loadKeyFile(path, checkDashboardLayout, dropRetiredTiles)
 	return &DashboardLayout{f}, err
+}
+
+// dropRetiredTiles removes the keys of retired tiles from both lists.
+func dropRetiredTiles(l keyLists) keyLists {
+	retired := func(k string) bool { return slices.Contains(retiredTiles, k) }
+	l.Order = slices.DeleteFunc(slices.Clone(l.Order), retired)
+	l.Hidden = slices.DeleteFunc(slices.Clone(l.Hidden), retired)
+	return l
 }
 
 func checkDashboardLayout(l keyLists) error {
@@ -61,27 +71,15 @@ func (d *DashboardLayout) layout() keyLists {
 	return effectiveLayout(l)
 }
 
-// effectiveLayout is the layout the PWA and the API use for stored lists l.
-// Nothing stored (both lists empty) is the default layout. A stored layout
-// without a standard tile that was added later (defaultHidden) predates that
-// tile, so the tile is hidden in it: the user did not choose it yet. Saving
-// from the PWA always lists every standard tile, so the choice is kept after
-// that.
+// effectiveLayout is the layout the PWA and the API use for stored lists l,
+// never with nil lists. Nothing stored (both lists empty) is the default
+// layout, in which every standard tile is shown.
 func effectiveLayout(l keyLists) keyLists {
 	if l.Order == nil {
 		l.Order = []string{}
 	}
 	if l.Hidden == nil {
 		l.Hidden = []string{}
-	}
-	if len(l.Order) == 0 && len(l.Hidden) == 0 {
-		l.Hidden = append([]string{}, defaultHidden...)
-		return l
-	}
-	for _, k := range defaultHidden {
-		if !slices.Contains(l.Order, k) && !slices.Contains(l.Hidden, k) {
-			l.Hidden = append(l.Hidden, k)
-		}
 	}
 	return l
 }
@@ -111,6 +109,7 @@ func (s *Server) putDashboardLayout(w http.ResponseWriter, r *http.Request) {
 	if l.Hidden == nil {
 		l.Hidden = []string{}
 	}
+	l = dropRetiredTiles(l) // an app from before #203 still sends "advice"
 	if err := checkDashboardLayout(l); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

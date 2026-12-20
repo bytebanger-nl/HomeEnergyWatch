@@ -242,14 +242,16 @@ test("the weather card saves only its own settings; the other card's stay", () =
 test("the weather tile is shown by default, at the end of a layout saved before it existed", () => {
   // the standard tiles of live.js, with weather last
   const keys = ["import", "export", "gas", "water", "tariff", "peak", "costs-energy", "costs-electricity", "costs-gas", "costs-water", "heating",
-    "prices", "advice", "devices", "weather"];
+    "prices", "devices", "weather"];
   assert.equal(orderKeys(keys, [], "tile:").at(-1), "weather");
-  const saved = ["devices", "tile:3", "import", "prices", "costs-gas", "peak", "export", "gas", "water", "tariff", "costs-energy", "costs-electricity", "costs-water", "heating", "advice"];
+  const saved = ["devices", "tile:3", "import", "prices", "costs-gas", "peak", "export", "gas", "water", "tariff", "costs-energy", "costs-electricity", "costs-water", "heating"];
   const def = wx.weatherTile({ summary: () => null, tz: () => tz });
   const atEnd = def.atEnd ? [def.key] : [];
   const order = orderKeys([...keys.slice(0, 11), "tile:3", ...keys.slice(11)], saved, "tile:", atEnd);
   assert.equal(order.at(-1), "weather", "at the end, even with Apparaten moved to the front");
   assert.equal(order.indexOf("devices"), 0, "the rest of the stored order is kept");
+  // a layout saved with the retired Energieadvies tile ("advice", #203) still loads, without it
+  assert.deepEqual(orderKeys(keys, [...saved, "advice"], "tile:", atEnd), orderKeys(keys, saved, "tile:", atEnd));
   // once the PWA saved a layout that lists it, its place is the user's
   assert.equal(orderKeys(keys, ["weather", ...saved], "tile:", atEnd)[0], "weather");
   // the tile itself is a standard, medium tile with the key the gateway knows

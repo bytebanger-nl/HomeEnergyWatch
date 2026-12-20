@@ -415,7 +415,7 @@ export function tileContent(m) {
   const src = [m.src ? h("div", {}, m.src) : null, m.alertsLine ? h("div", {}, m.alertsLine) : null,
     m.attribution.length ? h("div", {}, ...attributionLine(m.attribution)) : h("div", {}, "Weerdata: Open-Meteo.com (CC BY 4.0), KNMI")].filter(Boolean);
   out.push(h("div", { class: "wx-src" }, ...src));
-  out.push(h("div", { class: "advice-tile-acts" },
+  out.push(h("div", { class: "tile-acts" },
     m.state === "error" || m.state === "off" ? h("a", { class: "btn-link", href: SETTINGS_ROUTE }, "Weerinstellingen") : null,
     h("a", { class: "btn-link", href: ROUTE }, "Weer bekijken")));
   return out;
@@ -851,7 +851,7 @@ export function weatherSettingsCard(settings) {
     form.replaceChildren(
       row("KNMI-station", station, "De metingen (graaddagen, gemeten uren) komen van dit station. Kies het station het dichtst bij je huis; zonder eigen locatie stuurt HEW alleen de afgeronde stationslocatie naar de weerbronnen, nooit je adres."),
       row("Weercorrectie prognose", correction, "Gas voor verwarming en de stroom van een airco (de meter die je eraan koppelde) hangen af van het weer. Met de weercorrectie rekent de prognose voor de rest van de periode met normaal weer (het gemiddelde van de laatste 20 jaar, in graaddagen en, voor koelen, koelgraaddagen van dit KNMI-station) in plaats van met het weer van vorig jaar, en haalt het weer uit de trend. De buitensensor van de airco wordt niet gebruikt."),
-      row("Weersverwachting", forecast, "Voor de weertegel, de weerdetails en het klimaatadvies (Open-Meteo, KNMI HARMONIE)."),
+      row("Weersverwachting", forecast, "Voor de weertegel en de weerdetails (Open-Meteo, KNMI HARMONIE)."),
       row("Waarschuwingen", alerts, "Officiële waarschuwingen van het KNMI via MeteoAlarm; HEW maakt zelf nooit een waarschuwing."),
       row("Neerslag komende 2 uur", nowcast, "Standaard uit. Verwachte neerslag per 5 minuten van Buienradar, elke 5 minuten ververst, voor de weertegel en de weerdetails. Buienradar staat zijn gratis weerdata alleen toe voor niet-commercieel gebruik, met bronvermelding; voor mobiele toepassingen en commercieel gebruik vraagt Buienradar toestemming. Zet dit alleen aan als jouw gebruik daaronder valt (zie de handleiding). Uit: HEW vraagt Buienradar niets."),
       h("div", { class: "row form-actions" }, save));

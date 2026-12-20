@@ -8,11 +8,9 @@ import { renderAlerts } from "./rules.js";
 import { renderAutomations } from "./automations.js";
 import { renderSettings } from "./settings.js";
 import { renderKlimaat } from "./klimaat.js";
-import { renderAdvice } from "./advice.js";
 import { renderWeather } from "./weather.js";
 import { renderBerichten, inboxIcon } from "./berichten.js";
 import { api, orderKeys } from "./util.js";
-import { sharedAdviceFeed } from "./advicefeed.js";
 import { confirmLeave } from "./unsaved.js";
 import { authStatus, showLogin } from "./security.js";
 
@@ -31,14 +29,6 @@ export const state = {
   weather: null, // the weather summary of the dashboard tile (snapshot and "weather" events), null until known
   listeners: new Set(),
 };
-
-/** Resolves once the first snapshot of the devices has arrived (at once when it has). */
-export function devicesReady() {
-  if (state.loaded) return Promise.resolve();
-  return new Promise((resolve) => {
-    const off = subscribe(() => { if (state.loaded) { off(); resolve(); } });
-  });
-}
 
 /** Subscribe to state changes; returns an unsubscribe function. */
 export function subscribe(fn) {
@@ -221,19 +211,13 @@ function connect() {
       // a new forecast revision, another state or new warnings (the same summary as the snapshot's)
       state.weather = event.data || null;
       emit({ type: "weather" });
-    } else if (event.type === "thermal") {
-      // a thermal zone changed or its profile was newly learned (#181): the climate screens load it again
-      emit({ type: "thermal", id: event.data?.id ?? null, revision: event.data?.revision ?? null });
     } else if (event.type === "ista") {
       emit({ type: "ista" }); // new heating data from mijn.ista.nl
-    } else if (event.type === "advice_prices") {
-      emit({ type: "advice_prices" });
-      sharedAdviceFeed(api).changed();
-    } else if (event.type === "appliances") {
-      // an appliance was changed or its profile newly learned: the advice and the
-      // appliance list are fetched again (once for a burst), the open profile follows
-      sharedAdviceFeed(api).changed();
-      emit({ type: "appliances", id: event.data?.id ?? null, revision: event.data?.revision ?? null });
+    } else if (event.type === "prices") {
+      // new prices or a new RuneFlow forecast: the price card and Instellingen › RuneFlow load again.
+      // The gateway also sends the old name "advice_prices" for one release, for tabs of the
+      // previous version that are still open; this version ignores it.
+      emit({ type: "prices" });
     }
   };
   source.onerror = () => {
@@ -315,21 +299,25 @@ const routes = {
   historie: (v) => renderUsage(v, routeChoice("historie", "")),
   kosten: (v, sub) => renderUsage(v, routeChoice("kosten", sub)),
   meldingen: renderAlerts, automatisering: renderAutomations, apparaten: renderDevices, instellingen: renderSettings,
-  // opened from the Energieadvies tile, not a tab: #/advies[/apparaten[/<id>[/bewerken]]|/instellingen]
-  advies: (v, sub, rest) => renderAdvice(v, sub, rest, { devices: () => state.devices, devicesLoaded: devicesReady(),
-    plugins: () => state.plugins, weather: () => state.weather, tz: () => state.info?.time_zone, subscribe }),
   berichten: renderBerichten, // opened from the icon in the header, not a tab
-  // Weather is independent of advice and plugin devices.
+  // Weather is independent of plugin devices.
   weer: (v) => renderWeather(v, { subscribe, tz: () => state.info?.time_zone }),
 };
 let cleanup = null;
 
 function currentRoute() {
-  // #/name, #/name/sub (e.g. #/kosten/water) or deeper (#/advies/apparaten/<id>/bewerken: rest is "<id>/bewerken")
+  // #/name, #/name/sub (e.g. #/kosten/water) or deeper (#/klimaat/0/<device>: rest is "<device>")
   const [name = "dashboard", sub = "", ...more] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/").map((s) => s || undefined);
   const rest = more.filter(Boolean).join("/");
   // #/live was the dashboard's old name (bookmarks, installed apps)
   return { name: name === "live" ? "dashboard" : name, sub, rest };
+}
+
+/** Where a removed route went: #/advies/instellingen to #/instellingen/runeflow, any other #/advies… to #/dashboard; null otherwise. */
+function movedRoute(hash) {
+  const [name, sub] = hash.replace(/^#\/?/, "").split("?")[0].split("/");
+  if (name !== "advies") return null;
+  return sub === "instellingen" ? "#/instellingen/runeflow" : "#/dashboard";
 }
 
 function markCurrentTab() {
@@ -362,6 +350,10 @@ function route() {
     else { restoring = false; history.replaceState({ idx: shownIdx }, ""); }
     return;
   }
+  // Energieadvies (#/advies…) was removed (#203): old links and bookmarks open the
+  // dashboard, its settings page RuneFlow's own section; no history entry is added
+  const moved = movedRoute(location.hash);
+  if (moved) history.replaceState(history.state, "", moved);
   shownHash = location.hash;
   shownIdx = idx ?? shownIdx + 1;
   history.replaceState({ idx: shownIdx }, "");

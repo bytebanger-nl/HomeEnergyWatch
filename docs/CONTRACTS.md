@@ -390,28 +390,29 @@ de saldering van af en worden dus ook opnieuw berekend.
   als een vaste terugleververgoeding onder de wettelijke 50% van het kale
   leveringstarief ligt (2027–2029).
 
-## Contractprijzen voor advies en dashboard
+## Contractprijzen en prijsverwachting op het dashboard
 
 De prijskaart leest via `Calculator.UnitRange` een tarief per kwartier.
 De prijs van één extra kWh vóór individuele saldering volgt `importUnit`
-en de gasprijs volgt `gasUnit`. Beide gebruiken `quarter`. Het advies
-gebruikt dezelfde contracttijdlijn. Een scenario in `PriceSet.Run` neemt
-ook de werkelijke salderingspositie en de invloed van eerdere kwartieren
-van die run mee. Vaste lasten maken geen deel uit van een verschuiving.
+en de gasprijs volgt `gasUnit`. Beide gebruiken `quarter`, dus dezelfde
+contracttijdlijn als de kosten. Vaste lasten tellen niet mee in het tarief
+per kwartier.
 
 RuneFlow levert EUR/kWh exclusief belastingen. Alleen in de tijdelijke
-adviesset wordt het marktdeel naar EUR/MWh omgerekend. Officiële prijzen
-winnen per interval, ook bij gedeeltelijke uurdekking. Bij uurafrekening
-wordt het samengestelde uur pas gewaardeerd als alle kwartieren beschikbaar
-zijn. Onder- en bovengrens doorlopen dezelfde tariefberekening voor volledig
-voorspelde uren. De prognosetabel staat los van `prices` en de kostencache.
+prijsset voor het dashboard wordt het marktdeel naar EUR/MWh omgerekend.
+Officiële prijzen winnen per interval, ook bij gedeeltelijke uurdekking. Bij
+uurafrekening wordt het samengestelde uur pas gewaardeerd als alle kwartieren
+beschikbaar zijn. Onder- en bovengrens doorlopen dezelfde tariefberekening
+voor volledig voorspelde uren. De prognosetabel staat los van `prices` en de
+kostencache.
 
-De dashboardgrafiek gebruikt dezelfde tijdelijke set via `UnitRange` en
+De dashboardgrafiek gebruikt die tijdelijke set via `UnitRange` en
 `WithForecast`. Daarvoor zijn de contracten en marktprijzen voldoende,
-zonder meterhistorie. Alleen de expliciete dashboardaanvraag mag de cache
-gebruiken als de tegel Energieadvies zichtbaar is en RuneFlow aanstaat.
+zonder meterhistorie. Alleen de expliciete dashboardaanvraag
+(`GET /api/prices?tariffs=1&forecast=1`) gebruikt de verwachting, en alleen
+als RuneFlow aanstaat (instelling `runeflow`).
 
-De adviesset gebruikt alleen een geldige generatie en kapt voorspellingen
-af om 00.00 uur Nederlandse tijd aan het begin van D+8. Ontbrekende
-intervallen blijven onbekend. Kwaliteitsmeting vergelijkt uitsluitend
-groothandelsprijzen in `internal/prices`. Zie de [meetmethode](onderzoek/194-runeflow.md).
+De set gebruikt alleen een geldige generatie en kapt voorspellingen af om
+00.00 uur Nederlandse tijd aan het begin van D+8. Ontbrekende intervallen
+blijven onbekend. Kwaliteitsmeting vergelijkt uitsluitend groothandelsprijzen
+in `internal/prices`. Zie de [meetmethode](onderzoek/194-runeflow.md).

@@ -34,8 +34,8 @@ type Settings struct {
 	Weather        *bool `json:"weather,omitempty"`
 	WeatherStation *int  `json:"weather_station,omitempty"`
 	// WeatherForecast: fetch the forecast (and the model value for now) of
-	// the station's location for the weather tile, the weather details and
-	// the climate advice. WeatherStation is the only location of HEW.
+	// the station's location for the weather tile and the weather details.
+	// WeatherStation is the only location of HEW.
 	WeatherForecast *bool `json:"weather_forecast,omitempty"`
 	// WeatherAlerts: fetch the official warnings (KNMI via MeteoAlarm) for
 	// the station's region.

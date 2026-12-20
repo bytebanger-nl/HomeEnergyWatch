@@ -1,5 +1,5 @@
-// A minimal DOM for the node tests of the PWA: enough for util.h, the tile and
-// charts.heatGrid. Like a browser, append and replaceChildren turn null and
+// A minimal DOM for the node tests of the PWA: enough for util.h, the tiles,
+// the cards and the charts. Like a browser, append and replaceChildren turn null and
 // undefined into the text "null" and "undefined", so a test sees that bug.
 class Node {
   constructor() { this.childNodes = []; this.parentNode = null; }

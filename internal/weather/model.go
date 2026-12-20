@@ -60,9 +60,8 @@ func (l Location) At(p Point) Location {
 //     them again and never shows the old point's data as current.
 //   - MeasureKey, the measurement source: the station whose measured hours
 //     are the history ("knmi:260"), whatever point the forecasts are for.
-//     The hourly history and everything learned from it (the thermal
-//     zones) follow this key, so moving the point leaves them as they are;
-//     only another station is another source.
+//     The hourly history follows this key, so moving the point leaves it
+//     as it is; only another station is another source.
 
 // MeasureKey is the key of the location's measurement source.
 func (l Location) MeasureKey() string { return MeasureKeyOf(l.Key) }

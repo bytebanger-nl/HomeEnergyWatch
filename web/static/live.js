@@ -11,7 +11,6 @@ import { createCostFeed } from "./costfeed.js";
 import { priceCard } from "./prices.js";
 import { dashboard } from "./dashboard.js";
 import { heatingCard } from "./heating.js";
-import { adviceTile } from "./advice.js";
 import { weatherTile } from "./weather.js";
 import { electricity, credit, gasCost, waterCost, fixedCost, partTotal, partMissing, shortMissingText, todayStatus, todayNotes, roundingGap } from "./costview.js";
 import { h, power, energy, gas, liters, flow, valueUnit, val, today, statusPill, onOffSwitch, api, ago, fmt, measuresGas, eur } from "./util.js";
@@ -85,9 +84,8 @@ function standardTiles() {
       key: "prices", label: "Prijzen", size: "full",
       make() { const p = priceCard(); p.start(); return p; },
     },
-    adviceTile({ device: (id) => state.devices.get(id) }),
     { key: "devices", label: "Apparaten", size: "full", make: devicesTile },
-    // last, so a layout saved before it existed shows it at the end (visible: not in defaultHidden)
+    // last, so a layout saved before it existed shows it at the end (atEnd), and visible
     weatherTile({ summary: () => state.weather, tz: () => state.info?.time_zone }),
   ];
 }

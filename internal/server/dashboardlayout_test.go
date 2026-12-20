@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,9 +25,9 @@ func TestDashboardLayout(t *testing.T) {
 	if w := do(h, "GET", "/api/dashboard/layout", client, "", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"order":[]`) {
 		t.Fatalf("default: %d %s", w.Code, w.Body)
 	}
-	order := []string{"costs-gas", "tile:4", "import", "devices", "advice"}
+	order := []string{"costs-gas", "tile:4", "import", "devices", "weather"}
 	hidden := []string{"peak", "tile:7"}
-	w := do(h, "PUT", "/api/dashboard/layout", client, `{"order":["costs-gas","tile:4","import","devices","advice"],"hidden":["peak","tile:7"]}`, hdr)
+	w := do(h, "PUT", "/api/dashboard/layout", client, `{"order":["costs-gas","tile:4","import","devices","weather"],"hidden":["peak","tile:7"]}`, hdr)
 	if w.Code != http.StatusOK {
 		t.Fatalf("put: %d %s", w.Code, w.Body)
 	}
@@ -49,30 +50,53 @@ func TestDashboardLayout(t *testing.T) {
 		t.Fatalf("changed by a refused request: %+v", l)
 	}
 
-	// empty lists restore the default (the advice tile stays hidden)
-	if w := do(h, "PUT", "/api/dashboard/layout", client, `{}`, hdr); w.Code != http.StatusOK || len(d.layout().Order) != 0 || !slices.Equal(d.layout().Hidden, defaultHidden) {
+	// empty lists restore the default: every standard tile shown
+	if w := do(h, "PUT", "/api/dashboard/layout", client, `{}`, hdr); w.Code != http.StatusOK || len(d.layout().Order) != 0 || len(d.layout().Hidden) != 0 {
 		t.Fatalf("reset: %d %+v", w.Code, d.layout())
 	}
 }
 
-// A layout saved before the advice tile existed does not list it: it is hidden
-// (the user did not choose it yet). Once the PWA saves a layout that lists it,
-// the choice is kept, shown or hidden. The PUT answers the effective layout.
-func TestDashboardLayoutAdviceMigration(t *testing.T) {
-	old := keyLists{Order: []string{"import", "devices"}, Hidden: []string{"peak"}}
-	if l := effectiveLayout(old); !slices.Equal(l.Hidden, []string{"peak", "advice"}) {
-		t.Fatalf("saved before the tile: hidden %v", l.Hidden)
+// The energy advice tile was retired in #203: a layout stored before still
+// loads, and a PUT of an app from before still succeeds; "advice" is dropped
+// from both lists, the rest is kept, and it never comes back in the layout.
+func TestDashboardLayoutRetiredAdvice(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dashboard-layout.json")
+	if err := os.WriteFile(path, []byte(`{"order":["import","advice","devices"],"hidden":["advice","peak"]}`), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	shown := keyLists{Order: []string{"import", "advice"}, Hidden: []string{}}
-	if l := effectiveLayout(shown); slices.Contains(l.Hidden, "advice") {
-		t.Fatalf("chosen visible, hidden %v", l.Hidden)
+	d, err := LoadDashboardLayout(path)
+	if err != nil {
+		t.Fatalf("stored layout with advice refused: %v", err)
 	}
-	hid := keyLists{Order: []string{"import"}, Hidden: []string{"advice"}}
-	if l := effectiveLayout(hid); !slices.Equal(l.Hidden, []string{"advice"}) {
-		t.Fatalf("chosen hidden: %v", l.Hidden)
+	if l := d.layout(); !slices.Equal(l.Order, []string{"import", "devices"}) || !slices.Equal(l.Hidden, []string{"peak"}) {
+		t.Fatalf("stored layout: %+v", l)
 	}
-	if l := effectiveLayout(keyLists{}); !slices.Equal(l.Hidden, defaultHidden) {
-		t.Fatalf("default: %v", l.Hidden)
+
+	s := newServer(t)
+	s.DashboardLayout = d
+	h := s.Handler()
+	hdr := map[string]string{"Content-Type": "application/json"}
+	const client = "192.168.1.20:5000"
+	w := do(h, "PUT", "/api/dashboard/layout", client, `{"order":["advice","weather","import"],"hidden":["advice"]}`, hdr)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "advice") {
+		t.Fatalf("old app's put: %d %s", w.Code, w.Body)
+	}
+	if l := d.layout(); !slices.Equal(l.Order, []string{"weather", "import"}) || len(l.Hidden) != 0 {
+		t.Fatalf("after put: %+v", l)
+	}
+	again, err := LoadDashboardLayout(path)
+	if l := again.layout(); err != nil || !slices.Equal(l.Order, []string{"weather", "import"}) || len(l.Hidden) != 0 {
+		t.Fatalf("reload: %+v %v", l, err)
+	}
+	if w := do(h, "GET", "/api/dashboard/layout", client, "", nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "advice") {
+		t.Fatalf("get: %d %s", w.Code, w.Body)
+	}
+	// other unknown keys are still refused
+	if w := do(h, "PUT", "/api/dashboard/layout", client, `{"order":["advice","nope"]}`, hdr); w.Code != http.StatusBadRequest {
+		t.Fatalf("unknown key: %d", w.Code)
+	}
+	if l := effectiveLayout(keyLists{}); len(l.Hidden) != 0 {
+		t.Fatalf("default hides %v", l.Hidden)
 	}
 }
 

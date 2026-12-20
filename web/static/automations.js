@@ -403,18 +403,6 @@ function newAutomation(ctx) {
 
 // ---------- the view ----------
 
-/**
- * Opens the editor with a draft that is not saved (from Energieadvies: start an
- * appliance at an advised time). Unsaved input on the current screen is asked
- * about first, so a declined question leaves no draft waiting.
- */
-export function openDraft(rule) {
-  if (!confirmLeave()) return;
-  draft = { rule: { ...blank(), ...rule }, from: null };
-  if (location.hash === `${ROUTE}/nieuw`) window.dispatchEvent(new HashChangeEvent("hashchange"));
-  else location.hash = `${ROUTE}/nieuw`;
-}
-
 export function renderAutomations(view, sub) {
   const isNew = sub === "nieuw";
   const chosen = sub && !isNew ? Number(sub) : null;

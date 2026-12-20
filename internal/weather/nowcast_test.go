@@ -443,14 +443,6 @@ func TestPlace(t *testing.T) {
 	if view.Status != StateFresh || view.Rain.State != StateFresh || view.Location.Key != loc.Key {
 		t.Fatalf("after: %s %s", view.Status, view.Rain.State)
 	}
-	// a learner reads by measurement source: the station's forecast is now
-	// the place's (Reader), another station has none
-	if f, _ := s.ForecastAsOf(ctx, "knmi:260", time.Time{}); f == nil || f.Location != loc.Key {
-		t.Fatalf("forecast of the source: %+v", f)
-	}
-	if f, _ := s.ForecastAsOf(ctx, "knmi:26", time.Time{}); f != nil {
-		t.Fatalf("forecast of another source: %s", f.Location)
-	}
 	// the model hours of the place's forecast go to the station's history
 	if obs, _ := s.Observations(ctx, loc.Key, clock.t.Add(-3*time.Hour), clock.t.Add(time.Hour)); len(obs) == 0 {
 		t.Fatal("no history under the place's key")
@@ -503,10 +495,10 @@ func TestNearestStation(t *testing.T) {
 	}
 }
 
-// With a place set, a measured hour goes to the station's history and is
-// reported under the station's measurement key (the zones' key); the
-// tile is published again when the nowcast goes from fresh to stale to
-// expired, without a new fetch.
+// With a place set, a measured hour goes to the station's history (its
+// measurement key), read back through the place's key; the tile is
+// published again when the nowcast goes from fresh to stale to expired,
+// without a new fetch.
 func TestNowcastPublishAndHistoryKey(t *testing.T) {
 	clock := &testClock{time.Date(2026, 12, 13, 9, 2, 0, 0, time.UTC)}
 	sim := newBRSim(t, clock)
@@ -515,14 +507,9 @@ func TestNowcastPublishAndHistoryKey(t *testing.T) {
 	if err := s.savePlace(ctx, &Point{Lat: 52.09, Lon: 5.12}); err != nil {
 		t.Fatal(err)
 	}
-	var reported string
-	s.OnHours = func(location string, _ time.Time) { reported = location }
 	at := clock.t.Truncate(time.Hour)
 	if err := s.saveObs(ctx, "knmi:260", []Obs{{At: at, TempC: fptr(4), Origin: OriginMeasured, Source: "knmi"}}); err != nil {
 		t.Fatal(err)
-	}
-	if reported != "knmi:260" {
-		t.Fatalf("reported under %q", reported)
 	}
 	if obs, _ := s.Observations(ctx, "knmi:260@52.09,5.12", at.Add(-time.Hour), at); len(obs) != 1 {
 		t.Fatalf("history %+v", obs)

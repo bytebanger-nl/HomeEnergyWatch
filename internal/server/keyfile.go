@@ -20,10 +20,13 @@ type keyLists struct {
 
 // keyFile is a small JSON file in the data directory with keyLists, shared
 // by every client: the order of the tab row (TabOrder) and the layout of the
-// dashboard (DashboardLayout). check validates lists before they are used.
+// dashboard (DashboardLayout). clean (optional) drops keys that are no
+// longer used from read or set lists; check then validates them before they
+// are used.
 type keyFile struct {
 	path  string
 	check func(keyLists) error
+	clean func(keyLists) keyLists
 
 	mu    sync.RWMutex
 	lists keyLists
@@ -32,8 +35,8 @@ type keyFile struct {
 // loadKeyFile reads path; a missing file means the default (empty lists). On
 // a damaged file the lists stay empty and the error is returned, so the
 // caller can warn and carry on.
-func loadKeyFile(path string, check func(keyLists) error) (*keyFile, error) {
-	f := &keyFile{path: path, check: check}
+func loadKeyFile(path string, check func(keyLists) error, clean func(keyLists) keyLists) (*keyFile, error) {
+	f := &keyFile{path: path, check: check, clean: clean}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return f, nil
@@ -45,6 +48,7 @@ func loadKeyFile(path string, check func(keyLists) error) (*keyFile, error) {
 	if err := json.Unmarshal(b, &l); err != nil {
 		return f, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
+	l = f.cleaned(l)
 	if err := check(l); err != nil {
 		return f, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
@@ -62,8 +66,17 @@ func (f *keyFile) get() keyLists {
 	return keyLists{Order: append([]string{}, f.lists.Order...), Hidden: append([]string{}, f.lists.Hidden...)}
 }
 
-// set checks and stores l.
+// cleaned is l without the keys clean drops.
+func (f *keyFile) cleaned(l keyLists) keyLists {
+	if f.clean == nil {
+		return l
+	}
+	return f.clean(l)
+}
+
+// set cleans, checks and stores l.
 func (f *keyFile) set(l keyLists) error {
+	l = f.cleaned(l)
 	if err := f.check(l); err != nil {
 		return err
 	}

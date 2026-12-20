@@ -22,8 +22,6 @@ import (
 	"time"
 	_ "time/tzdata" // time zone data for Windows and minimal containers
 
-	"github.com/bytebanger-nl/homeenergywatch/internal/advice"
-	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
 	"github.com/bytebanger-nl/homeenergywatch/internal/boiler"
 	"github.com/bytebanger-nl/homeenergywatch/internal/compare"
@@ -49,7 +47,6 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/rules"
 	"github.com/bytebanger-nl/homeenergywatch/internal/server"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
-	"github.com/bytebanger-nl/homeenergywatch/internal/thermal"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tlsconfig"
 	"github.com/bytebanger-nl/homeenergywatch/internal/tsserve"
 	"github.com/bytebanger-nl/homeenergywatch/internal/webpush"
@@ -477,13 +474,9 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	waterContracts := &costs.Contracts{Store: st, Table: store.WaterContracts}
 	waterCalc := &costs.Calculator{Store: st, Contracts: waterContracts, Loc: loc, Settle: rec.Settle(), Forecast: forecastSettings}
 	waterContracts.OnChange = waterCalc.InvalidateDate
-	// the appliances of the energy advice learn their profiles from the
-	// quarter hours of their own meters, incrementally (see package appliance)
-	appliances := &appliance.Service{Store: st, Loc: loc, Log: log, Settle: rec.Settle(), Temps: weatherSvc.DailyMeans}
 	rec.OnQuarters = func(deviceID string, from time.Time) {
 		calc.Invalidate(deviceID, from)
 		waterCalc.Invalidate(deviceID, from)
-		appliances.Touch(deviceID, from)
 	}
 
 	// when devices did not respond; a stop of the gateway is not counted
@@ -494,39 +487,7 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 			hub.Publish(gateway.Event{Type: "weather", Data: sum})
 		}
 	}
-	// the thermal zones of the climate advice learn from the room
-	// temperatures, the climate devices and the hourly weather (see
-	// package thermal); a late or corrected KNMI hour analyses again, and a
-	// zone makes the weather fetch the measured hours
-	thermalSvc := &thermal.Service{Store: st, Weather: weatherSvc, Loc: loc, Log: log,
-		Retention: time.Duration(cfg.retentionDays) * 24 * time.Hour}
-	if err := thermalSvc.Load(ctx); err != nil {
-		return fmt.Errorf("klimaatzones: %w", err)
-	}
-	thermalSvc.OnChange = func(id string, revision int64) {
-		hub.Publish(gateway.Event{Type: "thermal", Data: map[string]any{"id": id, "revision": revision}})
-	}
-	thermalSvc.Cost = thermalCost(st, calc)
-	weatherSvc.OnHours = thermalSvc.Touch
-	weatherSvc.HoursOn = func(ctx context.Context) bool {
-		set, _ := forecastSettings.Load(ctx)
-		return set.ForecastOn() || thermalSvc.HasZones()
-	}
 	go weatherSvc.Run(ctx)
-	appliances.OnChange = func(id string, revision int64) {
-		hub.Publish(gateway.Event{Type: "appliances", Data: map[string]any{"id": id, "revision": revision}})
-	}
-	// the #143 advice profiles become appliances, once
-	// a failure leaves the flag unset, so the next start tries again; the
-	// gateway runs on without the old profiles meanwhile
-	if n, err := advice.MigrateProfiles(ctx, st, log, time.Now()); err != nil {
-		log.Error("energieadvies: profielen niet omgezet naar apparaten; volgende start opnieuw", "err", err)
-	} else if n > 0 {
-		log.Info("energieadviesprofielen omgezet naar apparaten", "apparaten", n)
-	}
-	if err := appliances.Load(ctx); err != nil {
-		return fmt.Errorf("apparaten: %w", err)
-	}
 	outages := outage.New(st, log)
 	outages.OnChange = func() { hub.Publish(gateway.Event{Type: "outages"}) }
 	// messages about what went wrong (a report not mailed, a backup failed, ...)
@@ -550,10 +511,6 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 				log.Warn("apparaat uit HWLOCAL_DEVICES niet toegevoegd", "host", host, "err", err)
 			}
 		}
-	}
-	appliances.Device = func(id string) (appliance.DeviceInfo, bool) {
-		v, ok := mgr.View(id)
-		return appliance.DeviceInfo{Kind: string(v.Kind), Name: v.Name}, ok
 	}
 	go rec.Run(ctx, mgr.IDs)
 
@@ -585,12 +542,6 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		return fmt.Errorf("plugins: %w", err)
 	}
 	go plugins.Run(ctx)
-	// an air conditioner's on/off history tells when an appliance ran
-	// (its activity source); the appliances start once the plugins are there
-	appliances.Activity = activitySources(plugins)
-	go appliances.Run(ctx)
-	thermalSvc.Devices = thermalDevices(plugins)
-	go thermalSvc.Run(ctx)
 	go istaSvc.Run(ctx)
 
 	tokenFromEnv := cfg.entsoeToken != ""
@@ -638,8 +589,10 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	adviceChanged := func() { hub.Publish(gateway.Event{Type: "advice_prices"}) }
-	pricesSaved := func(from time.Time) { calc.Invalidate("", from); adviceChanged() }
+	// a change of the prices or the forecast reloads the tariffs of every
+	// open app
+	pricesChanged := func() { server.PublishPrices(hub) }
+	pricesSaved := func(from time.Time) { calc.Invalidate("", from); pricesChanged() }
 	priceSvc := &prices.Service{Store: st, Commodity: prices.Electricity, Sources: sources, Log: log, BackfillFrom: since, OnSaved: pricesSaved}
 	go priceSvc.Run(ctx)
 	gasSvc := &prices.Service{Store: st, Commodity: prices.Gas, Sources: gas, Log: log, BackfillFrom: since, OnSaved: pricesSaved}
@@ -695,17 +648,20 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	go backups.Run(ctx)
 
-	flow := &prices.RuneFlow{Store: st, OnChange: adviceChanged}
-	go flow.Run(ctx, func(ctx context.Context) bool {
-		cfg, err := advice.LoadStored(ctx, st)
-		return err == nil && cfg.Settings.RuneFlow
-	})
+	// the RuneFlow price forecast, with its own setting since #203: taken
+	// over once from the settings of the removed energy advice; a failure
+	// leaves it off and the next start tries again
+	if moved, err := prices.MigrateRuneFlowSetting(ctx, st); err != nil {
+		log.Error("RuneFlow-instelling niet overgenomen uit de adviesinstellingen; volgende start opnieuw", "err", err)
+	} else if moved {
+		log.Info("RuneFlow-instelling overgenomen uit de adviesinstellingen")
+	}
+	flow := &prices.RuneFlow{Store: st, OnChange: pricesChanged}
+	go flow.Run(ctx, flow.Enabled)
 	srv := &server.Server{
 		RuneFlow:       flow,
 		Reports:        reports,
 		Backups:        backups,
-		Appliances:     appliances,
-		Thermal:        thermalSvc,
 		Rules:          ruleEngine,
 		Push:           push,
 		Prices:         priceSvc,
@@ -769,7 +725,6 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 		srv.ServeTarget = serveTarget(cfg.httpAddr, false)
 	}
 	srv.Serve = &tsserve.CLI{}
-	go srv.RunAdviceNotifier(ctx)
 
 	handler := srv.Handler()
 	var servers []*http.Server
@@ -836,36 +791,6 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	rec.Flush(shutdownCtx)
 	outages.Stop(shutdownCtx)
 	return nil
-}
-
-// defaultOnMetric is the on/off key of an air conditioner without a reading
-// since the start (MHI's, as the reports assume).
-const defaultOnMetric = "power"
-
-// activitySources lists the plugin devices that can be an appliance's
-// activity source: those of a type whose on means running (HeatOn, air
-// conditioners), with the meter linked to each and the keys of their
-// on/off and mode history.
-func activitySources(plugins *plugin.Manager) func() []appliance.ActivitySource {
-	return func() []appliance.ActivitySource {
-		var out []appliance.ActivitySource
-		for _, d := range plugins.DeviceViews() {
-			if info, ok := plugin.Info(d.PluginType); !ok || info.HeatHours != plugin.HeatOn {
-				continue
-			}
-			on := plugins.Roles(d.ID)[plugin.RoleOn]
-			if on == "" {
-				on = defaultOnMetric
-			}
-			src := appliance.ActivitySource{ID: d.ID, Name: d.Name, Plugin: d.PluginName, OnMetric: on, ModeMetric: plugin.ModeMetric}
-			if d.Meter != "" {
-				meter := d.Meter
-				src.LinkedMeterID = &meter
-			}
-			out = append(out, src)
-		}
-		return out
-	}
 }
 
 // redirectToHTTPS sends browsers to HTTPS but keeps /ca.crt reachable over

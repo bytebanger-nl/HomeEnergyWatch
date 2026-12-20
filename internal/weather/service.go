@@ -22,9 +22,8 @@ const minNormalYears = 10
 // chosen station in the store and serves degree days from them, and it
 // fetches the forecast for the station's location, its measured hours and
 // the official warnings on one schedule with backoff and a daily cap per
-// source. Screens, the advice and the thermal model
-// only read what it stored (View, Summary, Latest, the Reader port); none
-// of them asks a source.
+// source. Screens and reports only read what it stored (View, Summary,
+// Latest, Observations); none of them asks a source.
 type Service struct {
 	Store  *store.Store
 	Source Source
@@ -49,13 +48,6 @@ type Service struct {
 	// with a key, else the script), with its daily cap; nil: no hours.
 	Hours       HourSource
 	HoursBudget *Budget
-	// HoursOn reports whether the hours are fetched (nil: when the forecast
-	// is on; the thermal model adds "or a thermal zone exists").
-	HoursOn func(ctx context.Context) bool
-	// OnHours is called after a measured hour was stored for the first
-	// time or corrected (location: its measurement source, a MeasureKey;
-	// from: the first such hour), so a learner can analyse again from there.
-	OnHours func(location string, from time.Time)
 	// Alerts is the source of the official warnings (MeteoAlarm), with its
 	// daily cap; nil: no warnings. AlertsOn reports whether they are fetched
 	// (the forecast setting weather_alerts; nil: always).
@@ -424,24 +416,6 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	a, err := s.AlertsView(ctx)
 	st.Alerts = a.Refresh
 	return st, err
-}
-
-// DailyMeans returns the daily mean temperature of the chosen station per
-// local day (YYYY-MM-DD) for the stored days of [from, to).
-func (s *Service) DailyMeans(ctx context.Context, from, to time.Time) (map[string]float64, error) {
-	out := map[string]float64{}
-	if s == nil {
-		return out, nil
-	}
-	loc := s.loc()
-	days, err := s.Store.WeatherDays(ctx, s.station(ctx), from.In(loc).Format(time.DateOnly), to.In(loc).Add(-time.Nanosecond).Format(time.DateOnly))
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range days {
-		out[d.Day] = d.TempC
-	}
-	return out, nil
 }
 
 // MeanTemp returns the mean of the daily mean temperatures of the chosen

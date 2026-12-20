@@ -76,17 +76,6 @@ func (s *Store) Minutes(ctx context.Context, deviceID string, from, to time.Time
 	return out, rows.Err()
 }
 
-// FirstMinute returns the start of the oldest minute aggregate still stored
-// for a device (older ones were pruned); ok is false when there is none.
-func (s *Store) FirstMinute(ctx context.Context, deviceID string) (minute time.Time, ok bool, err error) {
-	var m sql.NullInt64
-	err = s.db.QueryRowContext(ctx, `SELECT min(minute) FROM minute_samples WHERE device_id = ?`, deviceID).Scan(&m)
-	if err != nil || !m.Valid {
-		return time.Time{}, false, err
-	}
-	return time.Unix(m.Int64, 0).UTC(), true, nil
-}
-
 // LastMinuteBefore returns the start of the last minute aggregate of a
 // device before t; ok is false when there is none.
 func (s *Store) LastMinuteBefore(ctx context.Context, deviceID string, t time.Time) (minute time.Time, ok bool, err error) {

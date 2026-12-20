@@ -17,8 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bytebanger-nl/homeenergywatch/internal/advice"
-	"github.com/bytebanger-nl/homeenergywatch/internal/appliance"
 	"github.com/bytebanger-nl/homeenergywatch/internal/auth"
 	"github.com/bytebanger-nl/homeenergywatch/internal/backup"
 	"github.com/bytebanger-nl/homeenergywatch/internal/boiler"
@@ -35,7 +33,6 @@ import (
 	"github.com/bytebanger-nl/homeenergywatch/internal/report"
 	"github.com/bytebanger-nl/homeenergywatch/internal/rules"
 	"github.com/bytebanger-nl/homeenergywatch/internal/store"
-	"github.com/bytebanger-nl/homeenergywatch/internal/thermal"
 	"github.com/bytebanger-nl/homeenergywatch/internal/weather"
 )
 
@@ -51,7 +48,7 @@ type Info struct {
 
 // Server holds the HTTP handlers.
 type Server struct {
-	// Now is the clock of the advice (nil: time.Now); tests set it.
+	// Now is the clock of the price forecast (nil: time.Now); tests set it.
 	Now      func() time.Time
 	Manager  *gateway.Manager
 	Recorder *history.Recorder
@@ -66,7 +63,9 @@ type Server struct {
 	// Ista serves heating data from mijn.ista.nl (optional).
 	Ista *ista.Service
 	// Compare sets the running period next to earlier years (optional).
-	Compare   *compare.Service
+	Compare *compare.Service
+	// RuneFlow is the price forecast with its on/off setting (optional:
+	// without it there is no forecast).
 	RuneFlow  *prices.RuneFlow
 	Prices    *prices.Service // optional, electricity
 	GasPrices *prices.Service // optional
@@ -127,12 +126,6 @@ type Server struct {
 	Reports *report.Scheduler
 	// Backups makes the daily backup (optional).
 	Backups *backup.Service
-	// Appliances owns the appliances of the energy advice and their learned
-	// profiles (optional: without it there are no appliances).
-	Appliances *appliance.Service
-	// Thermal owns the thermal zones of the climate advice, their learned
-	// profiles and prognoses (optional: without it there are no zones).
-	Thermal *thermal.Service
 
 	clientErrorBudget clientErrorBudget
 }
@@ -165,10 +158,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/prices/fetch", s.fetchPrices)
 	s.routeCosts(mux, "/api", s.energy)
 	s.routeCosts(mux, "/api/water", s.water)
-	s.routeAdvice(mux)
-	s.routeAppliances(mux)
 	s.routeWeather(mux)
-	s.routeThermal(mux)
 	mux.HandleFunc("GET /api/scenarios", s.listScenarios)
 	mux.HandleFunc("POST /api/scenarios", s.saveScenario)
 	mux.HandleFunc("PUT /api/scenarios/{id}", s.saveScenario)
@@ -179,6 +169,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings/entsoe", s.putEntsoe)
 	mux.HandleFunc("GET /api/settings/forecast", s.getForecastSettings)
 	mux.HandleFunc("PUT /api/settings/forecast", s.putForecastSettings)
+	mux.HandleFunc("GET /api/settings/runeflow", s.getRuneFlowSetting)
+	mux.HandleFunc("PUT /api/settings/runeflow", s.putRuneFlowSetting)
 	mux.HandleFunc("GET /api/rules", s.listRules)
 	mux.HandleFunc("GET /api/rules/prices", s.rulePrices)
 	mux.HandleFunc("POST /api/rules", s.saveRule)
@@ -787,19 +779,23 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "maximaal twee dagen")
 			return
 		}
-		var forecast *advice.ForecastInfo
+		var forecast *prices.ForecastInfo
 		var release *prices.Release
+		// forecastError says why a forecast that was asked for is missing
+		// (an unreadable setting); the known tariffs still come
+		var forecastError string
 		gasEnd := to
 		query := r.URL.Query()
-		if query.Get("forecast") == "1" && !query.Has("from") && !query.Has("to") && !slices.Contains(s.DashboardLayout.layout().Hidden, "advice") {
-			cfg, err := advice.LoadStored(r.Context(), s.Costs.Store)
+		// the forecast extends today's tariffs while RuneFlow is on
+		if query.Get("forecast") == "1" && !query.Has("from") && !query.Has("to") && s.RuneFlow != nil {
+			set, err := prices.LoadRuneFlowSetting(r.Context(), s.RuneFlow.Store)
 			if err != nil {
-				writeError(w, http.StatusInternalServerError, "adviesinstellingen niet beschikbaar")
-				return
-			}
-			if cfg.Settings.RuneFlow {
+				// the optional forecast never blocks the known tariffs
+				s.Log.Error("runeflow setting", "err", err)
+				forecastError = "RuneFlow-instelling onleesbaar; prijsverwachting niet beschikbaar. Sla de instelling opnieuw op onder Instellingen › RuneFlow."
+			} else if set.Enabled {
 				outlook := s.RuneFlow.Snapshot()
-				forecast = advice.NewForecastInfo(outlook, now)
+				forecast = prices.NewForecastInfo(outlook, now)
 				if outlook.Release.Fresh(now) {
 					release = outlook.Release
 					to = from.In(prices.Amsterdam).AddDate(0, 0, prices.ForecastDays+1)
@@ -854,6 +850,9 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 		out := map[string]any{"prices": electricity, "gas": gasDays}
 		if forecast != nil {
 			out["forecast"] = forecast
+		}
+		if forecastError != "" {
+			out["forecast_error"] = forecastError
 		}
 		writeJSON(w, http.StatusOK, out)
 		return

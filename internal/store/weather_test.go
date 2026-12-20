@@ -61,7 +61,7 @@ func TestMeasuredGapBeforeWindow(t *testing.T) {
 	for _, h := range []int{1, 2, 3, 4, 5, 20, 21, 22, 23} {
 		hours = append(hours, WeatherHour{At: day.Add(time.Duration(h) * time.Hour), TempC: &temp, Origin: OriginMeasured, Source: "kdp", FetchedAt: day})
 	}
-	if _, err := s.SaveWeatherHours(ctx, "knmi:260", hours); err != nil {
+	if err := s.SaveWeatherHours(ctx, "knmi:260", hours); err != nil {
 		t.Fatal(err)
 	}
 	from, to := day.Add(10*time.Hour), day.Add(23*time.Hour)
