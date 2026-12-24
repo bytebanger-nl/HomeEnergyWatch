@@ -138,6 +138,7 @@ func main() {
 	priceMux := http.NewServeMux()
 	priceMux.HandleFunc("/api/DayAheadPrices", nordPoolHandler)
 	priceMux.HandleFunc("/v1/prices", energyZeroHandler)
+	priceMux.HandleFunc("GET /Gas/NGP/TTF_NGP_15_Mins.csv", eexHandler)
 	priceMux.HandleFunc("/klimatologie/daggegevens", knmiHandler)
 	wx := &weatherSim{outdoor: *outdoor}
 	priceMux.HandleFunc("/v1/forecast", wx.forecastHandler)
@@ -168,6 +169,7 @@ func main() {
 	log.Printf("ROOM     %.1f °C, outdoor %.1f °C, speed %gx, schedule %.1f °C", *roomStart, *outdoor, *speed, *tadoSchedule)
 	go rm.logEvery(15 * time.Second)
 	log.Printf("fake Nord Pool and EnergyZero prices  http://127.0.0.1:%d (set HWLOCAL_NORDPOOL_URL and HWLOCAL_ENERGYZERO_URL to this URL)", *base+80)
+	log.Printf("fake EEX gas prices  http://127.0.0.1:%d (set HWLOCAL_EEX_URL to this URL)", *base+80)
 	log.Printf("fake KNMI daily temperatures  http://127.0.0.1:%d (set HWLOCAL_KNMI_URL to this URL)", *base+80)
 	log.Printf("fake Open-Meteo forecast  http://127.0.0.1:%d (set HWLOCAL_OPENMETEO_URL to this URL)", *base+80)
 	log.Printf("fake MeteoAlarm warnings (level %d, Atom feed down: %v)  http://127.0.0.1:%d (HWLOCAL_METEOALARM_URL)", *alertLevel, *alertAtomDown, *base+80)
@@ -559,7 +561,7 @@ func energyZeroHandler(w http.ResponseWriter, r *http.Request) {
 		// gas day d runs from d 06:00 to d+1 06:00 and is published with date d
 		for d := day.AddDate(0, 0, -1); !d.After(day.AddDate(0, 0, 1)) && !d.After(last); d = d.AddDate(0, 0, 1) {
 			s := time.Date(d.Year(), d.Month(), d.Day(), 6, 0, 0, 0, loc)
-			v := 0.32 + 0.04*math.Sin(float64(s.YearDay())/7)
+			v := simGasPrice(s)
 			base = append(base, entry{s.UTC().Format(time.RFC3339), s.AddDate(0, 0, 1).UTC().Format(time.RFC3339), map[string]string{"value": strconv.FormatFloat(round(v, 6), 'f', -1, 64)}})
 		}
 	} else {
@@ -569,6 +571,30 @@ func energyZeroHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, map[string]any{"interval": interval, "base": base})
+}
+
+// simGasPrice is the fake market price (EUR/m³) of the gas day that starts at t.
+func simGasPrice(t time.Time) float64 { return 0.32 + 0.04*math.Sin(float64(t.YearDay())/7) }
+
+// eexHandler mimics EEX's TTF Neutral Gas Price file: yesterday, today and
+// tomorrow with trades, the day after only from 12:00 (volume 0 before that).
+func eexHandler(w http.ResponseWriter, r *http.Request) {
+	now := time.Now().In(amsterdam())
+	w.Header().Set("Content-Type", "text/csv")
+	fmt.Fprintln(w, "Gasday;IndexValue (€/MWh);IndexVolume (MWh);Status;Timestamp Let")
+	for i := -1; i <= 2; i++ {
+		d := now.AddDate(0, 0, i)
+		value, volume, status := simGasPrice(d)/9.7694*1000, 900000, "Temporary NGP"
+		switch i {
+		case -1:
+			status = "Final NGP"
+		case 2:
+			if now.Hour() < 12 {
+				value, volume = 0, 0
+			}
+		}
+		fmt.Fprintf(w, "%s;%.3f;%d;%s;%s\n", d.Format("02/01/2006"), value, volume, status, now.Truncate(15*time.Minute).Format("02/01/2006 15:04"))
+	}
 }
 
 // ---------- HTTP handlers ----------

@@ -141,10 +141,10 @@ contract zie je het variabele tarief inclusief btw, opslag en energiebelasting.
 Ook een vast tarief en normaal- en daluren volgen je contract. Ontbreekt het
 tarief of contract, dan blijft de prijs onbekend.
 
-- **Stroom / Gas** wisselt tussen de stroomgrafiek en de gasprijs per gasdag
-  (06:00 tot 06:00).
-- **15 min / Uur**: rekent je leverancier per uur af, kies dan *Uur*; de app
-  begint met wat je bij je contract hebt gekozen.
+- **Stroom / Gas** wisselt tussen de stroomgrafiek en de gasgrafiek. Ze zien er
+  hetzelfde uit; gas heeft één prijs per gasdag, van 06:00 tot 06:00.
+- **15 min / Uur** geldt voor beide grafieken. Rekent je leverancier stroom per
+  uur af, kies dan *Uur*; de app begint met wat je bij je contract hebt gekozen.
 - **Goedkoopste uur** geldt voor de gekozen periode bij een dynamisch
   stroomcontract. Bij een verwachte prijs staat er *voorspeld*.
 
@@ -159,6 +159,14 @@ dagen vooruit. Gepubliceerde tarieven vervangen de voorspellingen vanzelf.
 Zet je RuneFlow uit, dan toont de grafiek
 alleen de bekende tarieven. Zonder prijzen voor morgen vult vandaag de
 hele grafiek. Ontbrekende uren tussen bekende prijzen blijven open.
+
+Staat onder **Instellingen › Energie › Gasprijsverwachting** de verwachting
+voor gas aan (zie [Gasprijsverwachting](#gasprijsverwachting))? Dan toont
+**Gas** dezelfde grafiek als stroom, ook met een keuze per dag tot zeven dagen
+vooruit. Gearceerd is de voorlopige marktprijs van EEX, licht gearceerd is een
+schatting. De prijs verspringt om 06:00, als de nieuwe gasdag begint.
+
+![De gasgrafiek met de verwachting: de bekende prijs, daarna gearceerd de voorlopige EEX-prijs](img/handleiding/dash-gasprijzen.png)
 
 ### Weer
 
@@ -1083,6 +1091,30 @@ zie je dat apart. Wacht met conclusies tot er voldoende vergelijkingen zijn.
 Een voorspelling blijft een indicatie: de band bij een voorspelde prijs geeft
 de onzekerheid aan. RuneFlow stuurt niets aan. Je kosten, de prognose en je
 automatiseringen rekenen alleen met gepubliceerde prijzen.
+
+### Gasprijsverwachting
+
+![Gasprijsverwachting onder Instellingen: de schakelaar en de status van EEX](img/handleiding/instellingen-gasprijsverwachting.png)
+
+Een gratis bron die de gasprijs een week vooruit voorspelt is er niet. Met
+deze schakelaar toont de gasgrafiek op het dashboard bij een dynamisch
+gascontract daarom twee dingen:
+
+- **Voorlopige EEX-prijs**, meestal voor morgen en overmorgen: wat er op de
+  gasbeurs tot nu toe voor die dag is betaald. Is er nog niet gehandeld, dan
+  wordt de dag geschat.
+- **Schatting** voor de dagen daarna: de laatst bekende prijs blijft staan. De
+  band laat zien hoeveel de gasprijs de afgelopen tijd in zoveel dagen
+  veranderde. In acht van de tien gevallen bleef het daarbinnen. De app heeft
+  daarvoor ruim twee maanden prijzen nodig.
+
+Een gepubliceerde gasprijs vervangt de verwachting vanzelf. Standaard staat
+ze uit. Het eerste ophalen kan een minuut duren. Onder de schakelaar zie je
+van wanneer de EEX-prijs is en of het ophalen lukte.
+
+De verwachting stuurt niets aan: je kosten, de prognose en je
+automatiseringen rekenen alleen met gepubliceerde prijzen. EEX beperkt het
+opnieuw publiceren van zijn gegevens, dus gebruik ze alleen voor jezelf.
 
 ### Rapporten en e-mail
 

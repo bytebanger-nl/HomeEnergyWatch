@@ -416,3 +416,12 @@ De set gebruikt alleen een geldige generatie en kapt voorspellingen af om
 00.00 uur Nederlandse tijd aan het begin van D+8. Ontbrekende intervallen
 blijven onbekend. Kwaliteitsmeting vergelijkt uitsluitend groothandelsprijzen
 in `internal/prices`. Zie de [meetmethode](onderzoek/194-runeflow.md).
+
+Voor gas werkt het hetzelfde, met een eigen instelling (`gas_forecast`).
+`prices.GasForecast.Outlook` geeft de gasdagen zonder gepubliceerde prijs, in
+EUR/m³ zonder btw zoals `NL-GAS`: de voorlopige EEX-prijs, of als schatting de
+laatst bekende prijs met een band uit de eigen prijshistorie. `UnitRange` vult
+daarmee alleen ontbrekende kwartieren vanaf nu en prijst ze, met de band, via
+`gasUnit`. Een contractwissel binnen een gasdag werkt dus door en een vast
+contract negeert de verwachting. De gasdagen staan alleen in het antwoord aan
+het dashboard, nooit in `prices`.

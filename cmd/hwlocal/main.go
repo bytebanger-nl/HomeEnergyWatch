@@ -658,8 +658,12 @@ func run(ctx context.Context, cfg config, log *slog.Logger) error {
 	}
 	flow := &prices.RuneFlow{Store: st, OnChange: pricesChanged}
 	go flow.Run(ctx, flow.Enabled)
+	// the gas price forecast, with its own switch
+	gasForecast := &prices.GasForecast{Store: st, OnChange: pricesChanged, Log: log, BaseURL: os.Getenv("HWLOCAL_EEX_URL")}
+	go gasForecast.Run(ctx)
 	srv := &server.Server{
 		RuneFlow:       flow,
+		GasForecast:    gasForecast,
 		Reports:        reports,
 		Backups:        backups,
 		Rules:          ruleEngine,

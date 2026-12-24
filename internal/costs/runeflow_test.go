@@ -21,7 +21,7 @@ func TestForecastOnlyFillsMissingFuturePrices(t *testing.T) {
 	fx.prices(t, prices.Market, d, SlotStep, 100)
 	end := d.Add(3 * time.Hour)
 	r := &prices.Release{Generated: d.Add(-time.Hour), Hours: []prices.ForecastHour{{Start: d, Value: -.1}, {Start: d.Add(time.Hour), Value: .1, Band: &[2]float64{0, .2}}}}
-	_, units, err := fx.c.UnitRange(ctx, d, end, r, d)
+	_, units, err := fx.c.UnitRange(ctx, d, end, r, nil, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,16 +43,16 @@ func TestForecastOnlyFillsMissingFuturePrices(t *testing.T) {
 		}
 	}
 	// half an hour later the past quarters are not filled, only the future ones
-	_, later, err := fx.c.UnitRange(ctx, d, end, r, d.Add(30*time.Minute))
+	_, later, err := fx.c.UnitRange(ctx, d, end, r, nil, d.Add(30*time.Minute))
 	if err != nil || later[1].HasElectricity || !later[2].Forecast || !later[0].HasElectricity || later[0].Forecast {
 		t.Fatal("past filled", err, later[:3])
 	}
-	_, expired, err := fx.c.UnitRange(ctx, d, end, r, r.Expires())
+	_, expired, err := fx.c.UnitRange(ctx, d, end, r, nil, r.Expires())
 	if err != nil || expired[4].HasElectricity || expired[1].HasElectricity {
 		t.Fatal("expired", err)
 	}
 	// the history itself is unchanged: without a release only the market price
-	_, plain, err := fx.c.UnitRange(ctx, d, end, nil, d)
+	_, plain, err := fx.c.UnitRange(ctx, d, end, nil, nil, d)
 	if err != nil || !plain[0].HasElectricity || plain[1].HasElectricity || plain[4].HasElectricity {
 		t.Fatal("history changed", err)
 	}
@@ -79,16 +79,16 @@ func TestForecastContractBoundaries(t *testing.T) {
 	fx.prices(t, prices.Market, d, SlotStep, 100, 200)
 	end := d.AddDate(0, 0, 3)
 	r := &prices.Release{Generated: d, Hours: []prices.ForecastHour{{Start: d, Value: .05}, {Start: d.Add(24 * time.Hour), Value: -.55}, {Start: d.Add(48 * time.Hour), Value: .99}}}
-	_, before, err := fx.c.UnitRange(ctx, d, end, nil, d)
+	_, before, err := fx.c.UnitRange(ctx, d, end, nil, nil, d)
 	if err != nil || before[0].HasElectricity {
 		t.Fatal("hour known without the forecast", err, before[0])
 	}
-	_, hourly, err := fx.c.UnitRange(ctx, d, end, r, d)
+	_, hourly, err := fx.c.UnitRange(ctx, d, end, r, nil, d)
 	if err != nil || !hourly[0].Forecast || !hourly[0].HasElectricity || !near(hourly[0].ElectricityEUR, .241) {
 		t.Fatal("hourly averaging", err, hourly[0])
 	}
 	fx.prices(t, prices.Market, d.Add(30*time.Minute), SlotStep, 300, 400)
-	_, tariffs, err := fx.c.UnitRange(ctx, d, end, r, d)
+	_, tariffs, err := fx.c.UnitRange(ctx, d, end, r, nil, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestForecastLastDay(t *testing.T) {
 		for at := now; at.Before(end); at = at.Add(time.Hour) {
 			r.Hours = append(r.Hours, prices.ForecastHour{Start: at, Value: .1})
 		}
-		_, units, err := fx.c.UnitRange(ctx, now, end, r, now)
+		_, units, err := fx.c.UnitRange(ctx, now, end, r, nil, now)
 		if err != nil {
 			t.Fatal(err)
 		}

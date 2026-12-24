@@ -16,13 +16,14 @@ import { numberInput, field, PERCENT_LABEL, percentValue, percentSource } from "
 import { iconSpan } from "./icons.js";
 import { weatherSettingsCard } from "./weather.js";
 import { renderRuneFlowSettings } from "./runeflow.js";
+import { renderGasForecastSettings } from "./gasforecast.js";
 
 const heading = (text) => h("h2", { class: "section-title" }, text);
 
 // the icon for each category and each setting (by key)
 const GROUP_ICON = { Energie: "bolt", Gegevens: "database", Rapportage: "document", Toegang: "shield", Applicatie: "sliders" };
 const ITEM_ICON = {
-  prijsbronnen: "database", runeflow: "trend", prognose: "trend", historie: "download", backup: "drive", rapporten: "bars",
+  prijsbronnen: "database", runeflow: "trend", gasprijsverwachting: "trend", prognose: "trend", historie: "download", backup: "drive", rapporten: "bars",
   email: "mail", beveiliging: "lock", afstand: "globe", tabbladen: "layout", plugins: "puzzle", gateway: "network",
 };
 
@@ -33,6 +34,8 @@ const SECTIONS = [
     render: (b) => b.append(heading("Prijsbronnen"), entsoeCard()) },
   { key: "runeflow", group: "Energie", title: "RuneFlow", words: "runeflow stroomprijs verwachting voorspelling prognose kwaliteit",
     render: (b) => renderRuneFlowSettings(b, { subscribe, tz: () => state.info?.time_zone }) },
+  { key: "gasprijsverwachting", group: "Energie", title: "Gasprijsverwachting", words: "gasprijs eex ttf verwachting voorspelling prognose schatting",
+    render: (b) => renderGasForecastSettings(b, { subscribe, tz: () => state.info?.time_zone }) },
   { key: "prognose", group: "Energie", title: "Prognose (geavanceerd)", words: "voorspelling percentage marge verwachting weer weersverwachting knmi station sleutel waarschuwingen graaddagen",
     render: (b) => {
       const model = forecastSettings();

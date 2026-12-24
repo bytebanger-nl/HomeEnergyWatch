@@ -5,7 +5,8 @@
 // Instellingen › RuneFlow, which turns the forecast on or off (GET/PUT
 // /api/settings/runeflow). The dashboard's price card draws the forecast
 // prices themselves (prices.js).
-import { h, api as defaultApi } from "./util.js";
+import { forecastCard } from "./forecastcard.js";
+import { h } from "./util.js";
 
 const eur3 = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
@@ -42,89 +43,17 @@ export function statusText(st, tz) {
   return st.forecast ? forecastSource(st.forecast, tz) : "Staat aan. Nog geen gegevens.";
 }
 
-/**
- * The card of Instellingen › RuneFlow: the switch (saved at once), the status
- * of the forecast and the quality of earlier forecasts. ctx: api (requests),
- * subscribe (the app's state changes: the card loads again on "prices"), tz()
- * (the gateway's time zone). Returns {node, cleanup}.
- */
+/** The card of Instellingen › RuneFlow (forecastcard.js), with the quality of earlier forecasts. */
 export function runeflowCard(ctx = {}) {
-  const api = ctx.api || defaultApi;
-  const tz = () => ctx.tz?.() || undefined;
-  const toggle = h("input", { type: "checkbox", role: "switch", "aria-label": LABEL, "data-autosave": "", disabled: true });
-  const status = h("p", { class: "hint", role: "status" }, "Laden…");
-  const qualityList = h("div", {});
-  const quality = h("details", { hidden: true }, h("summary", {}, "Kwaliteit van de voorspellingen"),
-    h("p", { class: "hint" }, QUALITY_HELP), qualityList);
-  const message = h("div", { class: "form-error", role: "alert", hidden: true });
-  const node = h("form", { class: "card" },
-    h("label", { class: "switch" }, toggle, h("span", {}, LABEL)),
-    h("p", { class: "secondary" }, LICENCE),
-    status, quality, message);
-
-  const report = (text, error) => {
-    message.textContent = text;
-    message.style.color = error ? "" : "var(--success-text)";
-    message.hidden = !text;
-  };
+  const list = h("div", {});
+  const node = h("details", { hidden: true }, h("summary", {}, "Kwaliteit van de voorspellingen"),
+    h("p", { class: "hint" }, QUALITY_HELP), list);
   const show = (st) => {
-    toggle.indeterminate = false;
-    toggle.checked = !!st.enabled;
-    toggle.disabled = false;
-    status.textContent = statusText(st, tz());
-    const q = st.enabled ? st.forecast?.quality || [] : [];
-    quality.hidden = !q.length;
-    qualityList.replaceChildren(...q.map((x, i) => h("p", { class: "hint" }, qualityText(x, i + 1))));
+    const q = st?.enabled ? st.forecast?.quality || [] : [];
+    node.hidden = !q.length;
+    list.replaceChildren(...q.map((x, i) => h("p", { class: "hint" }, qualityText(x, i + 1))));
   };
-  // only the newest answer is shown; a save makes every load before it stale,
-  // and a load asked for during a save runs after it
-  let request = 0;
-  let saving = false;
-  let again = false;
-  const load = async () => {
-    if (saving) { again = true; return; }
-    const id = ++request;
-    try {
-      const st = await api("GET", "/api/settings/runeflow");
-      if (id === request) show(st);
-    } catch {
-      // unknown, not off: the switch stays usable, so saving it again repairs
-      // an unreadable setting
-      if (id === request) {
-        status.textContent = "Instelling niet leesbaar; onbekend of RuneFlow aan of uit staat. Zet de schakelaar aan of uit om haar opnieuw op te slaan.";
-        toggle.indeterminate = true;
-        toggle.checked = false;
-        toggle.disabled = false;
-        quality.hidden = true;
-      }
-    }
-  };
-  toggle.addEventListener("change", async () => {
-    const enabled = toggle.checked;
-    const id = ++request;
-    saving = true;
-    toggle.disabled = true;
-    report("", false);
-    try {
-      const st = await api("PUT", "/api/settings/runeflow", { enabled });
-      if (id === request) { show(st); report(enabled ? "RuneFlow staat aan." : "RuneFlow staat uit.", false); }
-    } catch (err) {
-      if (id === request) { toggle.checked = !enabled; toggle.disabled = false; report(err.message, true); }
-    } finally {
-      saving = false;
-      if (again && id === request) { again = false; load(); }
-    }
-  });
-  node.addEventListener("submit", (e) => e.preventDefault());
-  load();
-  let pending;
-  const off = ctx.subscribe?.(({ type }) => {
-    if (type !== "prices") return;
-    clearTimeout(pending);
-    pending = setTimeout(load, 300); // a burst of price events gives one load
-  });
-  const cleanup = () => { request++; again = false; clearTimeout(pending); off?.(); };
-  return { node, cleanup };
+  return forecastCard(ctx, { path: "/api/settings/runeflow", name: "RuneFlow", label: LABEL, about: LICENCE, status: statusText, extra: { node, show } });
 }
 
 /** Instellingen › RuneFlow: the heading and the card; returns the cleanup. */

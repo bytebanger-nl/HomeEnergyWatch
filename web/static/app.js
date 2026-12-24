@@ -214,7 +214,7 @@ function connect() {
     } else if (event.type === "ista") {
       emit({ type: "ista" }); // new heating data from mijn.ista.nl
     } else if (event.type === "prices") {
-      // new prices or a new RuneFlow forecast: the price card and Instellingen › RuneFlow load again.
+      // new prices or a new forecast: the price card and the forecast settings load again.
       // The gateway also sends the old name "advice_prices" for one release, for tabs of the
       // previous version that are still open; this version ignores it.
       emit({ type: "prices" });

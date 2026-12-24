@@ -389,6 +389,7 @@ input[type="url"], input[type="email"], input[type="search"], select {
 .chart .crosshair { stroke: var(--axis); stroke-width: 1; }
 .chart .bar:hover, .chart .bar.hover { filter: brightness(1.12); }
 .chart .bar.past { opacity: 0.4; }
+.chart .bar.estimate { opacity: 0.5; }
 .chart .bar.incomplete { opacity: 0.45; }
 .chart .incomplete-mark { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
 .key.incomplete { background: none; border: 1.5px solid var(--muted); border-radius: 50%; }

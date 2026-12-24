@@ -35,7 +35,9 @@ they can be made again after a UI change.
 
    `dash-prijzen` and `instellingen-runeflow` need RuneFlow switched on (Instellingen → Energie → RuneFlow); give it a minute
    to fetch the forecast, so the price chart shows hatched forecast hours and
-   the card shows the status and the quality measurement.
+   the card shows the status and the quality measurement. `dash-gasprijzen` and
+   `instellingen-gasprijsverwachting` need Gasprijsverwachting switched on the
+   same way (the simulator has a fake EEX).
 
 3. Shoot:
 

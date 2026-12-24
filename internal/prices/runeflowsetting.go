@@ -19,30 +19,16 @@ const (
 
 // RuneFlowSetting is the user's choice for the RuneFlow price forecast; off
 // by default.
-type RuneFlowSetting struct {
-	Enabled bool `json:"enabled"`
-}
+type RuneFlowSetting = ForecastSetting
 
 // LoadRuneFlowSetting reads the setting; none saved is off.
 func LoadRuneFlowSetting(ctx context.Context, st *store.Store) (RuneFlowSetting, error) {
-	var set RuneFlowSetting
-	raw, err := st.Setting(ctx, runeFlowKey)
-	if err != nil || raw == "" {
-		return set, err
-	}
-	if err := json.Unmarshal([]byte(raw), &set); err != nil {
-		return RuneFlowSetting{}, fmt.Errorf("RuneFlow-instelling: %w", err)
-	}
-	return set, nil
+	return loadForecastSetting(ctx, st, runeFlowKey)
 }
 
 // SaveRuneFlowSetting stores the setting.
 func SaveRuneFlowSetting(ctx context.Context, st *store.Store, set RuneFlowSetting) error {
-	raw, err := json.Marshal(set)
-	if err != nil {
-		return err
-	}
-	return st.SaveSetting(ctx, runeFlowKey, string(raw))
+	return saveForecastSetting(ctx, st, runeFlowKey, set)
 }
 
 // MigrateRuneFlowSetting takes the switch over from the settings of the

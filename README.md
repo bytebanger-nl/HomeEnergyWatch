@@ -90,7 +90,8 @@ Day-ahead-stroomprijzen per kwartier en de gasprijs per gasdag, voor vandaag
 en morgen. Het dashboard toont je variabele contractprijs inclusief opslag,
 energiebelasting en btw. Bronnen zijn EnergyZero, Nord Pool en ENTSO-E.
 Onder Instellingen zet je [RuneFlow](https://runeflow.eu/docs/) aan voor
-voorlopige uurprijzen tot zeven dagen vooruit. **Weer** staat ook zelfstandig
+voorlopige uurprijzen tot zeven dagen vooruit, en de gasprijsverwachting voor
+de komende gasdagen (EEX, daarna een schatting). **Weer** staat ook zelfstandig
 in de hoofdnavigatie.
 
 ### 🔔 Meldingen en ⚙️ automatisering

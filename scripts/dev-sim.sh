@@ -57,6 +57,7 @@ export HWLOCAL_DISCOVERY=false
 export HWLOCAL_DEVICES=127.0.0.1:18001,127.0.0.1:18002,127.0.0.1:18003,127.0.0.1:18004,127.0.0.1:18005,127.0.0.1:18444
 export HWLOCAL_NORDPOOL_URL=http://127.0.0.1:18080
 export HWLOCAL_ENERGYZERO_URL=http://127.0.0.1:18080
+export HWLOCAL_EEX_URL=http://127.0.0.1:18080
 export HWLOCAL_KNMI_URL=http://127.0.0.1:18080
 # the fake weather forecast (around the room simulation's outdoor temperature)
 export HWLOCAL_OPENMETEO_URL=http://127.0.0.1:18080

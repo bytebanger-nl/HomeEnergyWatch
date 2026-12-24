@@ -59,6 +59,22 @@ func (s *Server) getRuneFlowSetting(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.runeFlowBody(set))
 }
 
+// readForecastSetting reads {"enabled": bool}; when that fails it has
+// answered the request.
+func readForecastSetting(w http.ResponseWriter, r *http.Request) (set prices.ForecastSetting, ok bool) {
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !readJSON(w, r, &body) {
+		return set, false
+	}
+	if body.Enabled == nil {
+		writeError(w, http.StatusBadRequest, "enabled ontbreekt")
+		return set, false
+	}
+	return prices.ForecastSetting{Enabled: *body.Enabled}, true
+}
+
 // putRuneFlowSetting stores {"enabled": bool}; the forecast is fetched
 // within a minute once it is on.
 func (s *Server) putRuneFlowSetting(w http.ResponseWriter, r *http.Request) {
@@ -66,17 +82,10 @@ func (s *Server) putRuneFlowSetting(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "niet beschikbaar")
 		return
 	}
-	var body struct {
-		Enabled *bool `json:"enabled"`
-	}
-	if !readJSON(w, r, &body) {
+	set, ok := readForecastSetting(w, r)
+	if !ok {
 		return
 	}
-	if body.Enabled == nil {
-		writeError(w, http.StatusBadRequest, "enabled ontbreekt")
-		return
-	}
-	set := prices.RuneFlowSetting{Enabled: *body.Enabled}
 	if err := prices.SaveRuneFlowSetting(r.Context(), s.RuneFlow.Store, set); err != nil {
 		s.Log.Error("runeflow setting", "err", err)
 		writeError(w, http.StatusInternalServerError, "instelling niet opgeslagen")

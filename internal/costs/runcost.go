@@ -50,6 +50,10 @@ type UnitPrices struct {
 	// HasElectricity and HasGas are false without a contract for the day or
 	// without the market price a dynamic contract needs.
 	HasElectricity, HasGas bool
+	// Gas is the expected gas day GasEUR comes from (nil: a published price
+	// or a fixed rate); GasBand is its band through the contract.
+	Gas     *prices.GasDay
+	GasBand *[2]float64
 }
 
 // UnitPrices prices one kWh and one m³ at t, through the same rules as the
@@ -118,6 +122,30 @@ func (c *Calculator) GasUnitPrices(ctx context.Context, from, to time.Time) (fun
 		}
 		return gasUnit(t, contract, gas, loc)
 	}, nil
+}
+
+// gasForecastUnit prices one m³ at t with the expected gas day it falls in,
+// through the same rules as a published price.
+func gasForecastUnit(u *UnitPrices, t time.Time, contract *Contract, days []prices.GasDay, loc *time.Location) {
+	i := sort.Search(len(days), func(i int) bool { return days[i].End.After(t) })
+	if i == len(days) || days[i].Start.After(t) {
+		return
+	}
+	d := &days[i]
+	price := func(v float64) (float64, bool) {
+		return gasUnit(t, contract, []store.MarketPrice{{Start: d.Start, Duration: d.End.Sub(d.Start), Value: v}}, loc)
+	}
+	if u.GasEUR, u.HasGas = price(d.Value); !u.HasGas {
+		return
+	}
+	u.Gas = d
+	if d.Band != nil {
+		var band [2]float64
+		for i, v := range d.Band {
+			band[i], _ = price(v)
+		}
+		u.GasBand = &band
+	}
 }
 
 func importUnit(t time.Time, c *Contract, power []store.MarketPrice, loc *time.Location) (float64, bool) {
@@ -190,8 +218,10 @@ func (s PriceSet) WithForecast(r *prices.Release, now time.Time) PriceSet {
 }
 
 // UnitRange prices the dashboard in one read, also for fixed contracts
-// without market data and gas days spanning a contract change.
-func (c *Calculator) UnitRange(ctx context.Context, from, to time.Time, r *prices.Release, now time.Time) (Timeline, []UnitPrices, error) {
+// without market data and gas days spanning a contract change. The optional
+// forecasts (r for electricity, gas for the gas days, oldest first) only fill
+// what is missing from now on, and only in the answer.
+func (c *Calculator) UnitRange(ctx context.Context, from, to time.Time, r *prices.Release, gas []prices.GasDay, now time.Time) (Timeline, []UnitPrices, error) {
 	tar, err := c.tariffsAt(ctx, from.Truncate(time.Hour), to.Add(time.Hour))
 	if err != nil {
 		return nil, nil, err
@@ -211,6 +241,9 @@ func (c *Calculator) UnitRange(ctx context.Context, from, to time.Time, r *price
 		if u.HasElectricity && len(set.slots) > 0 {
 			sl := set.slots[len(out)]
 			u.Forecast, u.Band = sl.forecast, sl.band
+		}
+		if contract := tar.timeline.At(t.In(set.loc).Format(dateLayout)); contract != nil && !u.HasGas && !t.Before(now) {
+			gasForecastUnit(&u, t, contract, gas, set.loc)
 		}
 		out = append(out, u)
 	}

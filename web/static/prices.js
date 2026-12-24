@@ -1,5 +1,6 @@
 // Dashboard tariffs from the gateway's quarter calculation (contracts), with the
-// RuneFlow forecast (runeflow.js) as hatched bars when it is turned on.
+// RuneFlow forecast (runeflow.js) and the gas forecast (gasforecast.js) as
+// hatched bars when they are turned on.
 import { columnChart } from "./charts.js";
 import { h, api, dates } from "./util.js";
 
@@ -35,9 +36,10 @@ export function cheapestHour(prices, now) {
 }
 
 /**
- * Clock hours from quarters: the average of the four all-in prices. An hour that is not complete is left out.
+ * Clock hours from quarters: the average of the four all-in prices (key; the
+ * default is electricity). An hour that is not complete is left out.
  */
-export function hours(qs) {
+export function hours(qs, key = "all_in_ct", bandKey = "band_ct") {
   const out = [];
   for (let i = 0; i < qs.length; i++) {
     const s = new Date(qs[i].start);
@@ -46,10 +48,10 @@ export function hours(qs) {
     const end = s.getTime() + 3600e3;
     if (win.length < 4 || new Date(win[3].end).getTime() !== end) continue;
     const avg = (f) => win.reduce((sum, p) => sum + f(p), 0) / 4;
-    const allIn = win.every((p) => p.all_in_ct != null);
+    const allIn = win.every((p) => p[key] != null);
     const forecast = allIn && win.some((p) => p.forecast);
-    const band = forecast && win.every((p) => p.band_ct) ? win[0].band_ct : null;
-    out.push({ ...win[0], forecast, band_ct: band, end: new Date(end).toISOString(), all_in_ct: allIn ? avg((p) => p.all_in_ct) : undefined });
+    const band = forecast && win.every((p) => p[bandKey]) ? win[0][bandKey] : null;
+    out.push({ ...win[0], forecast, [bandKey]: band, end: new Date(end).toISOString(), [key]: allIn ? avg((p) => p[key]) : undefined });
   }
   return out;
 }
@@ -72,6 +74,15 @@ export function forecastLabel(p) {
     : "Voorspeld · band onbekend";
 }
 
+// the forecast hatch of gas: the light and dark shade of its colour, as electricity has of blue
+const GAS_HATCH = { fill: "#93e0c3", line: "#17805a" };
+
+export function gasForecastLabel(p) {
+  if (!p.forecast) return "";
+  if (!p.estimate) return "Voorlopige EEX-prijs · band onbekend";
+  return "Schatting: laatst bekende prijs" + (p.band_eur_m3 ? " · band " + p.band_eur_m3.map((v) => m3.format(v)).join("–") + "/m³" : " · band onbekend");
+}
+
 export function priceCard() {
   const selector = h("div", { class: "segmented price-days", role: "group", "aria-label": "Prijsperiode" });
   const legend = h("div", { class: "hint price-legend" });
@@ -80,7 +91,10 @@ export function priceCard() {
   // why an asked-for forecast is missing (e.g. an unreadable RuneFlow setting);
   // the known tariffs are shown as usual
   let forecastError = "";
-  let days = [];
+  let gasForecast = null; // the source of the gas forecast while it is on
+  let gasForecastError = "";
+  let days = []; // the calendar days to choose from: electricity
+  let gasDays = []; // and gas
   let all = [];
   const now = h("div", { class: "value price-now" });
   const nowHint = h("div", { class: "hint" });
@@ -114,8 +128,9 @@ export function priceCard() {
   let timer = null;
   let data = []; // electricity quarters of the selected period
   let rows = []; // what is shown: data, or its clock hours
+  let gasRows = []; // the gas quarters or hours of the selected period
   let perHour = false;
-  let gas = []; // gas quarters of today and tomorrow
+  let gas = []; // gas quarters of today and tomorrow, or up to D+7 with the forecast
 
   const drawPowerTiles = (t, current) => {
     now.textContent = current?.all_in_ct != null ? ctText(priceCt(current)) : "–";
@@ -135,12 +150,12 @@ export function priceCard() {
     gasHint.textContent = cur?.all_in_eur_m3 != null ? "Volgens je contract" : "Contracttarief onbekend";
   };
 
-  /** One column per quarter hour, today and (when known) tomorrow, the same for both parts. */
+  /** One column per row, a quarter or clock hour; the same for both parts. */
   const drawChart = (rows, current, o) => {
     const idx = current ? rows.indexOf(current) : -1;
     columnChart(chart, {
       label: o.label,
-      buckets: rows.map((p, i) => ({ start: p.start, now: i === idx, hatched: p.forecast, label: forecastLabel(p), values: { price: o.value(p) } })),
+      buckets: rows.map((p, i) => ({ start: p.start, now: i === idx, hatched: p.forecast, estimate: p.estimate, label: (o.rowLabel || forecastLabel)(p), values: { price: o.value(p) } })),
       series: [{ key: "price", name: "Jouw prijs", color: o.color, sign: 1 }],
       format: (v) => v == null ? "onbekend" : o.format(v),
       axisFormat: o.axisFormat,
@@ -148,10 +163,11 @@ export function priceCard() {
       title: (b) => `${dates.day(new Date(b.start))} ${dates.short(new Date(b.start))}${b.now ? " (nu)" : ""}`,
       tickLabel: (b) => {
         const d = new Date(b.start);
-        const step = chart.clientWidth < 440 && rows.length > (perHour && mode === "power" ? 25 : 100) ? 12 : 6;
+        const step = chart.clientWidth < 440 && rows.length > (perHour ? 25 : 100) ? 12 : 6;
         return d.getMinutes() === 0 && d.getHours() % step === 0 ? (d.getHours() === 0 ? shortDay(d) : `${String(d.getHours()).padStart(2, "0")}:00`) : null;
       },
       labelEvery: 1,
+      hatch: o.hatch,
       markerIndex: idx,
       markerColor: "var(--export)",
       markerLabel: "nu",
@@ -168,18 +184,50 @@ export function priceCard() {
     drawChart(rows, current, { label: `Stroomprijs per ${unit}`, value: priceCt, color: "var(--accent)", format: ctText, axisFormat: (v) => ct.format(v) });
   };
 
-  const drawGasChart = (t) => {
-    sub.textContent = "Gas inclusief btw, opslag en belasting volgens je contract. De gasdag begint om 06:00." +
+  const drawGasChart = (current) => {
+    sub.textContent = "Gas per " + (perHour ? "uur" : "kwartier") + " inclusief btw, opslag en belasting volgens je contract. Een gasdag loopt van 06:00 tot 06:00 en heeft één prijs." +
       (gas.some((p) => gasPrice(p) == null) ? " Lege perioden hebben geen bekend tarief." : "");
-    drawChart(pricedRows(gas, gasPrice), gas.find((p) => isNow(p, t)), { label: "Gasprijs per kwartier", value: gasPrice, color: "var(--gas)", format: gasEur, axisFormat: (v) => eur2.format(v) });
+    drawChart(gasRows, current, { label: `Gasprijs per ${perHour ? "uur" : "kwartier"}`, value: gasPrice, color: "var(--gas)", hatch: GAS_HATCH, format: gasEur, axisFormat: (v) => eur2.format(v), rowLabel: gasForecastLabel });
   };
+
+  const powerNotes = () => {
+    const notes = [];
+    if (rows.some((p) => p.forecast)) notes.push("Gearceerd · RuneFlow-uurprijs, voorlopig" + (perHour ? "" : " (dezelfde voorspelling per kwartier)"));
+    if (forecast?.stale) notes.push("Voorspelling verlopen");
+    else if (forecast && !forecast.generated_at) notes.push("Nog geen voorspelling beschikbaar");
+    if (forecast?.failed) notes.push("Ophalen van voorspellingen mislukt");
+    if (forecastError) notes.push(forecastError);
+    return notes;
+  };
+
+  const gasNotes = () => {
+    const notes = [];
+    if (gasRows.some((p) => p.forecast && !p.estimate)) notes.push("Gearceerd: voorlopige TTF-prijs van EEX");
+    if (gasRows.some((p) => p.estimate)) notes.push("Licht gearceerd: schatting op de laatst bekende prijs");
+    if (gasForecast?.stale) notes.push("EEX-prijs verlopen");
+    else if (gasForecast && !gasForecast.generated_at) notes.push("Nog geen prijs van EEX");
+    if (gasForecast?.failed) notes.push("Ophalen bij EEX mislukt");
+    if (gasForecastError) notes.push(gasForecastError);
+    return notes;
+  };
+
+  /** The buttons for the days with a price, when the forecast adds any. */
+  const drawSelector = (list) => {
+    selector.hidden = !list.length;
+    if (!list.includes(selected)) selected = "";
+    selector.replaceChildren(...(list.length ? ["", ...list] : []).map((day, i) =>
+      h("button", { type: "button", "data-day": day, "aria-pressed": String(day === selected), onclick: () => { selected = day; draw(); selector.querySelector(`[data-day="${day}"]`)?.focus(); } },
+        ["Vandaag + morgen", "Vandaag", "Morgen"][i] || shortDay(new Date(day + "T12:00Z")))));
+  };
+
+  /** The quarters of the selected day, else of today and tomorrow. */
+  const ofPeriod = (qs, list, day) => !list.length ? qs : qs.filter((p) => day ? p.day === day : list.slice(0, 2).includes(p.day));
 
   const draw = () => {
     const t = Date.now();
     const power = mode === "power" || !gas.length;
-    selector.hidden = !power || !days.length;
-    data = !days.length ? all : all.filter((p) => selected && power ? p.day === selected : days.slice(0, 2).includes(p.day));
-    for (const b of selector.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.day === selected));
+    drawSelector(power ? days : gasDays);
+    data = ofPeriod(all, days, power ? selected : "");
     const powerType = typeNow(data, t);
     const shown = { power: data.length > 0, gas: gas.length > 0 };
     node.hidden = !shown.power && !shown.gas;
@@ -191,30 +239,27 @@ export function priceCard() {
     modes.hidden = !(shown.power && shown.gas);
     const m = shown[mode] ? mode : (shown.power ? "power" : "gas");
     for (const b of modes.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.mode === m));
-    // per quarter or per clock hour, for electricity only
+    // per quarter or per clock hour, the same choice for both
     const contractHourly = !!(data.find((p) => isNow(p, t)) || data[0])?.hourly;
     perHour = (interval || (contractHourly ? "hour" : "quarter")) === "hour";
-    intervals.hidden = m !== "power";
+    intervals.hidden = false;
     for (const b of intervals.querySelectorAll("button")) b.setAttribute("aria-pressed", String((b.dataset.interval === "hour") === perHour));
     rows = perHour ? hours(data) : data;
     rows = pricedRows(rows);
     const current = rows.find((p) => isNow(p, t));
     let actual = current;
+    gasRows = ofPeriod(gas, gasDays, power ? "" : selected);
+    gasRows = pricedRows(perHour ? hours(gasRows, "all_in_eur_m3", "band_eur_m3") : gasRows, gasPrice);
     if (!current && selected) {
       const today = all.filter((p) => p.day === days[0]);
       actual = (perHour ? hours(today) : today).find((p) => isNow(p, t));
     }
-    const notes = [];
-    if (rows.some((p) => p.forecast)) notes.push("Gearceerd · RuneFlow-uurprijs, voorlopig" + (perHour ? "" : " (dezelfde voorspelling per kwartier)"));
-    if (forecast?.stale) notes.push("Voorspelling verlopen");
-    else if (forecast && !forecast.generated_at) notes.push("Nog geen voorspelling beschikbaar");
-    if (forecast?.failed) notes.push("Ophalen van voorspellingen mislukt");
-    if (forecastError) notes.push(forecastError);
-    legend.hidden = !power || !notes.length;
+    const notes = m === "power" ? powerNotes() : gasNotes();
+    legend.hidden = !notes.length;
     legend.textContent = notes.join(" · ");
     if (shown.power) drawPowerTiles(t, actual);
     if (shown.gas) drawGasTile(t);
-    if (m === "power") drawPowerChart(current, contractHourly); else drawGasChart(t);
+    if (m === "power") drawPowerChart(current, contractHourly); else drawGasChart(gasRows.find((p) => isNow(p, t)));
   };
 
   let request = 0;
@@ -228,16 +273,18 @@ export function priceCard() {
       clearTimeout(expiry);
       forecast = res.forecast;
       forecastError = res.forecast_error || "";
-      const left = Date.parse(forecast?.expires_at) - Date.now();
-      if (left > 0) expiry = setTimeout(load, left + 100);
+      gasForecast = res.gas_forecast || null;
+      gasForecastError = res.gas_forecast_error || "";
+      const left = [forecast, gasForecast].map((f) => Date.parse(f?.expires_at) - Date.now()).filter((v) => v > 0);
+      if (left.length) expiry = setTimeout(load, Math.min(...left) + 100);
       all = res.prices || [];
-      days = forecast ? [...new Set(pricedRows(all).map((p) => p.day))] : [];
-      if (days.length < 2) days = [];
-      if (!days.includes(selected)) selected = "";
-      selector.replaceChildren(...(days.length ? ["", ...days] : []).map((day, i) =>
-        h("button", { type: "button", "data-day": day, onclick: () => { selected = day; draw(); } },
-          ["Vandaag + morgen", "Vandaag", "Morgen"][i] || shortDay(new Date(day + "T12:00Z")))));
       gas = res.gas || [];
+      const daysOf = (qs, value) => {
+        const list = [...new Set(pricedRows(qs, value).map((p) => p.day))];
+        return list.length < 2 ? [] : list;
+      };
+      days = forecast ? daysOf(all, priceCt) : [];
+      gasDays = gasForecast ? daysOf(gas, gasPrice) : [];
       draw();
     } catch {
       if (id !== request) return;
@@ -245,8 +292,8 @@ export function priceCard() {
       sub.textContent = "Tarieven niet actueel. Ophalen mislukt.";
       now.textContent = gasNow.textContent = cheap.textContent = "–";
       nowHint.textContent = gasHint.textContent = cheapHint.textContent = "";
-      all = data = gas = rows = [];
-      forecast = null; forecastError = ""; days = [];
+      all = data = gas = rows = gasRows = [];
+      forecast = gasForecast = null; forecastError = gasForecastError = ""; days = gasDays = [];
       chart.replaceChildren();
     }
   };
@@ -262,7 +309,7 @@ export function priceCard() {
   };
   let pending;
   const update = ({ type }) => {
-    if (type !== "prices") return; // new prices or a new RuneFlow forecast
+    if (type !== "prices") return; // new prices or a new forecast
     clearTimeout(pending);
     pending = setTimeout(load, 300);
   };

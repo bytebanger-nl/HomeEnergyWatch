@@ -66,12 +66,14 @@ type Server struct {
 	Compare *compare.Service
 	// RuneFlow is the price forecast with its on/off setting (optional:
 	// without it there is no forecast).
-	RuneFlow  *prices.RuneFlow
-	Prices    *prices.Service // optional, electricity
-	GasPrices *prices.Service // optional
-	Contracts *costs.Contracts
-	Costs     *costs.Calculator
-	Scenarios *costs.Scenarios // optional: what-if contracts
+	RuneFlow *prices.RuneFlow
+	// GasForecast is the same for gas (optional).
+	GasForecast *prices.GasForecast
+	Prices      *prices.Service // optional, electricity
+	GasPrices   *prices.Service // optional
+	Contracts   *costs.Contracts
+	Costs       *costs.Calculator
+	Scenarios   *costs.Scenarios // optional: what-if contracts
 	// Forecast: the settings of the forecasts (optional; nil is automatic)
 	Forecast *forecast.Service
 	// Weather: the degree days of the gas forecast and the weather
@@ -171,6 +173,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings/forecast", s.putForecastSettings)
 	mux.HandleFunc("GET /api/settings/runeflow", s.getRuneFlowSetting)
 	mux.HandleFunc("PUT /api/settings/runeflow", s.putRuneFlowSetting)
+	mux.HandleFunc("GET /api/settings/gas-forecast", s.getGasForecastSetting)
+	mux.HandleFunc("PUT /api/settings/gas-forecast", s.putGasForecastSetting)
 	mux.HandleFunc("GET /api/rules", s.listRules)
 	mux.HandleFunc("GET /api/rules/prices", s.rulePrices)
 	mux.HandleFunc("POST /api/rules", s.saveRule)
@@ -784,8 +788,9 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 		// forecastError says why a forecast that was asked for is missing
 		// (an unreadable setting); the known tariffs still come
 		var forecastError string
-		gasEnd := to
+		powerEnd, gasEnd := to, to
 		query := r.URL.Query()
+		horizon := from.In(prices.Amsterdam).AddDate(0, 0, prices.ForecastDays+1)
 		// the forecast extends today's tariffs while RuneFlow is on
 		if query.Get("forecast") == "1" && !query.Has("from") && !query.Has("to") && s.RuneFlow != nil {
 			set, err := prices.LoadRuneFlowSetting(r.Context(), s.RuneFlow.Store)
@@ -798,11 +803,24 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 				forecast = prices.NewForecastInfo(outlook, now)
 				if outlook.Release.Fresh(now) {
 					release = outlook.Release
-					to = from.In(prices.Amsterdam).AddDate(0, 0, prices.ForecastDays+1)
+					powerEnd = horizon
 				}
 			}
 		}
-		tl, units, e := s.Costs.UnitRange(r.Context(), from, to, release, now)
+		// the same for gas, independent of RuneFlow
+		var gasForecast *prices.GasForecastInfo
+		var gasForecastError string
+		var gasOutlook []prices.GasDay
+		if query.Get("forecast") == "1" && !query.Has("from") && !query.Has("to") && s.GasForecast != nil {
+			gasForecast, gasOutlook, gasForecastError = s.gasOutlook(r.Context(), now, horizon)
+			if gasForecast != nil {
+				gasEnd = horizon
+			}
+		}
+		if powerEnd.After(to) || gasEnd.After(to) {
+			to = horizon
+		}
+		tl, units, e := s.Costs.UnitRange(r.Context(), from, to, release, gasOutlook, now)
 		if e != nil {
 			writeError(w, http.StatusInternalServerError, "tarieven niet beschikbaar")
 			return
@@ -821,6 +839,9 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 			Hourly   bool        `json:"hourly,omitempty"`
 			Power    *float64    `json:"all_in_ct,omitempty"`
 			Gas      *float64    `json:"all_in_eur_m3,omitempty"`
+			// gas: no trades known yet, the last price carried on
+			Estimate bool        `json:"estimate,omitempty"`
+			GasBand  *[2]float64 `json:"band_eur_m3,omitempty"`
 		}
 		var electricity, gasDays []tariff
 		for i, u := range units {
@@ -837,13 +858,21 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 			if forecast != nil {
 				p.Day = t.In(prices.Amsterdam).Format(time.DateOnly)
 			}
-			electricity = append(electricity, p)
+			if t.Before(powerEnd) {
+				electricity = append(electricity, p)
+			}
 			if !t.Before(gasEnd) {
 				continue
 			}
 			g := tariff{Start: t, End: p.End, Contract: tl.GasType(t, loc)}
 			if u.HasGas {
 				g.Gas = &u.GasEUR
+			}
+			if u.Gas != nil {
+				g.Forecast, g.Estimate, g.GasBand = true, u.Gas.Estimate, u.GasBand
+			}
+			if gasForecast != nil {
+				g.Day = t.In(prices.Amsterdam).Format(time.DateOnly)
 			}
 			gasDays = append(gasDays, g)
 		}
@@ -853,6 +882,12 @@ func (s *Server) priceRange(w http.ResponseWriter, r *http.Request) {
 		}
 		if forecastError != "" {
 			out["forecast_error"] = forecastError
+		}
+		if gasForecast != nil {
+			out["gas_forecast"] = gasForecast
+		}
+		if gasForecastError != "" {
+			out["gas_forecast_error"] = gasForecastError
 		}
 		writeJSON(w, http.StatusOK, out)
 		return

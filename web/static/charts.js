@@ -279,6 +279,8 @@ function drawLine(container, opts) {
  * Optional markerIndex draws a line at that bucket (with markerLabel above
  * it) and, with markerColor, draws that bucket's bars in that colour;
  * dimBeforeMarker fades the bars before it (e.g. quarter hours that passed).
+ * A bucket with hatched: true is a forecast (hatch: {fill, line} sets its
+ * colours, default blue); estimate: true fades it as well.
  * stacked: true stacks the up series in one lane (the parts of one total,
  * e.g. gas for heating and for hot water), with square ends.
  */
@@ -332,8 +334,8 @@ function drawColumns(container, opts) {
   if (opts.buckets.some((b) => b.hatched)) {
     const id = "hatch-" + ++patternId;
     const pattern = el("pattern", { id, width: 6, height: 6, patternUnits: "userSpaceOnUse" }, el("defs", {}, svg));
-    el("rect", { width: 6, height: 6, fill: "#91d4ff" }, pattern);
-    el("path", { d: "M-1 1L1 -1M0 6L6 0M5 7L7 5", stroke: "#397fae", "stroke-width": 1.5 }, pattern);
+    el("rect", { width: 6, height: 6, fill: opts.hatch?.fill || "#91d4ff" }, pattern);
+    el("path", { d: "M-1 1L1 -1M0 6L6 0M5 7L7 5", stroke: opts.hatch?.line || "#397fae", "stroke-width": 1.5 }, pattern);
     hatch = "url(#" + id + ")";
   }
   const up = opts.series.filter((s) => s.sign >= 0 && !s.total);
@@ -374,6 +376,7 @@ function drawColumns(container, opts) {
           if (opts.markIncomplete && b.complete === false) mark.classList.add("incomplete");
           if (current) mark.classList.add("current");
           else if (opts.dimBeforeMarker && i < opts.markerIndex) mark.classList.add("past");
+          if (b.estimate) mark.classList.add("estimate");
           marks.push(mark);
         }
       });

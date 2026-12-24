@@ -12,6 +12,8 @@ export default [
   { name: 'dash-kosten', hash: '#/dashboard', wait: 6000, sel: "qav('.today-costs').filter((e) => e.querySelector('.info-btn'))", pad: 12 },
   { name: 'dash-tegels', hash: '#/dashboard', wait: 7000, sel: OWN_TILES },
   { name: 'dash-prijzen', hash: '#/dashboard', wait: 6000, sel: "q('.price-card')" },
+  // the gas forecast switched on (Instellingen › Gasprijsverwachting)
+  { name: 'dash-gasprijzen', hash: '#/dashboard', wait: 6000, steps: "click('Gas'); await wait(300); qa('.price-card [data-day]')[3].click()", sel: "q('.price-card')" }, // the day after tomorrow: a known price up to 06:00
   { name: 'dash-apparaten', hash: '#/dashboard', wait: 6000, sel: "[...qa('.grid')].filter(g => g.querySelector('.device'))[0].querySelectorAll('.device')[0].parentElement" , maxH: 700 },
   // ---- weer (the tile, #/weer and the card Weer en locatie; fresh forecast from the simulator)
   { name: 'dash-weer', hash: '#/dashboard', wait: 6000, sel: "q('.wx-tile')" },
@@ -74,6 +76,7 @@ export default [
   { name: 'inst-tabbladen', hash: '#/instellingen', wait: 6000, sel: "has('.card', 'Eigen tabbladen')" },
   // RuneFlow switched on (Instellingen › RuneFlow), so the card shows the status and the quality measurement
   { name: 'instellingen-runeflow', hash: '#/instellingen/runeflow', wait: 5000, sel: "q('.settings-body')", maxH: 1600 },
+  { name: 'instellingen-gasprijsverwachting', hash: '#/instellingen/gasprijsverwachting', wait: 5000, sel: "q('.settings-body')", maxH: 1600 },
   // ---- instellingen layout (scale 1, as placed in the guide)
   { name: 'instellingen-desktop', hash: '#/instellingen/prognose', w: 1440, h: 900, scale: 1, wait: 5000 },
   { name: 'instellingen-desktop-donker', hash: '#/instellingen/prognose', w: 1440, h: 900, scale: 1, dark: true, wait: 5000 },

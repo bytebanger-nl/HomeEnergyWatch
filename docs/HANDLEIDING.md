@@ -308,7 +308,8 @@ ook `POST /api/prices/fetch?date=JJJJ-MM-DD` (gas: `&energy=gas`).
 
 De simulator heeft een nep-Nord Pool en nep-EnergyZero op poort 18080:
 `$env:HWLOCAL_NORDPOOL_URL = "http://127.0.0.1:18080"` en
-`$env:HWLOCAL_ENERGYZERO_URL = "http://127.0.0.1:18080"`.
+`$env:HWLOCAL_ENERGYZERO_URL = "http://127.0.0.1:18080"`, en een nep-EEX
+(`$env:HWLOCAL_EEX_URL`, zelfde adres).
 
 ### Stroomprijsverwachting (RuneFlow)
 
@@ -317,8 +318,8 @@ Met de instelling RuneFlow (**Instellingen → Energie → RuneFlow**, settings-
 standaard uit) haalt de gateway [RuneFlow NL wholesale](https://runeflow.eu/docs/) op.
 De bron ontvangt geen metergegevens, locaties of contracten. Voorspellingen
 zijn © Thomas Phil. Niet-commercieel gebruik is gratis, commercieel gebruik
-vereist een licentie. Het gaat alleen om elektriciteit. Dynamisch gas volgt
-de gepubliceerde gasdagen, vast gas het geldende contract.
+vereist een licentie. Het gaat alleen om elektriciteit. Voor gas is er de
+[gasprijsverwachting](#gasprijsverwachting-eex-en-schatting).
 
 **Overname van de oude instelling.** Tot deze versie stond RuneFlow als
 `runeflow: true` in de adviesinstellingen (sleutel `advice`). Bij de start
@@ -365,6 +366,47 @@ uur is er precies één status. Het wacht op een volledige referentie
 of is vergeleken (`count`). Alleen volledige, tijdgewogen NL-DA-uren tellen
 mee voor MAE en bias (voorspeld min werkelijk) in €/kWh. Bij nul paren
 hebben beide velden geen betekenis. De app toont dan geen foutmeting.
+
+### Gasprijsverwachting (EEX en schatting)
+
+Met de instelling Gasprijsverwachting (**Instellingen → Energie →
+Gasprijsverwachting**, settings-sleutel `gas_forecast` met
+`{"enabled": true}`, `GET`/`PUT /api/settings/gas-forecast`; standaard uit)
+toont de gasgrafiek op het dashboard ook gasdagen zonder gepubliceerde prijs.
+De tijdas is die van stroom: Nederlandse kalenderdagen, van vandaag 00:00 tot
+en met D+7 (24:00). Van de gasdag die op D+7 om 06:00 begint staat dus het deel
+tot middernacht in de grafiek. Er zijn twee soorten:
+
+| Dagen | Prijs | In `GET /api/prices?tariffs=1&forecast=1` |
+|---|---|---|
+| meestal D+1 en D+2 | de voorlopige [TTF Neutral Gas Price van EEX](https://www.eex.com/en/markets/natural-gas/gas-market-transparency): het gemiddelde van de handel tot nu toe, dus geen modelvoorspelling | `forecast` |
+| de dagen daarna | een schatting: de laatst bekende prijs blijft staan | `forecast` en `estimate` |
+
+EEX publiceert de prijs in EUR/MWh; de gateway rekent met 9,7694 kWh per m³
+(35,17 MJ/m³) om naar EUR/m³. Een dag met handelsvolume 0 heeft bij EEX
+prijs 0,000. Dat is een onbekende prijs, die dag wordt dus geschat. Een
+gepubliceerde gasdagprijs gaat altijd voor. De schatting begint na de eerste
+bekende prijs (gepubliceerd of van EEX) vanaf de lopende gasdag; een oudere
+prijs wordt niet doorgetrokken.
+
+De band van een schatting (`band_eur_m3`) volgt uit de eigen prijshistorie
+(`NL-GAS`, hooguit 365 dagen): 80% van de veranderingen over hetzelfde aantal
+dagen bleef daarbinnen. Met minder dan 60 vergelijkingen is de band onbekend.
+De band is een terugblik en geen garantie. Van de EEX-prijzen is geen band
+bekend en de nauwkeurigheid vooraf is niet gemeten.
+
+De gateway haalt het [openbare CSV-bestand](https://gasandregistry.eex.com/Gas/NGP/TTF_NGP_15_Mins.csv)
+elk uur op en na een fout na 15 minuten. Er is geen sleutel nodig en EEX
+ontvangt geen metergegevens of contract. Een bestand blijft hooguit 24 uur na
+het tijdstip van EEX bruikbaar; dat is een lokale grens. Is het verlopen of
+lukt ophalen niet, dan staat dat (met de oorzaak in het log) bij de grafiek en onder Instellingen en telt
+alleen de laatst bekende prijs. Het bestand staat in het geheugen: na een
+herstart haalt de gateway het opnieuw op.
+
+De verwachting komt nooit in de tabel `prices`. Kosten, voorschotprognose,
+regels en rapporten rekenen alleen met gepubliceerde prijzen. EEX
+[beperkt het opnieuw publiceren](https://www.eex.com/en/market-data/natural-gas/futures)
+van zijn gegevens; de functie is bedoeld voor eigen gebruik.
 
 ## Berichten en storingen
 
@@ -1805,6 +1847,7 @@ Alles via omgevingsvariabelen (of dezelfde opties als vlag, zie
 | `HWLOCAL_DEVICE_CA` | | extra CA voor apparaten (alleen voor de simulator) |
 | `HWLOCAL_NORDPOOL_URL` | | ander adres voor Nord Pool (alleen voor de simulator) |
 | `HWLOCAL_ENERGYZERO_URL` | | ander adres voor EnergyZero (alleen voor de simulator) |
+| `HWLOCAL_EEX_URL` | | ander adres voor de gasprijzen van EEX (alleen voor de simulator) |
 | `HWLOCAL_KNMI_URL` | | ander adres voor de dag- en uurgegevens van het KNMI (alleen voor de simulator) |
 | `HWLOCAL_KDP_URL` | | ander adres voor het KNMI Data Platform (alleen voor de simulator) |
 | `HWLOCAL_METEOALARM_URL` | | ander adres voor de weerwaarschuwingen van MeteoAlarm (alleen voor de simulator) |
@@ -1954,7 +1997,7 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `GET /api/history/grid?device&from&to&points` | spanning, stroom en vermogen per fase (`phases`, `points`; alleen binnen de bewaartermijn van de minuutgegevens) en netgebeurtenissen (`events`: `sag`, `swell`, `power_fail`, `long_power_fail`) |
 | `GET /api/boiler?device&from&to` | *CV-ketel*: het gas van P1-meter `device` (`from`/`to` RFC 3339, hooguit 8 dagen; alleen binnen de bewaartermijn van de minuutgegevens) per 5 minuten, boven 48 uur per uur (`step_s`): `points` (`t`, `heating_l`, `water_l`, `unknown_l` (alle drie `null` als het gas niet bekend is), `demand_pct`: de hoogste warmtevraag, `eur`: wat het bekende gas van het punt kostte, `null` zonder prijs), `zones` (de namen van de tado-zones) en `coarse` (`true`: de meter meldt gas maar eens per uur; dan geen verdeling en geen brandbeurten) en `summary` (`heating_l`, `water_l`, `unknown_l`, `heating_eur`, `water_eur`, `unknown_eur` (incl. btw, zonder vaste kosten; `null` als een stap met gas van dat deel geen contract of marktprijs heeft), `demand_pct`, `full_l_per_h`, `burn_pct`, `burns`, `burn_min`, `burn_span_min`, `minutes`) |
 | `POST /api/import?dry_run&device` (CSV als body) | historie importeren; `409` met `candidates` als het apparaat gekozen moet worden |
-| `GET /api/prices?tariffs=1&forecast=1` | Zonder expliciete periode en met RuneFlow aan (instelling `runeflow`), bevat de stroomreeks bij een geldige generatie vandaag t/m D+7. Per kwartier geven `day`, `forecast` en de optionele `band_ct` de Nederlandse dag, voorlopige status en indicatieve grenzen in ct/kWh. Gas behoudt de oorspronkelijke periode. Is de RuneFlow-instelling onleesbaar, dan komen de bekende tarieven gewoon, zonder verwachting en met de reden in `forecast_error`; opnieuw opslaan onder Instellingen › RuneFlow herstelt dat. |
+| `GET /api/prices?tariffs=1&forecast=1` | Zonder expliciete periode en met RuneFlow aan (instelling `runeflow`), bevat de stroomreeks bij een geldige generatie vandaag t/m D+7. Per kwartier geven `day`, `forecast` en de optionele `band_ct` de Nederlandse dag, voorlopige status en indicatieve grenzen in ct/kWh. Met de gasprijsverwachting aan (instelling `gas_forecast`, los van RuneFlow) loopt de gasreeks t/m D+7: `day` is dan de Nederlandse dag, `forecast` een prijs die niet gepubliceerd is, `estimate` een doorgetrokken laatste prijs en `band_eur_m3` de band daarvan; `gas_forecast` is de status van de bron en `gas_forecast_error` de reden als de verwachting ontbreekt. Anders behoudt gas de oorspronkelijke periode. Is de RuneFlow-instelling onleesbaar, dan komen de bekende tarieven gewoon, zonder verwachting en met de reden in `forecast_error`; opnieuw opslaan onder Instellingen › RuneFlow herstelt dat. |
 | `GET /api/prices?tariffs=1` | dashboardtarieven per kwartier, zonder prognoses, maximaal 50 uur. Ontbrekende `all_in_ct` of `all_in_eur_m3` betekent onbekend |
 | `GET /api/prices?from&to` | marktprijzen stroom (`prices`, `eur_mwh`) en gas (`gas`, `eur_m3`), met contract ook wat je betaalt (`all_in_ct`, `all_in_eur_m3`) en het contracttype van die periode (`contract`: `dynamic`/`fixed`); standaard vandaag en morgen |
 | `POST /api/prices/fetch?date&energy` | prijzen van een dag nu ophalen (`energy=gas` voor gas) |
@@ -2004,6 +2047,8 @@ van de app zelf (om het inlogscherm te tonen) en `/ca.crt` blijven open.
 | `POST /api/weather/refresh` | de verwachting nu ophalen ("Nu verversen"; ook de waarschuwingen en de neerslag, elk tenzij die na een fout wacht); `429` met `retry_after` (seconden) binnen 10 minuten na de vorige keer, na 6 keer per dag, bij het dagplafond (36 verzoeken per dag) of zolang de weerbron na een fout wacht (ook na een herstart: de verversstatus wordt bewaard), `409` als de weersverwachting uit staat |
 | `GET /api/settings/runeflow` | de RuneFlow-instelling: `{"enabled": bool, "forecast": …}`; `forecast` is de status van de laatste verwachting (onder meer `generated_at`, `fetched_at`, `expires_at`, `until`, `model`, `stale` en `quality`: de kwaliteitsmeting per horizon), of `null` als RuneFlow uit staat |
 | `PUT /api/settings/runeflow` `{"enabled": bool}` | RuneFlow aan- of uitzetten; geeft hetzelfde als `GET` |
+| `GET /api/settings/gas-forecast` | de gasprijsverwachting: `{"enabled": bool, "forecast": …}`; `forecast` is de status van EEX (`generated_at`, `fetched_at`, `expires_at`, `checked_at`, `failed`, `stale`), of `null` als ze uit staat |
+| `PUT /api/settings/gas-forecast` `{"enabled": bool}` | gasprijsverwachting aan- of uitzetten; geeft hetzelfde als `GET` |
 | `GET /api/settings/entsoe` | of er een ENTSO-E-token is ingesteld (het token zelf nooit) |
 | `GET /api/settings/forecast` | de percentages van de prognose: `settings` (eigen waarden; ontbrekend = automatisch), `defaults`, `stations` (de KNMI-weerstations), `weather` (het gekozen station, de opgehaalde dagen en of er genoeg zijn: `ready`; `forecast` en `hours`: de verversstatus van de weersverwachting en van de KNMI-uurmetingen, met `state` `ok`, `needs_key` (het KNMI vraagt een sleutel), `error` of `off`, het laatst gemeten uur `last` en bij een geweigerde sleutel `key_error`; `day_data`: hetzelfde voor de daggegevens, zie `GET /api/settings/knmi`; `alerts` en `nowcast`: de verversstatus van de waarschuwingen en de neerslag; `suggested_station` bij een eigen locatie; `attribution`), en per prognose (`used.electricity`, `.water`, `.heating`) de gebruikte percentages (`key`, `pct`, `source`: `computed`/`default`/`setting`, `auto` bij een eigen waarde, `months`) of waarom er geen prognose is (`error`) |
 | `PUT /api/settings/forecast` | eigen waarden opslaan, bijv. `{"period_min_pct": 85, "trend": false, "gas_pct": 6, "weather_station": 370}` (`"weather": false` zet de weercorrectie uit, `"weather_forecast": false` de weersverwachting, `"weather_alerts": false` de weerwaarschuwingen, `"weather_nowcast": true` zet de neerslag van de komende 2 uur aan, die standaard uit staat); `{}` zet alles terug op automatisch; geeft hetzelfde als `GET` |
