@@ -334,7 +334,7 @@ vraagt alleen voor een nieuwe versie de optionele CSV met prijsbanden op.
 Na fouten wacht hij 30 en daarna 60 minuten. De laatste versie blijft
 bruikbaar tot maximaal zestien uur na aanmaak of het eerdere einde van de
 brondekking. De voorlopige grens volgt uit de langste geplande pauze
-inclusief wintertijd en drie uur marge. Zie de [broncontrole](onderzoek/194-runeflow.md).
+inclusief wintertijd en drie uur marge.
 Een herhaalde versie verschuift de grens niet. De API onderscheidt
 `generated_at`, eerste ontvangst `fetched_at`, laatste poging `checked_at`,
 `expires_at`, het exclusieve broneinde `until` en ophaalfouten `failed`.

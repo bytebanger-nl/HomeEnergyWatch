@@ -130,9 +130,9 @@ ista-gegevens die nog niet binnen zijn ook niet: die komen vanzelf.
 
 ### Energieprijzen
 
-![Bevestigde stroomprijzen voor vandaag en gearceerde voorspellingen voor morgen](img/handleiding/dash-prijzen.png)
+![Stroomprijzen volgens je contract, met het huidige kwartier in oranje](img/handleiding/dash-stroomprijzen.png)
 
-[Bekijk de mobiele grafiek](img/handleiding/dash-prijzen-mobiel.png)
+[Bekijk de mobiele grafiek](img/handleiding/dash-stroomprijzen-mobiel.png)
 
 De grafiek toont de beschikbare stroomprijzen. Zodra de marktprijzen voor
 morgen bekend zijn, komen ze erbij. Het

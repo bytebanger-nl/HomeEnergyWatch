@@ -11,7 +11,8 @@ export default [
   { name: 'dash-live', hash: '#/dashboard', wait: 6000, sel: "[q('.hero'), ...qa('.board-item.size-s').slice(0, 6)]" },
   { name: 'dash-kosten', hash: '#/dashboard', wait: 6000, sel: "qav('.today-costs').filter((e) => e.querySelector('.info-btn'))", pad: 12 },
   { name: 'dash-tegels', hash: '#/dashboard', wait: 7000, sel: OWN_TILES },
-  { name: 'dash-prijzen', hash: '#/dashboard', wait: 6000, sel: "q('.price-card')" },
+  { name: 'dash-stroomprijzen', hash: '#/dashboard', wait: 6000, sel: "q('.price-card')" },
+  { name: 'dash-stroomprijzen-mobiel', hash: '#/dashboard', mobile: true, wait: 6000, sel: "q('.price-card')" },
   // the gas forecast switched on (Instellingen › Gasprijsverwachting)
   { name: 'dash-gasprijzen', hash: '#/dashboard', wait: 6000, steps: "click('Gas'); await wait(300); qa('.price-card [data-day]')[3].click()", sel: "q('.price-card')" }, // the day after tomorrow: a known price up to 06:00
   { name: 'dash-apparaten', hash: '#/dashboard', wait: 6000, sel: "[...qa('.grid')].filter(g => g.querySelector('.device'))[0].querySelectorAll('.device')[0].parentElement" , maxH: 700 },

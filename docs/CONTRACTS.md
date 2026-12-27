@@ -415,7 +415,7 @@ als RuneFlow aanstaat (instelling `runeflow`).
 De set gebruikt alleen een geldige generatie en kapt voorspellingen af om
 00.00 uur Nederlandse tijd aan het begin van D+8. Ontbrekende intervallen
 blijven onbekend. Kwaliteitsmeting vergelijkt uitsluitend groothandelsprijzen
-in `internal/prices`. Zie de [meetmethode](onderzoek/194-runeflow.md).
+in `internal/prices`.
 
 Voor gas werkt het hetzelfde, met een eigen instelling (`gas_forecast`).
 `prices.GasForecast.Outlook` geeft de gasdagen zonder gepubliceerde prijs, in
